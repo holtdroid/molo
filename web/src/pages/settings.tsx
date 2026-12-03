@@ -10,7 +10,7 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { useId, useState, type ReactNode } from "react"
-import type { McpPreset, Settings, Variable, VariableKind } from "@/api/types"
+import type { McpPreset, Settings, Variable, VariableKind, VariableRequest } from "@/api/types"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/api"
 import { addPasskey, passkeysSupported } from "@/api/passkeys"
@@ -28,6 +28,14 @@ import {
   useVariables,
 } from "@/api/queries"
 import { ConfirmItsYou, needsRecentSignIn } from "@/components/confirm-its-you"
+import {
+  ImportLogins,
+  LoginDetails,
+  LoginForm,
+  loginMeta,
+  type LoginPreset,
+  VariableRequests,
+} from "@/components/logins"
 import { icon, Muted, PageHeader, Panel, Pill, QueryView, tap } from "@/components/kit"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -350,17 +358,27 @@ function McpSection({ s }: { s: Settings }) {
   )
 }
 
-const kinds: { value: VariableKind; label: string }[] = [
+type PlainKind = Exclude<VariableKind, "login">
+
+const kinds: { value: PlainKind; label: string }[] = [
   { value: "var", label: "Variable · readable by agents and scripts" },
   { value: "secret", label: "Secret · write-only, masked as *** in every output" },
 ]
 
-function VariableForm({ editing, onDone }: { editing?: Variable; onDone: () => void }) {
+function VariableForm({
+  editing,
+  preset,
+  onDone,
+}: {
+  editing?: Variable
+  preset?: { name: string; kind: PlainKind; script?: string }
+  onDone: () => void
+}) {
   const save = usePutVariable()
-  const [name, setName] = useState(editing?.name ?? "")
-  const [kind, setKind] = useState<VariableKind>(editing?.kind ?? "var")
+  const [name, setName] = useState(editing?.name ?? preset?.name ?? "")
+  const [kind, setKind] = useState<PlainKind>(editing?.kind === "secret" ? "secret" : (preset?.kind ?? "var"))
   const [value, setValue] = useState(editing?.kind === "var" ? (editing.value ?? "") : "")
-  const [script, setScript] = useState(editing?.script ?? "")
+  const [script, setScript] = useState(editing?.script ?? preset?.script ?? "")
   const input = { name, kind, value, ...(script ? { script } : {}) }
   const problem = variableProblem(input)
   const submit = () => save.mutate(input, { onSuccess: onDone })
@@ -405,7 +423,7 @@ function VariableForm({ editing, onDone }: { editing?: Variable; onDone: () => v
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="var-kind">Kind</Label>
-        <Select value={kind} onValueChange={(v) => setKind(v as VariableKind)}>
+        <Select value={kind} onValueChange={(v) => setKind(v as PlainKind)}>
           <SelectTrigger id="var-kind" className="h-11 w-full rounded-xl bg-card">
             <SelectValue />
           </SelectTrigger>
@@ -454,6 +472,7 @@ function VariableForm({ editing, onDone }: { editing?: Variable; onDone: () => v
 function variableMeta(v: Variable) {
   const updated = `updated ${formatDate(v.updatedAt)}`
   if (v.unreadable) return `Sealed with another session key: set it again · ${updated}`
+  if (v.kind === "login") return loginMeta(v)
   if (v.kind === "secret")
     return (
       <>
@@ -467,32 +486,62 @@ function variableMeta(v: Variable) {
   )
 }
 
+type Editing =
+  | { kind: "new-var"; preset?: { name: string; kind: PlainKind; script?: string } }
+  | { kind: "new-login"; preset?: LoginPreset }
+  | { kind: "import" }
+  | { kind: "var"; v: Variable }
+  | { kind: "login"; v: Variable }
+
 function VariablesSection({ s }: { s: Settings }) {
   const variables = useVariables()
   const remove = useDeleteVariable()
-  const [editing, setEditing] = useState<Variable | "new" | null>(null)
+  const [editing, setEditing] = useState<Editing | null>(null)
   const [removing, setRemoving] = useState<Variable | null>(null)
+  const done = () => setEditing(null)
   const removeIt = (v: Variable) => {
     setRemoving(v)
     remove.mutate({ name: v.name, script: v.script })
   }
+  const fill = (r: VariableRequest) =>
+    setEditing(
+      r.kind === "login"
+        ? { kind: "new-login", preset: { name: r.name, script: r.script, apps: r.apps, sites: r.sites } }
+        : { kind: "new-var", preset: { name: r.name, kind: r.kind, script: r.script } },
+    )
+  const open = (v: Variable) =>
+    editing !== null &&
+    (editing.kind === "var" || editing.kind === "login") &&
+    variableKey(editing.v) === variableKey(v)
   return (
     <Section
       id="variables"
       title="Variables"
-      intro="Values your scripts read. Variables are visible to agents. Secrets are write-only: agents see only their names, and the value is replaced with *** in agent output and the activity feed (not in screenshots)."
+      intro="Values your scripts read. Variables are visible to agents. Secrets and logins are write-only for agents: they see names, titles and usernames, scripts type the values on the device, and the values are replaced with *** in agent output and the activity feed (not in screenshots)."
     >
       <Panel className="flex flex-col gap-1 p-4">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold">Variables and secrets</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold">Variables, secrets and logins</span>
           {editing === null && (
-            <Button variant="outline" className={tap} onClick={() => setEditing("new")}>
-              <PlusIcon {...icon} />
-              New variable
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              <Button variant="outline" className={tap} onClick={() => setEditing({ kind: "new-var" })}>
+                <PlusIcon {...icon} />
+                New variable
+              </Button>
+              <Button variant="outline" className={tap} onClick={() => setEditing({ kind: "new-login" })}>
+                <KeyRoundIcon {...icon} />
+                New login
+              </Button>
+              <Button variant="outline" className={tap} onClick={() => setEditing({ kind: "import" })}>
+                Import CSV
+              </Button>
+            </div>
           )}
         </div>
-        {editing === "new" && <VariableForm onDone={() => setEditing(null)} />}
+        {editing === null && <VariableRequests onFill={fill} />}
+        {editing?.kind === "new-var" && <VariableForm preset={editing.preset} onDone={done} />}
+        {editing?.kind === "new-login" && <LoginForm preset={editing.preset} onDone={done} />}
+        {editing?.kind === "import" && <ImportLogins onDone={done} />}
         <QueryView query={variables}>
           {(list) =>
             list.length === 0 ? (
@@ -500,15 +549,19 @@ function VariablesSection({ s }: { s: Settings }) {
             ) : (
               <>
                 {sortVariables(list).map((v) =>
-                  editing !== null && editing !== "new" && variableKey(editing) === variableKey(v) ? (
-                    <VariableForm key={variableKey(v)} editing={v} onDone={() => setEditing(null)} />
+                  open(v) ? (
+                    v.kind === "login" ? (
+                      <LoginDetails key={variableKey(v)} v={v} onClose={done} />
+                    ) : (
+                      <VariableForm key={variableKey(v)} editing={v} onDone={done} />
+                    )
                   ) : (
                     <Row
                       key={variableKey(v)}
                       title={
                         <span className="flex flex-wrap items-center gap-2">
                           <span className="font-mono">{v.name}</span>
-                          {v.kind === "secret" && <Pill tone="ink">secret</Pill>}
+                          {v.kind !== "var" && <Pill tone="ink">{v.kind}</Pill>}
                           {v.script && (
                             <Pill tone="accent" className="font-mono">
                               {v.script}
@@ -519,8 +572,12 @@ function VariablesSection({ s }: { s: Settings }) {
                       meta={variableMeta(v)}
                       actions={
                         <>
-                          <Button variant="ghost" className="h-11 rounded-xl" onClick={() => setEditing(v)}>
-                            Edit
+                          <Button
+                            variant="ghost"
+                            className="h-11 rounded-xl"
+                            onClick={() => setEditing(v.kind === "login" ? { kind: "login", v } : { kind: "var", v })}
+                          >
+                            {v.kind === "login" ? "Open" : "Edit"}
                           </Button>
                           <Button
                             variant="ghost"
@@ -550,9 +607,10 @@ function VariablesSection({ s }: { s: Settings }) {
           ))}
         <Muted>
           {s.database === "memory"
-            ? "In memory: variables and secrets are gone after a restart. Set MOLO_DATABASE__TYPE=sqlite to keep them."
+            ? "In memory: variables, secrets and logins are gone after a restart. Set MOLO_DATABASE__TYPE=sqlite to keep them."
             : "Stored encrypted with a key derived from the server's session key."}{" "}
-          A value set for a script overrides the server-wide one. Changing a secret needs a recent sign-in.
+          A value set for a script overrides the server-wide one. Changing a secret or a login, showing a password and
+          importing need a recent sign-in.
         </Muted>
       </Panel>
     </Section>

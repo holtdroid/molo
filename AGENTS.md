@@ -43,10 +43,10 @@ internal/tokens/        MCP tokens mo_…: hashed secrets with a capability pres
 internal/mcp/           /mcp: molo_help, molo_look, molo_do over go-sdk (stateless), selectors, holtdroid mcpfmt and the Agent client
 internal/codes/         molo_look codes and images: QR and barcodes off a screenshot (gozxing, CPU budget), image nodes of the UI tree
 internal/activity/      per-device activity ring, SSE subscribers and the owner's pause/stop, in memory
-internal/vars/          variables and secrets: AES-GCM from sessionKey, resolver for scripts, masking of MCP output and the activity feed
+internal/vars/          variables, secrets and logins (TOTP, CSV import), agents' value requests: AES-GCM from sessionKey, resolver for scripts, masking of MCP output, the activity feed and script runs
 internal/studio/        studio.git (go-git plumbing): script saves with esbuild bundle, lint of the working rules, lock.json, history
 internal/scripthost/    `molo script-host`: goja with limits, the script API table (bindings and molo.d.ts), JSON lines to the server
-internal/runs/          script runs: start in the host, device.* through internal/mcp, journal in sqlite
+internal/runs/          script runs: start in the host, device.* through internal/mcp, vars/secret/login bindings with per-run masking, journal in sqlite
 internal/provider/      holtdroid provider/docker for `molo provider`, provider/fake in process for `molo dev`
 internal/doctor/        `molo doctor`: host preflight checks over an injectable Env
 internal/e2e/           smoke test against a running Molo (build tag e2e, scripts/e2e-lima.sh)

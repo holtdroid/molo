@@ -59,7 +59,7 @@ molo/
 │  ├─ scripthost/             `molo script-host`: goja, таблица API → привязки и molo.d.ts, JSON-строки по stdin/stdout, лимиты (есть)
 │  ├─ runs/                   запуски скриптов и журнал в sqlite (есть); stage, needs_repair, дрейф (позже)
 │  ├─ tasks/                  задачи, заметки, наблюдения, ретенция
-│  ├─ vars/                   переменные и секреты (AES-GCM от sessionKey), резолвер Get(script, name), маскирование ответов MCP и ленты (есть); привязка к пакетам и хостам (позже)
+│  ├─ vars/                   переменные, секреты и логины (AES-GCM от sessionKey), TOTP, импорт CSV, просьбы агентов, резолвер Get/Login(script, name), маскирование ответов MCP, ленты и запусков (есть); привязка к пакетам и хостам (позже)
 │  ├─ lease/                  lease и очередь на устройство, вытеснение
 │  ├─ scheduler/              cron и refresh с одобрением по sha коммита
 │  ├─ widgets/                схема блоков, SVG-санитайзер, HTML- и PNG-рендереры, Wallet
