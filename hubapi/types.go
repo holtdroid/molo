@@ -130,3 +130,51 @@ type ErrorResponse struct {
 	RetryAfter *int      `json:"retryAfter,omitempty"`
 	Dropped    []string  `json:"dropped,omitempty"`
 }
+
+type Achievement struct {
+	ID          string `json:"id"`
+	Version     int    `json:"version"`
+	Category    string `json:"category"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Icon        string `json:"icon,omitempty"`
+	Hidden      bool   `json:"hidden,omitempty"`
+	Series      string `json:"series,omitempty"`
+	Tier        int    `json:"tier,omitempty"`
+	Target      int64  `json:"target,omitempty"`
+	Unit        string `json:"unit,omitempty"`
+	Retired     bool   `json:"retired,omitempty"`
+}
+
+type Catalog struct {
+	Version      int           `json:"version"`
+	Achievements []Achievement `json:"achievements"`
+}
+
+const (
+	SubscriptionActive   = "active"
+	SubscriptionInactive = "inactive"
+)
+
+type Support struct {
+	OneTimeAt    string `json:"oneTimeAt,omitempty"`
+	Subscription string `json:"subscription,omitempty"`
+	Months       int    `json:"months"`
+}
+
+type State struct {
+	ServerTime time.Time          `json:"serverTime"`
+	Catalog    int                `json:"catalog"`
+	Unlocked   []Unlock           `json:"unlocked"`
+	Progress   map[string]int64   `json:"progress,omitempty"`
+	Rarity     map[string]float64 `json:"rarity,omitempty"`
+	Instances  int                `json:"instances"`
+	Support    Support            `json:"support"`
+}
+
+type SupportInfo struct {
+	SiteURL     string `json:"siteUrl"`
+	SponsorsURL string `json:"sponsorsUrl,omitempty"`
+	Tips        []int  `json:"tips"`
+	Monthly     []int  `json:"monthly"`
+}
