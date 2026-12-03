@@ -46,6 +46,7 @@ func newHarness(t *testing.T, mutate func(*config.Config)) *harness {
 	cfg := config.Config{
 		PublicURL: origin, SessionKey: strings.Repeat("s", 32), SessionTTL: 24 * time.Hour,
 		Database: config.Database{Type: config.DatabaseMemory}, Integrations: config.IntegrationsOn,
+		Apps: config.Apps{UploadDir: t.TempDir()},
 	}
 	fake, err := provider.StartFake(t.Context(), 8, time.Millisecond)
 	if err != nil {

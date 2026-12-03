@@ -3,13 +3,16 @@
 package config
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"net/netip"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,6 +46,7 @@ type Config struct {
 	Secrets        Secrets       `koanf:"secrets"`
 	Provider       Provider      `koanf:"provider"`
 	Devices        Devices       `koanf:"devices"`
+	Apps           Apps          `koanf:"apps"`
 	TLS            TLS           `koanf:"tls"`
 	TrustedProxies []string      `koanf:"trustedproxies"`
 }
@@ -62,6 +66,28 @@ type Autocert struct {
 type Devices struct {
 	Android string `koanf:"android"`
 	Screen  string `koanf:"screen"`
+}
+
+type Apps struct {
+	MaxUploadMB int64  `koanf:"maxuploadmb"`
+	UploadDir   string `koanf:"uploaddir"`
+}
+
+// MaxUpload is apps.maxUploadMb in bytes, 1 GiB when unset.
+func (c Config) MaxUpload() int64 {
+	return cmp.Or(c.Apps.MaxUploadMB, 1024) << 20
+}
+
+// UploadDir is apps.uploadDir or, unset, uploads/ next to the sqlite file,
+// or this process's directory in the system's temporary one with memory.
+func (c Config) UploadDir() string {
+	switch {
+	case c.Apps.UploadDir != "":
+		return c.Apps.UploadDir
+	case c.Database.Type == DatabaseSQLite:
+		return filepath.Join(filepath.Dir(c.Database.Path), "uploads")
+	}
+	return filepath.Join(os.TempDir(), "molo-uploads-"+strconv.Itoa(os.Getpid()))
 }
 
 type Secrets struct {
@@ -95,6 +121,7 @@ func Defaults() map[string]any {
 		"relay.url":             "https://relay.molo.example.dev",
 		"provider.listen":       ":8081",
 		"devices.android":       "16",
+		"apps.maxuploadmb":      1024,
 		"tls.listen":            ":8443",
 		"tls.autocert.cachedir": "/var/lib/molo/autocert",
 	}
@@ -179,6 +206,9 @@ func (c Config) Validate() error {
 	}
 	if u, err := url.Parse(c.PublicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
 		errs = append(errs, fmt.Errorf("publicUrl must be an http(s) URL, not %q", c.PublicURL))
+	}
+	if c.Apps.MaxUploadMB < 0 {
+		errs = append(errs, fmt.Errorf("apps.maxUploadMb must be positive, not %d", c.Apps.MaxUploadMB))
 	}
 	if c.SessionTTL <= 0 {
 		errs = append(errs, errors.New("sessionTtl must be positive"))

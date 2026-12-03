@@ -18,6 +18,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/apps"
 	"github.com/holtdroid/molo/internal/counters"
 	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/hub"
@@ -49,6 +50,8 @@ type Options struct {
 	Tokens       *tokens.Store
 	Activity     *activity.Hub
 	MCP          http.Handler
+	Uploads      *apps.Uploads
+	WakeWait     time.Duration
 	Logger       *slog.Logger
 	Now          func() time.Time
 }
@@ -58,8 +61,11 @@ type Server struct {
 	uptime  *uptime
 	wakesMu sync.Mutex
 	wakes   map[string]time.Time
-	api     huma.API
-	handler http.Handler
+
+	installsMu sync.Mutex
+	installs   map[string]bool
+	api        huma.API
+	handler    http.Handler
 }
 
 func New(opts Options) *Server {
@@ -82,7 +88,7 @@ func New(opts Options) *Server {
 		"session": {Type: "apiKey", In: "cookie", Name: owner.CookieName},
 	}
 	api := humago.New(mux, cfg)
-	s := &Server{opts: opts, api: api, uptime: newUptime(opts.Now()), wakes: map[string]time.Time{}}
+	s := &Server{opts: opts, api: api, uptime: newUptime(opts.Now()), wakes: map[string]time.Time{}, installs: map[string]bool{}}
 	s.registerServer(api)
 	s.registerSettings(api)
 	s.registerAuth(api)
@@ -92,6 +98,7 @@ func New(opts Options) *Server {
 	s.registerAchievements(api)
 	s.registerSupport(api)
 	s.registerReminders(api)
+	s.registerApps(api, mux)
 	s.registerAgent(mux)
 	s.registerMCP(api, mux)
 	s.registerUI(mux)

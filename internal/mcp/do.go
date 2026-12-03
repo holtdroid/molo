@@ -17,6 +17,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/apps"
 	"github.com/holtdroid/molo/internal/devices"
 )
 
@@ -34,10 +35,7 @@ var verbs = []string{"tap", "long_press", "swipe", "type", "key", "back", "home"
 
 var aliases = map[string]string{"open": "open", "wait": "wait_for"}
 
-var (
-	packageRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$`)
-	keyRe     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
-)
+var keyRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
 
 var deviceKeys = map[string]contract.DeviceAction{
 	"back": contract.DeviceBack, "home": contract.DeviceHome, "recents": contract.DeviceRecents,
@@ -211,7 +209,7 @@ func parseStep(m map[string]any) (step, error) {
 	case "back", "home", "recents":
 	case "launch":
 		st.text = str(v)
-		if !packageRe.MatchString(st.text) {
+		if apps.Valid(st.text) != nil {
 			return st, fmt.Errorf("launch takes a package name like com.android.settings, not %q", st.text)
 		}
 	case "open_url":
@@ -221,7 +219,7 @@ func parseStep(m map[string]any) (step, error) {
 		}
 	case "open":
 		st.text = str(v)
-		if packageRe.MatchString(st.text) {
+		if apps.Valid(st.text) == nil {
 			st.verb = "launch"
 		} else if err := checkURL(st.text); err != nil {
 			return st, fmt.Errorf("open takes a package name or a URL: %w", err)
@@ -527,11 +525,11 @@ func (r *run) exec(ctx context.Context, st step, ev *activity.Step) error {
 	case "back", "home", "recents":
 		return r.a.DeviceAction(ctx, deviceKeys[st.verb])
 	case "launch":
-		res, err := r.a.ADBRun(ctx, contract.ADBRunRequest{Cmd: launchCmd(st.text), TimeoutMS: 15000})
+		res, err := r.a.ADBRun(ctx, contract.ADBRunRequest{Cmd: apps.LaunchCmd(st.text), TimeoutMS: 15000})
 		if err != nil {
 			return err
 		}
-		return launchResult(st.text, res)
+		return apps.LaunchResult(st.text, res)
 	case "open_url":
 		return r.a.OpenURL(ctx, st.text)
 	case "wait_for":
@@ -564,24 +562,6 @@ func (r *run) exec(ctx context.Context, st step, ev *activity.Step) error {
 		}
 	}
 	return fmt.Errorf("unknown step %q", st.verb)
-}
-
-func launchCmd(pkg string) string {
-	return "monkey --pct-syskeys 0 -p " + pkg + " -c android.intent.category.LAUNCHER 1"
-}
-
-func launchResult(pkg string, res contract.ADBRunResult) error {
-	if strings.Contains(res.Output, "No activities found") {
-		return fmt.Errorf("%s is not installed or has no launcher activity", pkg)
-	}
-	if res.ExitCode != 0 {
-		last := strings.TrimSpace(res.Output)
-		if i := strings.LastIndexByte(last, '\n'); i >= 0 {
-			last = strings.TrimSpace(last[i+1:])
-		}
-		return fmt.Errorf("launching %s failed (monkey exit %d): %s", pkg, res.ExitCode, clip(last, 200))
-	}
-	return nil
 }
 
 func earliest(a, b time.Time) time.Time {

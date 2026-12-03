@@ -36,7 +36,7 @@ const (
 
 const instructions = `Molo MCP drives the owner's Android devices.
 - molo_help: catalog, exact action and step schemas, selector syntax. Call it when unsure.
-- molo_look: read-only: devices, ui (element tree with eN refs), screen (screenshot), state, activity.
+- molo_look: read-only: devices, ui (element tree with eN refs), screen (screenshot), state, apps, activity.
 - molo_do: a batch of steps on one device (tap, type, swipe, keys, launch, wait_for) with observe=diff.
 
 Rules:
@@ -155,8 +155,8 @@ type HelpInput struct {
 
 type LookInput struct {
 	Common
-	Action   string `json:"action" jsonschema:"devices | ui | screen | state | activity"`
-	Find     string `json:"find,omitempty" jsonschema:"ui: keep nodes whose text, description, id or class contains this"`
+	Action   string `json:"action" jsonschema:"devices | ui | screen | state | apps | activity"`
+	Find     string `json:"find,omitempty" jsonschema:"ui: keep nodes whose text, description, id or class contains this; apps: package names containing this"`
 	MaxNodes int    `json:"maxNodes,omitempty" jsonschema:"ui: node limit, default 150"`
 	MaxSize  int    `json:"maxSize,omitempty" jsonschema:"screen: longest side in pixels, default 1024, at most 1568"`
 	Format   string `json:"format,omitempty" jsonschema:"screen: jpeg (default) or png"`
@@ -191,7 +191,7 @@ func (s *Server) server(c caller) *sdk.Server {
 		sdk.AddTool(srv, &sdk.Tool{
 			Name:        "molo_look",
 			Title:       "Look at Molo devices",
-			Description: "Read-only: devices, ui tree with eN refs, screen (screenshot), state, activity. Call molo_help look for parameters." + untrustedNote,
+			Description: "Read-only: devices, ui tree with eN refs, screen (screenshot), state, installed apps, activity. Call molo_help look for parameters." + untrustedNote,
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &falseHint},
 		}, func(ctx context.Context, _ *sdk.CallToolRequest, in LookInput) (*sdk.CallToolResult, any, error) {
 			return s.look(ctx, c, in), nil, nil
@@ -299,59 +299,15 @@ func names(list []devices.Device) string {
 	return "devices: " + strings.Join(out, ", ")
 }
 
-var errWaking = errors.New("the device is still starting")
+var errWaking = devices.ErrStarting
 
 // agent returns a client for the device's agent, starting the device first
 // and waiting for it until deadline; check, when set, can end the wait.
 func (s *Server) agent(ctx context.Context, d devices.Device, deadline time.Time, check func() error) (*contract.AgentClient, error) {
-	waited, started := false, false
-	for {
-		raw, err := s.opts.Devices.AgentURL(ctx, d.ID)
-		switch {
-		case err == nil:
-			a := contract.NewAgentClient(raw, s.opts.HTTP)
-			if !waited {
-				return a, nil
-			}
-			if _, err := a.Status(ctx); err == nil {
-				return a, nil
-			}
-		case !errors.Is(err, devices.ErrNotRunning):
-			return nil, err
-		default:
-			waited = true
-			cur, err := s.opts.Devices.Get(ctx, d.ID)
-			if err != nil {
-				return nil, err
-			}
-			switch {
-			case cur.State == devices.StateFailed && started:
-				return nil, fmt.Errorf("the device failed to start: %s", cmp.Or(cur.Reason, "no reason given"))
-			case !started && (cur.State == devices.StateStopped || cur.State == devices.StateFailed):
-				after, err := s.opts.Devices.Start(ctx, d.ID)
-				if err != nil {
-					return nil, fmt.Errorf("waking the device: %w", err)
-				}
-				started = true
-				if s.opts.OnWake != nil {
-					s.opts.OnWake(ctx, cur, after)
-				}
-			}
-		}
-		if check != nil {
-			if err := check(); err != nil {
-				return nil, err
-			}
-		}
-		if s.opts.Now().Add(s.opts.Poll).After(deadline) {
-			return nil, errWaking
-		}
-		select {
-		case <-ctx.Done():
-			return nil, ctx.Err()
-		case <-time.After(s.opts.Poll):
-		}
-	}
+	_, a, err := devices.Await(ctx, s.opts.Devices, d.ID, devices.AwaitOptions{
+		Deadline: deadline, Poll: s.opts.Poll, Now: s.opts.Now, HTTP: s.opts.HTTP, OnWake: s.opts.OnWake, Check: check,
+	})
+	return a, err
 }
 
 func clip(s string, n int) string {

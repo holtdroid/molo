@@ -16,6 +16,7 @@ import (
 
 	"github.com/holtdroid/molo/hubapi"
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/apps"
 	"github.com/holtdroid/molo/internal/config"
 	"github.com/holtdroid/molo/internal/counters"
 	"github.com/holtdroid/molo/internal/db"
@@ -144,10 +145,14 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Tokens: toks, Devices: dev, Activity: act, Logger: opts.Logger, Version: opts.Version,
 		OnWake: func(ctx context.Context, before, after devices.Device) { srv.countWake(ctx, before, after) },
 	})
+	uploads, err := apps.NewUploads(cfg.UploadDir(), cfg.MaxUpload())
+	if err != nil {
+		return nil, fmt.Errorf("apps.uploadDir: %w", err)
+	}
 	srv = New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
-		Tokens: toks, Activity: act, MCP: agents.Handler(), Proxies: proxies,
+		Tokens: toks, Activity: act, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {

@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -40,12 +41,13 @@ func TestLoad(t *testing.T) {
 	}{
 		{"defaults", "", nil, func(t *testing.T, c Config) {
 			if c.Database.Type != DatabaseMemory || c.Integrations != IntegrationsOn || c.Listen != ":8080" || c.SessionTTL != 720*time.Hour ||
-				c.Devices.Android != "16" || c.Devices.Screen != "" {
+				c.Devices.Android != "16" || c.Devices.Screen != "" || c.MaxUpload() != 1<<30 || c.UploadDir() != filepath.Join(os.TempDir(), "molo-uploads-"+strconv.Itoa(os.Getpid())) {
 				t.Fatalf("%+v", c)
 			}
 		}, true},
 		{"file", file, nil, func(t *testing.T, c Config) {
-			if c.Database.Type != DatabaseSQLite || c.Database.Path != "/data/molo.db" || c.PublicURL != "https://molo.example.dev" {
+			if c.Database.Type != DatabaseSQLite || c.Database.Path != "/data/molo.db" || c.PublicURL != "https://molo.example.dev" ||
+				c.UploadDir() != "/data/uploads" {
 				t.Fatalf("%+v", c)
 			}
 		}, true},
@@ -59,6 +61,12 @@ func TestLoad(t *testing.T) {
 		}, true},
 		{"sqlite needs session key", "", map[string]string{"MOLO_DATABASE__TYPE": "sqlite"}, nil, false},
 		{"bad database", "", map[string]string{"MOLO_DATABASE__TYPE": "postgres"}, nil, false},
+		{"apps", "", map[string]string{"MOLO_APPS__MAX_UPLOAD_MB": "64", "MOLO_APPS__UPLOAD_DIR": "/srv/uploads"}, func(t *testing.T, c Config) {
+			if c.MaxUpload() != 64<<20 || c.UploadDir() != "/srv/uploads" {
+				t.Fatalf("%+v", c.Apps)
+			}
+		}, true},
+		{"bad upload limit", "", map[string]string{"MOLO_APPS__MAX_UPLOAD_MB": "-1"}, nil, false},
 		{"bad integrations", "", map[string]string{"MOLO_INTEGRATIONS": "maybe"}, nil, false},
 		{"bad public url", "", map[string]string{"MOLO_PUBLIC_URL": "molo.example.dev"}, nil, false},
 		{"provider", "", map[string]string{

@@ -20,8 +20,9 @@ var topics = []topic{
   ui      {find?, maxNodes?=150}  → element tree, one line per node: [eN] class id=… "text" desc=… (flags)
   screen  {maxSize?=1024 (≤1568), format?=jpeg|png} → one image plus {scale}; device px = image px / scale
   state                           → screen size and rotation, dark mode, battery, wifi, volume, control (running|paused|stopped)
+  apps    {find?}                 → {apps: [{package, versionCode}]}: apps the owner installed, no system apps
   activity {limit?=30}            → what agents and the owner did on the device recently
-device is an id or a name; omit it when there is one device. ui, screen and state wake a sleeping device first (up to ~45 s).`},
+device is an id or a name; omit it when there is one device. ui, screen, state and apps wake a sleeping device first (up to ~45 s).`},
 	{"steps", tokens.CapInput, `molo_do {device?, task?, note?, steps: [...], observe?=diff|tree|none, timeoutMs?=30000 (≤50000)}
 Each step has one verb key plus options; every step takes note?, optional? (a failure does not stop the batch), timeoutMs?.
   {"tap": T, "count"?: 1..3, "holdMs"?: ms|true}

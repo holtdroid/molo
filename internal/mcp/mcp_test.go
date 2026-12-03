@@ -287,6 +287,10 @@ func TestLookAndDo(t *testing.T) {
 	if isErr || strings.Count(text, "\n") != 2 {
 		t.Fatalf("activity: %s", text)
 	}
+	text, isErr, _ = call(t, cs, "molo_look", map[string]any{"action": "apps"})
+	if isErr || !strings.Contains(text, `"apps":[`) || !strings.Contains(text, d.ID) {
+		t.Fatalf("apps: %s", text)
+	}
 }
 
 func TestOwnerControl(t *testing.T) {
