@@ -109,6 +109,9 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 		if err != nil {
 			return nil, d.ID, err
 		}
+		if cur, err := s.opts.Devices.Get(ctx, d.ID); err == nil {
+			d = cur
+		}
 		return jsonResult(false, map[string]any{
 			"device": d.ID, "name": d.Name, "power": d.State,
 			"screen":   map[string]int{"width": st.ScreenWidth, "height": st.ScreenHeight, "rotation": st.Rotation},
