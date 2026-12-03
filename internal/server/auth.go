@@ -176,34 +176,34 @@ func (s *Server) registerAuth(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "setPassword", Method: http.MethodPut, Path: "/api/v1/auth/password", Tags: tags,
-		Summary: "Set or change the password; needs a recent sign-in", DefaultStatus: http.StatusNoContent, Security: signedIn,
+		Summary: "Set or change the password; needs a recent sign-in and signs out every other session", DefaultStatus: http.StatusNoContent, Security: signedIn,
 	},
 		func(ctx context.Context, in *struct {
 			Body struct {
 				Password string `json:"password" minLength:"12" maxLength:"256"`
 			}
 		},
-		) (*struct{}, error) {
+		) (*sessionOutput, error) {
 			sess, err := s.session(ctx)
 			if err != nil {
 				return nil, err
 			}
-			return nil, apiError(s.opts.Owner.ChangePassword(ctx, sess, in.Body.Password))
+			return s.signIn(s.opts.Owner.ChangePassword(ctx, sess, in.Body.Password))
 		})
 
 	huma.Register(api, huma.Operation{
 		OperationID: "deletePasskey", Method: http.MethodDelete, Path: "/api/v1/auth/passkeys/{id}", Tags: tags,
-		Summary: "Remove a passkey; needs a recent sign-in", DefaultStatus: http.StatusNoContent, Security: signedIn,
+		Summary: "Remove a passkey; needs a recent sign-in and signs out every other session", DefaultStatus: http.StatusNoContent, Security: signedIn,
 	},
 		func(ctx context.Context, in *struct {
 			ID string `path:"id"`
 		},
-		) (*struct{}, error) {
+		) (*sessionOutput, error) {
 			sess, err := s.session(ctx)
 			if err != nil {
 				return nil, err
 			}
-			return nil, apiError(s.opts.Owner.DeletePasskey(ctx, sess, in.ID))
+			return s.signIn(s.opts.Owner.DeletePasskey(ctx, sess, in.ID))
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "getMe", Method: http.MethodGet, Path: "/api/v1/me", Tags: tags, Security: signedIn},

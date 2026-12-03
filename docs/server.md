@@ -44,9 +44,11 @@
 
 - Пока владельца нет, сервер при каждом старте пишет в лог новую ссылку `/setup#token=…` (24 часа, старые перестают работать). Токены хранятся как SHA-256.
 - Вход: пароль (argon2id, 12–256 символов) или passkey (discoverable, go-webauthn). Ссылка setup/recover годится и для пароля, и для первого passkey.
-- Сессия — HS256 JWT в cookie `molo_session` (HttpOnly, SameSite=Lax, Secure при https) с `epoch` владельца; recovery повышает `epoch`, и все старые cookie перестают действовать. Состояние церемонии passkey — подписанная cookie `molo_webauthn` на 5 минут.
+- Сессия — HS256 JWT в cookie `molo_session` (HttpOnly, SameSite=Lax, Secure при https) с `epoch` владельца; recovery, смена пароля и удаление passkey повышают `epoch`, и все старые cookie перестают действовать (текущая сессия получает новую cookie в том же ответе). Выход только стирает cookie у себя: сам JWT действует до `sessionTtl`. Состояние церемонии passkey — подписанная cookie `molo_webauthn` на 5 минут.
 - «Недавний вход» — не старше 5 минут: нужен для показа и замены фразы Molo ID, смены пароля, добавления и удаления passkey. Повторный вход тем же `login` или passkey его обновляет.
-- Rate limit на setup, login и завершение passkey: 5 попыток подряд, потом одна в 12 секунд на IP (`x/time/rate`). IP — из соединения; доверия к `X-Forwarded-For` пока нет.
+- Каждый ответ несёт `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, при https-`publicUrl` ещё `Strict-Transport-Security`: панель с экраном устройства нельзя встроить в чужую страницу.
+- Изменяющие запросы (не GET/HEAD/OPTIONS) с чужого origin отклоняются с 403 (`http.CrossOriginProtection`: `Sec-Fetch-Site`, иначе `Origin` против `Host` и origin `publicUrl`), в том числе с соседних поддоменов, от которых SameSite=Lax не защищает. Запросы без этих заголовков (curl, CLI) проходят; `/mcp` исключён, там Bearer-токен, а не cookie.
+- Rate limit на setup, login и завершение passkey: 5 попыток подряд, потом одна в 12 секунд на IPv4-адрес или IPv6-сеть /64 (`x/time/rate`; клиенту обычно выдают целую /64, и смена адреса внутри неё лимит не обходит). IP — из соединения; доверия к `X-Forwarded-For` пока нет, так что за обратным прокси лимит общий на всех.
 - Нельзя удалить последний способ входа (единственный passkey без пароля).
 
 ## Molo ID (`moloid`, `internal/identity`)
@@ -76,8 +78,8 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `POST /api/v1/auth/logout` | все | Выход |
 | `POST /api/v1/auth/passkey/login/begin`, `…/finish` | все | Вход passkey |
 | `POST /api/v1/auth/passkey/register/begin`, `…/finish` | токен ссылки или недавний | Добавить passkey |
-| `PUT /api/v1/auth/password` | недавний | Задать или сменить пароль |
-| `DELETE /api/v1/auth/passkeys/{id}` | недавний | Удалить passkey |
+| `PUT /api/v1/auth/password` | недавний | Задать или сменить пароль; остальные сессии выходят |
+| `DELETE /api/v1/auth/passkeys/{id}` | недавний | Удалить passkey; остальные сессии выходят |
 | `GET /api/v1/me` | владелец | Время входа, срок сессии, пароль, список passkeys |
 | `GET /api/v1/identity` | владелец | Режим, ID, замок |
 | `POST /api/v1/identity/reveal` | недавний | Фраза (только `stored`); в лог — только факт |
@@ -88,7 +90,8 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `GET /api/v1/devices`, `POST /api/v1/devices` | владелец | Список; создать `{name, mode: always-on \| on-demand}` (always-on сразу запускается; не запустился — устройство удаляется, 409 при нехватке слотов) |
 | `GET /api/v1/devices/{id}`, `DELETE /api/v1/devices/{id}` | владелец | Устройство; удалить вместе с данными |
 | `POST /api/v1/devices/{id}/wake`, `…/sleep` | владелец | Запустить (ответ обычно `starting`), остановить с сохранением данных |
-| `GET /api/v1/mcp/tokens`, `POST /api/v1/mcp/tokens` | владелец | Токены MCP; создать `{name, preset: assistant \| viewer}` → `{token, secret}`, секрет только в этом ответе |
+| `GET /api/v1/mcp/tokens` | владелец | Токены MCP |
+| `POST /api/v1/mcp/tokens` | недавний | Создать `{name, preset: assistant \| viewer}` → `{token, secret}`, секрет только в этом ответе. Токен переживает выход, смену пароля и recovery, поэтому старой cookie его не выпустить |
 | `DELETE /api/v1/mcp/tokens/{id}` | владелец | Отозвать токен |
 | `GET /api/v1/devices/{id}/agent-control`, `POST …` | владелец | Состояние агентов на устройстве; `{action: pause \| resume \| stop}` → `{state: running \| paused \| stopped}` |
 | `GET /api/v1/devices/{id}/activity` | владелец | SSE `activity`: что MCP-агенты и владелец делали на устройстве; `?since=<id>` или `Last-Event-ID` |

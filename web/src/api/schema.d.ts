@@ -180,7 +180,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Remove a passkey; needs a recent sign-in */
+        /** Remove a passkey; needs a recent sign-in and signs out every other session */
         delete: operations["deletePasskey"];
         options?: never;
         head?: never;
@@ -195,7 +195,7 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Set or change the password; needs a recent sign-in */
+        /** Set or change the password; needs a recent sign-in and signs out every other session */
         put: operations["setPassword"];
         post?: never;
         delete?: never;
@@ -419,6 +419,7 @@ export interface paths {
         };
         get: operations["listMcpTokens"];
         put?: never;
+        /** Create an MCP token; needs a recent sign-in */
         post: operations["createMcpToken"];
         delete?: never;
         options?: never;
@@ -1462,6 +1463,7 @@ export interface operations {
             /** @description No Content */
             204: {
                 headers: {
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;
@@ -1493,6 +1495,7 @@ export interface operations {
             /** @description No Content */
             204: {
                 headers: {
+                    "Set-Cookie"?: string;
                     [name: string]: unknown;
                 };
                 content?: never;

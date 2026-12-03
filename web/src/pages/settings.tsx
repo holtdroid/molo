@@ -14,6 +14,7 @@ import {
   useRevokeMcpToken,
   useSettings,
 } from "@/api/queries"
+import { ConfirmItsYou, needsRecentSignIn } from "@/components/confirm-its-you"
 import { icon, Muted, PageHeader, Panel, Pill, QueryView, tap } from "@/components/kit"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -157,7 +158,12 @@ function NewToken({ onDone }: { onDone: () => void }) {
           </SelectContent>
         </Select>
       </div>
-      {create.error && <Muted className="text-destructive">{create.error.message}</Muted>}
+      {create.error &&
+        (needsRecentSignIn(create.error) ? (
+          <ConfirmItsYou purpose="create a token" onConfirmed={() => create.mutate({ name, preset })} />
+        ) : (
+          <Muted className="text-destructive">{create.error.message}</Muted>
+        ))}
       <div className="flex gap-2">
         <Button type="submit" className={tap} disabled={create.isPending}>
           Create token

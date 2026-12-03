@@ -8,6 +8,8 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -19,6 +21,7 @@ import (
 	"github.com/holtdroid/molo/internal/hub"
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
+	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
 	"github.com/holtdroid/molo/internal/tokens"
@@ -85,8 +88,19 @@ func New(opts Options) *Server {
 	s.registerAgent(mux)
 	s.registerMCP(api, mux)
 	s.registerUI(mux)
-	s.handler = s.withRequest(mux)
+	s.handler = s.withRequest(s.crossOrigin().Handler(mux))
 	return s
+}
+
+func (s *Server) crossOrigin() *http.CrossOriginProtection {
+	c := http.NewCrossOriginProtection()
+	c.AddInsecureBypassPattern(mcp.Path)
+	if s.opts.Origin != "" {
+		if err := c.AddTrustedOrigin(s.opts.Origin); err != nil {
+			s.opts.Logger.Warn("trusted origin", "origin", s.opts.Origin, "err", err)
+		}
+	}
+	return c
 }
 
 func (s *Server) Handler() http.Handler  { return s.handler }
@@ -101,15 +115,39 @@ type requestInfo struct {
 
 func (s *Server) withRequest(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		info := requestInfo{ip: r.RemoteAddr}
-		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-			info.ip = host
+		h := w.Header()
+		h.Set("Content-Security-Policy", "frame-ancestors 'none'; base-uri 'self'; object-src 'none'")
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "no-referrer")
+		if strings.HasPrefix(s.opts.Origin, "https://") {
+			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
+		info := requestInfo{ip: clientKey(r.RemoteAddr)}
 		if c, err := r.Cookie(owner.CookieName); err == nil {
 			info.cookie = c.Value
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestKey{}, info)))
 	})
+}
+
+// clientKey is the rate-limit key of a remote address: the address for
+// IPv4, its /64 for IPv6, where one client holds the whole prefix.
+func clientKey(remote string) string {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	addr = addr.Unmap()
+	if addr.Is6() {
+		p, _ := addr.WithZone("").Prefix(64)
+		return p.String()
+	}
+	return addr.String()
 }
 
 func request(ctx context.Context) requestInfo {

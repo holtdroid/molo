@@ -260,15 +260,16 @@ func (s *Service) Passkeys(ctx context.Context) ([]Passkey, error) {
 	return out, nil
 }
 
-func (s *Service) DeletePasskey(ctx context.Context, sess Session, id string) error {
+// DeletePasskey needs a recent sign-in; every other session signs out.
+func (s *Service) DeletePasskey(ctx context.Context, sess Session, id string) (Session, error) {
 	if !sess.Recent(s.now()) {
-		return ErrReauth
+		return Session{}, ErrReauth
 	}
 	raw, err := base64.RawURLEncoding.DecodeString(id)
 	if err != nil {
-		return ErrNotFound
+		return Session{}, ErrNotFound
 	}
-	return s.db.Tx(ctx, func(q *db.Queries) error {
+	err = s.db.Tx(ctx, func(q *db.Queries) error {
 		o, err := q.GetOwner(ctx)
 		if err != nil {
 			return err
@@ -287,6 +288,10 @@ func (s *Service) DeletePasskey(ctx context.Context, sess Session, id string) er
 		if n == 0 {
 			return ErrNotFound
 		}
-		return nil
+		return q.BumpOwnerEpoch(ctx)
 	})
+	if err != nil {
+		return Session{}, err
+	}
+	return s.newSession(ctx)
 }
