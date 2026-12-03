@@ -1,0 +1,72 @@
+# Molo on one Docker host: the server faces the network, the provider alone
+# holds the Docker socket and is reachable only on the devices network.
+#
+#   openssl rand -hex 32 > session_key
+#   MOLO_DEVICE_APK_URL=… MOLO_DEVICE_PACKAGE=… docker compose up -d
+#   docker compose logs server | grep "setup link"
+
+name: molo
+
+x-molo: &molo
+  image: ${MOLO_IMAGE:-ghcr.io/holtdroid/molo:main}
+  build:
+    context: ..
+    dockerfile: images/Dockerfile
+  restart: unless-stopped
+
+services:
+  server:
+    <<: *molo
+    command: ["server"]
+    ports:
+      - "${MOLO_PORT:-8080}:8080"
+    environment:
+      MOLO_PUBLIC_URL: ${MOLO_PUBLIC_URL:-http://localhost:8080}
+      MOLO_DATABASE__TYPE: sqlite
+      MOLO_DATABASE__PATH: /var/lib/molo/molo.db
+      MOLO_SESSION_KEY: file:/run/secrets/session_key
+      MOLO_PROVIDER__URL: http://provider:8081
+      MOLO_PROVIDER__ARTIFACT_URL: ${MOLO_DEVICE_APK_URL:?an APK every device installs until holtdroid's Device contract}
+      MOLO_PROVIDER__PACKAGE: ${MOLO_DEVICE_PACKAGE:?the package of that APK}
+      # MOLO_IDENTITY: file:/run/secrets/molo_identity
+      # MOLO_INTEGRATIONS: "off"
+    secrets:
+      - session_key
+      # - molo_identity
+    volumes:
+      - server-data:/var/lib/molo
+    networks:
+      - default
+      - devices
+    depends_on:
+      - provider
+
+  provider:
+    <<: *molo
+    command: ["provider"]
+    group_add:
+      - "${DOCKER_GID:-999}"
+    environment:
+      MOLO_PROVIDER__LISTEN: ":8081"
+      MOLO_PROVIDER__DOCKER__NETWORK: molo-devices
+      MOLO_PROVIDER__DOCKER__SLOTS: ${MOLO_SLOTS:-2}
+      MOLO_PROVIDER__DOCKER__STATE_FILE: /var/lib/molo/provider.json
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - provider-data:/var/lib/molo
+    networks:
+      - devices
+
+networks:
+  devices:
+    name: molo-devices
+
+volumes:
+  server-data:
+  provider-data:
+
+secrets:
+  session_key:
+    file: ./session_key
+  # molo_identity:
+  #   file: ./molo_identity

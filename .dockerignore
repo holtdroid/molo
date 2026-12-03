@@ -1,0 +1,11 @@
+.git
+node_modules
+web/node_modules
+web/dist
+bin
+go.work
+go.work.sum
+*.db
+.env
+deploy/session_key
+deploy/.env
