@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -25,7 +26,7 @@ func (s *Server) registerDevices(api huma.API) {
 			}
 			list, err := s.opts.Devices.List(ctx)
 			if err != nil {
-				return nil, apiError(err)
+				return nil, deviceError(err)
 			}
 			return &struct{ Body []devices.Device }{list}, nil
 		})
@@ -40,7 +41,7 @@ func (s *Server) registerDevices(api huma.API) {
 			}
 			d, err := s.opts.Devices.Create(ctx, in.Body)
 			if err != nil {
-				return nil, apiError(err)
+				return nil, deviceError(err)
 			}
 			return &deviceOutput{d}, nil
 		})
@@ -68,7 +69,7 @@ func (s *Server) registerDevices(api huma.API) {
 			if _, err := s.session(ctx); err != nil {
 				return nil, err
 			}
-			return nil, apiError(s.opts.Devices.Delete(ctx, in.ID))
+			return nil, deviceError(s.opts.Devices.Delete(ctx, in.ID))
 		})
 }
 
@@ -78,7 +79,14 @@ func (s *Server) device(ctx context.Context, fn func() (devices.Device, error)) 
 	}
 	d, err := fn()
 	if err != nil {
-		return nil, apiError(err)
+		return nil, deviceError(err)
 	}
 	return &deviceOutput{d}, nil
+}
+
+func deviceError(err error) error {
+	if errors.Is(err, devices.ErrNoRoom) {
+		return huma.Error409Conflict(err.Error())
+	}
+	return apiError(err)
 }

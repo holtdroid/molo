@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -16,8 +17,13 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/holtdroid/holtdroid/contract"
+
 	"github.com/holtdroid/molo/internal/config"
+	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/provider"
 	"github.com/holtdroid/molo/internal/server"
+	"github.com/holtdroid/molo/web"
 )
 
 var version = "dev"
@@ -44,7 +50,7 @@ func main() {
 	root.PersistentFlags().StringVar(&c.logLevel, "log-level", envOr("MOLO_LOG_LEVEL", "info"), "debug, info, warn or error")
 	root.PersistentFlags().StringVar(&c.logFormat, "log-format", envOr("MOLO_LOG_FORMAT", "json"), "json or text")
 
-	root.AddCommand(serverCmd(&c), devCmd(&c), providerCmd(), doctorCmd(), identityCmd(&c), ownerCmd(&c), openapiCmd())
+	root.AddCommand(serverCmd(&c), devCmd(&c), providerCmd(&c), doctorCmd(), identityCmd(&c), ownerCmd(&c), openapiCmd())
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := root.ExecuteContext(ctx)
@@ -82,23 +88,29 @@ func setupLogging(level, format string) error {
 func serverCmd(c *common) *cobra.Command {
 	return &cobra.Command{
 		Use:   "server",
-		Short: "Run the Molo server: the UI API and, later, the web panel",
+		Short: "Run the Molo server: the UI API and the web panel",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load(c.configPath)
 			if err != nil {
 				return err
 			}
-			slog.Warn("devices are simulated in memory until molo provider exists")
-			return serve(cmd.Context(), cfg)
+			if cfg.Provider.URL == "" {
+				slog.Warn("no provider.url: devices are simulated in memory and gone after a restart")
+				return serve(cmd.Context(), cfg, devices.NewFake(nil))
+			}
+			return serve(cmd.Context(), cfg, sessionDevices(cmd.Context(), cfg))
 		},
 	}
 }
 
 func devCmd(c *common) *cobra.Command {
-	var listen string
+	var (
+		listen string
+		slots  int
+	)
 	cmd := &cobra.Command{
 		Use:   "dev",
-		Short: "Run the server for local development: in-memory database and simulated devices",
+		Short: "Run the server for local development: in-memory database and holtdroid's fake provider in process",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load(c.configPath)
 			if err != nil {
@@ -108,15 +120,39 @@ func devCmd(c *common) *cobra.Command {
 			if listen != "" {
 				cfg.Listen = listen
 			}
-			return serve(cmd.Context(), cfg)
+			url, err := provider.StartFake(cmd.Context(), slots, 2*time.Second)
+			if err != nil {
+				return err
+			}
+			cfg.Provider.URL = url
+			cfg.Provider.ArtifactURL = cmp.Or(cfg.Provider.ArtifactURL, "http://localhost/molo-device.apk")
+			cfg.Provider.Package = cmp.Or(cfg.Provider.Package, "dev.molo.device")
+			slog.Info("fake provider started", "url", url, "slots", slots)
+			return serve(cmd.Context(), cfg, sessionDevices(cmd.Context(), cfg))
 		},
 	}
 	cmd.Flags().StringVar(&listen, "listen", "", "address to listen on (default from config, :8080)")
+	cmd.Flags().IntVar(&slots, "slots", 4, "number of fake device slots")
 	return cmd
 }
 
-func serve(ctx context.Context, cfg config.Config) error {
-	app, err := server.OpenApp(ctx, cfg, server.AppOptions{Version: version})
+func sessionDevices(ctx context.Context, cfg config.Config) *devices.Sessions {
+	d := devices.NewSessions(
+		contract.NewProviderClient(cfg.Provider.URL, nil),
+		devices.Artifact{URL: cfg.Provider.ArtifactURL, Package: cfg.Provider.Package},
+		nil,
+	)
+	n, err := d.Restore(ctx)
+	if err != nil {
+		slog.Warn("provider unreachable: running devices are not adopted", "url", cfg.Provider.URL, "err", err)
+	} else if n > 0 {
+		slog.Info("adopted running devices", "count", n)
+	}
+	return d
+}
+
+func serve(ctx context.Context, cfg config.Config, dev devices.Provider) error {
+	app, err := server.OpenApp(ctx, cfg, server.AppOptions{Version: version, Devices: dev, UI: web.FS()})
 	if err != nil {
 		return err
 	}
@@ -124,15 +160,19 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err := app.AnnounceSetup(ctx); err != nil {
 		return err
 	}
+	slog.Info("molo server listening", "addr", cfg.Listen, "publicUrl", cfg.PublicURL, "database", cfg.Database.Type)
+	return listenAndServe(ctx, cfg.Listen, app.Handler())
+}
+
+func listenAndServe(ctx context.Context, addr string, h http.Handler) error {
 	srv := &http.Server{
-		Addr:              cfg.Listen,
-		Handler:           app.Handler(),
+		Addr:              addr,
+		Handler:           h,
 		ReadHeaderTimeout: 10 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return ctx },
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	slog.Info("molo server listening", "addr", cfg.Listen, "publicUrl", cfg.PublicURL, "database", cfg.Database.Type)
 	select {
 	case err := <-errc:
 		return err
@@ -146,12 +186,25 @@ func serve(ctx context.Context, cfg config.Config) error {
 	return nil
 }
 
-func providerCmd() *cobra.Command {
+func providerCmd(c *common) *cobra.Command {
 	return &cobra.Command{
 		Use:   "provider",
-		Short: "Run devices on Docker (not implemented yet: needs holtdroid's public provider/docker)",
-		RunE: func(*cobra.Command, []string) error {
-			return errors.New("molo provider is not implemented yet")
+		Short: "Run devices on Docker: holtdroid's provider/docker, the only process with the Docker socket",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := config.Load(c.configPath)
+			if err != nil {
+				return err
+			}
+			dcfg, err := provider.DockerConfig(cfg.Provider.Listen, cfg.Provider.Docker)
+			if err != nil {
+				return err
+			}
+			h, err := provider.Docker(cmd.Context(), dcfg, cfg.Registry())
+			if err != nil {
+				return err
+			}
+			slog.Info("molo provider listening", "addr", dcfg.Listen, "image", dcfg.Image, "slots", dcfg.Slots)
+			return listenAndServe(cmd.Context(), dcfg.Listen, h)
 		},
 	}
 }

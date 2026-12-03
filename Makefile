@@ -3,7 +3,7 @@ BUN     ?= bun
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build web web-dev openapi sqlc check test lint fmt dev clean
+.PHONY: all build web web-dev openapi sqlc check test lint fmt dev work image clean
 
 all: build
 
@@ -45,6 +45,12 @@ check: openapi sqlc lint test build
 
 dev:
 	$(GO) run ./cmd/molo dev --log-format text
+
+work:
+	test -f go.work || $(GO) work init . ../holtdroid
+
+image:
+	docker build -f images/Dockerfile --build-arg VERSION=$(VERSION) -t molo:dev .
 
 clean:
 	rm -rf bin web/dist

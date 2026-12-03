@@ -1,18 +1,19 @@
 # Сервер Molo: что уже есть
 
-Статус: скелет, 2026-12-03. Раскладка — [architecture.md](architecture.md) §3, Molo ID и Hub — [achievements.md](achievements.md). Документ описывает код как он есть; расходится с кодом — правится в том же коммите.
+Статус: скелет на holtdroid как библиотеке, 2026-12-03. Раскладка — [architecture.md](architecture.md) §3, Molo ID и Hub — [achievements.md](achievements.md). Документ описывает код как он есть; расходится с кодом — правится в том же коммите.
 
 ## Команды
 
 | Команда | Что делает |
 |---|---|
-| `molo server` | UI API на `listen`; устройства пока симулируются в памяти (`internal/devices.Fake`) |
-| `molo dev [--listen addr]` | То же с `database.type: memory`; без `sessionKey` — случайный ключ, входы живут до рестарта |
+| `molo server` | UI API и web-панель на `listen`; устройства — на провайдере `provider.url`. Без `provider.url` — фейк в памяти (`devices.Fake`) с предупреждением в логе |
+| `molo dev [--listen addr] [--slots 4]` | То же с `database.type: memory` и `provider/fake` holtdroid в процессе (см. «Устройства»); без `sessionKey` — случайный ключ, входы живут до рестарта |
+| `molo provider` | `provider/docker` holtdroid как библиотека на `provider.listen`: контракт Provider по HTTP. Единственный процесс с `docker.sock` |
 | `molo identity new` | Новая фраза и её `molo1…`; ничего не сохраняет, печатает строку для `MOLO_IDENTITY` |
 | `molo identity show` | Публичный ID сервера: из `MOLO_IDENTITY` или из sqlite |
 | `molo owner recover` | Ссылка `/recover#token=…` на час: новый пароль или passkey, все сессии выходят. Только sqlite |
 | `molo openapi` | OpenAPI UI API; `make openapi` пишет его в `web/openapi.json` |
-| `molo provider`, `molo doctor` | Заглушки до публичных `provider/docker` и `doctor` в holtdroid (фаза E) |
+| `molo doctor` | Заглушка до публичного `doctor` в holtdroid |
 
 ## Конфигурация
 
@@ -26,11 +27,16 @@
 | `sessionTtl` | `720h` | Срок сессии |
 | `database.type` | `memory` | `memory` или `sqlite` |
 | `database.path` | `/var/lib/molo/molo.db` | Файл sqlite |
-| `identity` (`MOLO_IDENTITY`) | — | Фраза или `env:` / `file:`; `openbao:` — после выноса `secrets` в holtdroid |
+| `identity` (`MOLO_IDENTITY`) | — | Фраза или ссылка `env:` / `file:` / `openbao:` |
 | `integrations` (`MOLO_INTEGRATIONS`) | `on` | `off` — ни одного запроса к Hub, relay и проверке обновлений, `MOLO_IDENTITY` игнорируется |
 | `hub.url`, `relay.url` | `https://hub.molo.example.dev`, `https://relay.molo.example.dev` | Пока не используются |
+| `secrets.openbao.address`, `.token`, `.kubernetes.{mount,role,tokenPath}` | — | OpenBao (или Vault) KV v2 для ссылок `openbao:mount/path#field`; без `address` такие ссылки — ошибка |
+| `provider.url` | — | Провайдер для `molo server`, например `http://provider:8081` |
+| `provider.artifactUrl`, `provider.package` | — | APK, который ставится на каждое устройство (временно, см. «Устройства»); обязательны вместе с `provider.url` |
+| `provider.listen` | `:8081` | Адрес `molo provider` |
+| `provider.docker.*` | `provider/docker` holtdroid | Его `Config`, ключи без учёта регистра: `slots` (2), `network`, `host`, `image` (`SessionImage` — образ `holtdroid-session` того же коммита, что в `go.mod`), `stateFile`, `redroid`, `resources`, `vpn`… Неизвестный ключ — ошибка |
 
-Ссылки `env:` и `file:` разрешает временный `internal/secrets`; его заменит публичный `secrets` holtdroid.
+Ссылки (`sessionKey`, `identity`, секреты `provider.docker.vpn`) разрешает публичный пакет `secrets` holtdroid; литерал без схемы — само значение, пустой секрет — ошибка.
 
 ## Владелец (`internal/owner`)
 
@@ -74,8 +80,52 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `GET /api/v1/devices/{id}`, `DELETE /api/v1/devices/{id}` | владелец | Устройство; удалить вместе с данными |
 | `POST /api/v1/devices/{id}/wake`, `…/sleep` | владелец | Запустить, остановить |
 
+## Устройства (`internal/devices`, `internal/provider`)
+
+`devices.Provider` — интерфейс, через который UI API видит устройства. Реализации:
+
+- `devices.Sessions` — поверх клиента контракта holtdroid (`contract.NewProviderClient`) и **существующего контракта Session**. **Это временно**, до ресурса Device в контракте Provider ([architecture.md](architecture.md) §5.1):
+  - устройство — долгоживущая сессия с `owner: molo` и `artifactRef: molo-device/{id}/{имя}`;
+  - wake — `POST /v1/sessions`, sleep — `DELETE /v1/sessions/{id}`; данные Android при sleep пропадают вместе с сессией;
+  - состояния: `provisioning…instrumenting` → `starting`, `ready` → `running`, `stopping`, `failed`; пропавшая у провайдера сессия — `stopped`;
+  - сессии нужен APK, поэтому `provider.artifactUrl` и `provider.package` обязательны (в `molo dev` — заглушки, фейку они не нужны);
+  - список устройств — в памяти сервера; при старте `Restore` подбирает живые сессии `molo-device/…` (режим always-on), остановленные устройства после рестарта забываются;
+  - нет места у провайдера — 409.
+- `devices.Fake` — в памяти, для тестов и `molo server` без `provider.url`.
+
+`molo dev` поднимает `provider/fake` holtdroid на `127.0.0.1:<случайный порт>` (API провайдера и `/agents/{id}/` фейковых агентов, которые отдают записанный экран по протоколу scrcpy) и ходит в него тем же HTTP-клиентом, что и `molo server`. Прокси к агенту (`internal/proxy`) ещё нет, поэтому экран в панели пока не показывается.
+
+`molo provider` — `provider/docker` holtdroid: `NewClient(host)` + `New` + `contract.RegisterProvider`. `docker.sock` есть только у этого процесса; сервер ходит в него по HTTP внутри сети `devices` (граница безопасности из [plan.md](plan.md) §4).
+
+## Web-панель
+
+`web/embed.go` встраивает `web/dist` (`go:embed all:dist`); `web/dist/.keep` лежит в git (и копируется из `web/public` при сборке), так что `go build` работает и без собранной панели — тогда `/` отвечает 404 «not built». `make build` сначала собирает панель. Раздача (`server.UIHandler`): файлы как есть, `assets/*` (имена с хешем) — `Cache-Control: public, max-age=31536000, immutable`, остальное — `no-cache`; любой другой путь — `index.html` для клиентских маршрутов, кроме `/api/…` (404).
+
+## Деплой (`deploy/compose.yaml`, `images/Dockerfile`)
+
+- Образ: distroless `static-debian12:nonroot` по digest, пользователь 65532, один бинарь `molo` с панелью; `linux/amd64` и `linux/arm64` (CI собирает оба). `make image` — локально.
+- Compose: `server` (порт `MOLO_PORT`, по умолчанию 8080; sqlite в томе `server-data`; `MOLO_SESSION_KEY` из secret-файла `session_key`) и `provider` (`docker.sock`, `group_add: DOCKER_GID` — группа сокета на хосте, `stat -c %g /var/run/docker.sock`; состояние в томе `provider-data`; только сеть `molo-devices`, куда же provider сажает контейнеры устройств). `MOLO_DEVICE_APK_URL` и `MOLO_DEVICE_PACKAGE` обязательны, пока устройства — сессии. `MOLO_IDENTITY` и `MOLO_INTEGRATIONS` — закомментированные примеры.
+
+```sh
+cd deploy
+openssl rand -hex 32 > session_key
+DOCKER_GID=$(stat -c %g /var/run/docker.sock) MOLO_DEVICE_APK_URL=… MOLO_DEVICE_PACKAGE=… docker compose up -d
+docker compose logs server | grep "setup link"
+```
+
+## Разработка вместе с holtdroid
+
+`go.mod` пинит holtdroid псевдоверсией коммита (`go get github.com/holtdroid/holtdroid@<коммит>`), `provider.SessionImage` — образ сессии того же коммита (тест сверяет их). Чтобы править holtdroid и molo одновременно, рядом с `~/Developer/molo` нужен `~/Developer/holtdroid`:
+
+```sh
+make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignore, не коммитятся
+```
+
+Когда изменение в holtdroid закоммичено и запушено — `go get github.com/holtdroid/holtdroid@<коммит>` здесь и новый `SessionImage`. CI (`.github/workflows/ci.yml`) гоняет `make check` с `GOWORK=off` и собирает образ для двух архитектур.
+
 ## Ещё не сделано
 
-- Провайдер устройств: `devices.Provider` — временный интерфейс с фейком в памяти; заменится контрактом Device holtdroid (`contract`, `provider/fake`, `provider/docker`) после фазы E. Импорта holtdroid пока нет.
+- Ресурс Device в контракте Provider вместо сессий (снапшоты, данные между wake/sleep, кэш устройств в sqlite), device mode агента без APK.
+- Прокси к агенту и экран в панели, `molo doctor`.
 - Клиент Hub (`internal/hub`), счётчики, relay, проверка обновлений, страницы Achievements и Support.
-- Litestream, autocert, раздача `web/dist`, web-панель, pairing, MCP, CI.
+- Litestream, autocert, pairing, MCP, публикация образа.

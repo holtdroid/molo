@@ -1,0 +1,93 @@
+// Package provider runs holtdroid providers for Molo: provider/docker behind
+// `molo provider`, and provider/fake in process for `molo dev`.
+package provider
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/go-viper/mapstructure/v2"
+	"github.com/holtdroid/holtdroid/contract"
+	dockerprovider "github.com/holtdroid/holtdroid/provider/docker"
+	"github.com/holtdroid/holtdroid/provider/fake"
+	"github.com/holtdroid/holtdroid/secrets"
+)
+
+// SessionImage is the agent image of the holtdroid commit pinned in go.mod.
+const SessionImage = "ghcr.io/holtdroid/holtdroid-session:5219bdee8957aab74a50167c0c425954a2020d6e"
+
+// DockerConfig is holtdroid's provider/docker configuration with Molo's
+// defaults, overridden by the provider.docker keys.
+func DockerConfig(listen string, raw map[string]any) (dockerprovider.Config, error) {
+	cfg := dockerprovider.DefaultConfig()
+	cfg.Image = SessionImage
+	cfg.HostName = "molo"
+	dec, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
+		DecodeHook: mapstructure.ComposeDecodeHookFunc(
+			mapstructure.StringToTimeDurationHookFunc(),
+			mapstructure.StringToSliceHookFunc(","),
+			mapstructure.TextUnmarshallerHookFunc(),
+		),
+		Result:           &cfg,
+		WeaklyTypedInput: true,
+		ErrorUnused:      true,
+		MatchName:        strings.EqualFold,
+	})
+	if err != nil {
+		return cfg, err
+	}
+	if err := dec.Decode(raw); err != nil {
+		return cfg, fmt.Errorf("provider.docker: %w", err)
+	}
+	cfg.Listen = listen
+	return cfg, cfg.Validate()
+}
+
+// Docker serves the Provider contract on top of the Docker Engine. Only this
+// process talks to the Docker socket.
+func Docker(ctx context.Context, cfg dockerprovider.Config, reg *secrets.Registry) (http.Handler, error) {
+	engine, err := dockerprovider.NewClient(cfg.Host)
+	if err != nil {
+		return nil, err
+	}
+	p, err := dockerprovider.New(ctx, cfg, engine, reg)
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	contract.RegisterProvider(contract.NewAPI(mux, "Molo provider"), p)
+	return mux, nil
+}
+
+// StartFake serves holtdroid's provider/fake and its simulated agents on a
+// loopback port until ctx ends, and returns its base URL. Boot stages take
+// step each.
+func StartFake(ctx context.Context, slots int, step time.Duration) (string, error) {
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", err
+	}
+	base := "http://" + ln.Addr().String()
+	p := fake.New(fake.Config{Slots: slots, PublicURL: base, StepDelay: step})
+	mux := http.NewServeMux()
+	contract.RegisterProvider(contract.NewAPI(mux, "Molo fake provider"), p)
+	mux.Handle("/agents/", p.AgentHandler())
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			slog.Error("fake provider stopped", "err", err)
+		}
+	}()
+	go func() {
+		<-ctx.Done()
+		_ = srv.Close()
+	}()
+	return base, nil
+}

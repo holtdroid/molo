@@ -1,6 +1,5 @@
 // Package devices is the server's view of persistent devices behind a
-// Provider. Until holtdroid's public contract package exists, the Provider
-// interface lives here with an in-memory fake.
+// Provider: Sessions on a holtdroid provider, or Fake in memory for tests.
 package devices
 
 import (
@@ -38,6 +37,7 @@ const MaxNameLen = 64
 var (
 	ErrNotFound = errors.New("devices: no such device")
 	ErrInvalid  = errors.New("devices: invalid device")
+	ErrNoRoom   = errors.New("devices: no free slot on the provider")
 )
 
 type Device struct {

@@ -23,8 +23,12 @@
 
 ```sh
 mise install
-make dev      # сервер на :8080: база в памяти, устройства симулируются, setup-ссылка в логе
-make check    # openapi, sqlc, golangci-lint, go test -race, сборка
+make dev      # сервер и панель на :8080: база в памяти, provider/fake holtdroid в процессе, setup-ссылка в логе
+make web-dev  # Vite на :5173 с прокси /api на :8080
+make check    # openapi, sqlc, golangci-lint, tsc, oxlint, oxfmt, тесты, сборка
+make work     # go.work с ../holtdroid, чтобы править оба репозитория сразу (не коммитится)
 ```
+
+Деплой на свой сервер — `deploy/compose.yaml` (сервер и провайдер, `docker.sock` только у провайдера), подробно в [docs/server.md](docs/server.md).
 
 Правила для людей и агентов — [AGENTS.md](AGENTS.md).
