@@ -124,3 +124,27 @@ func TestCreatingMcpTokenNeedsRecentSignIn(t *testing.T) {
 	b.expect(b.do(http.MethodPost, "/api/v1/auth/login", map[string]any{"password": "long enough password"}), http.StatusNoContent)
 	b.expect(b.do(http.MethodPost, "/api/v1/mcp/tokens", map[string]any{"name": "laptop"}), http.StatusCreated)
 }
+
+func TestLoginRateLimitCoversIPv6Prefix(t *testing.T) {
+	tests := []struct {
+		name, first, second string
+		status              int
+	}{
+		{"same /64", "2001:db8:1:2::1", "2001:db8:1:2:ffff::9", http.StatusTooManyRequests},
+		{"other /64", "2001:db8:1:2::1", "2001:db8:1:3::1", http.StatusUnauthorized},
+		{"ipv4 per address", "192.0.2.10", "192.0.2.11", http.StatusUnauthorized},
+		{"mapped ipv4 is ipv4", "::ffff:192.0.2.10", "192.0.2.10", http.StatusTooManyRequests},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t, nil)
+			signedInBrowser(t, h)
+			a, b := h.browser(), h.browser()
+			a.ip, b.ip = "["+tt.first+"]", "["+tt.second+"]"
+			for range 5 {
+				a.expect(a.do(http.MethodPost, "/api/v1/auth/login", map[string]any{"password": "wrong password"}), http.StatusUnauthorized)
+			}
+			b.expect(b.do(http.MethodPost, "/api/v1/auth/login", map[string]any{"password": "wrong password"}), tt.status)
+		})
+	}
+}

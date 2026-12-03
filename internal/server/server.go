@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"net/netip"
 	"strings"
 	"time"
 
@@ -122,15 +123,31 @@ func (s *Server) withRequest(next http.Handler) http.Handler {
 		if strings.HasPrefix(s.opts.Origin, "https://") {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		info := requestInfo{ip: r.RemoteAddr}
-		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
-			info.ip = host
-		}
+		info := requestInfo{ip: clientKey(r.RemoteAddr)}
 		if c, err := r.Cookie(owner.CookieName); err == nil {
 			info.cookie = c.Value
 		}
 		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestKey{}, info)))
 	})
+}
+
+// clientKey is the rate-limit key of a remote address: the address for
+// IPv4, its /64 for IPv6, where one client holds the whole prefix.
+func clientKey(remote string) string {
+	host, _, err := net.SplitHostPort(remote)
+	if err != nil {
+		host = remote
+	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil {
+		return host
+	}
+	addr = addr.Unmap()
+	if addr.Is6() {
+		p, _ := addr.WithZone("").Prefix(64)
+		return p.String()
+	}
+	return addr.String()
 }
 
 func request(ctx context.Context) requestInfo {

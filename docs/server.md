@@ -48,7 +48,7 @@
 - «Недавний вход» — не старше 5 минут: нужен для показа и замены фразы Molo ID, смены пароля, добавления и удаления passkey. Повторный вход тем же `login` или passkey его обновляет.
 - Каждый ответ несёт `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, при https-`publicUrl` ещё `Strict-Transport-Security`: панель с экраном устройства нельзя встроить в чужую страницу.
 - Изменяющие запросы (не GET/HEAD/OPTIONS) с чужого origin отклоняются с 403 (`http.CrossOriginProtection`: `Sec-Fetch-Site`, иначе `Origin` против `Host` и origin `publicUrl`), в том числе с соседних поддоменов, от которых SameSite=Lax не защищает. Запросы без этих заголовков (curl, CLI) проходят; `/mcp` исключён, там Bearer-токен, а не cookie.
-- Rate limit на setup, login и завершение passkey: 5 попыток подряд, потом одна в 12 секунд на IP (`x/time/rate`). IP — из соединения; доверия к `X-Forwarded-For` пока нет.
+- Rate limit на setup, login и завершение passkey: 5 попыток подряд, потом одна в 12 секунд на IPv4-адрес или IPv6-сеть /64 (`x/time/rate`; клиенту обычно выдают целую /64, и смена адреса внутри неё лимит не обходит). IP — из соединения; доверия к `X-Forwarded-For` пока нет, так что за обратным прокси лимит общий на всех.
 - Нельзя удалить последний способ входа (единственный passkey без пароля).
 
 ## Molo ID (`moloid`, `internal/identity`)
