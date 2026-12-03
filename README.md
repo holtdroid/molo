@@ -7,6 +7,7 @@
 - [docs/plan.md](docs/plan.md) — план разработки: решения, архитектура, фазы, оценки, ограничения.
 - [docs/architecture.md](docs/architecture.md) — Molo как отдельный репозиторий поверх holtdroid: публичные пакеты, извлечение, раскладка, CI, версии.
 - [docs/achievements.md](docs/achievements.md) — Molo ID (фраза BIP39 → `molo1…`), протокол Molo Hub, достижения, `MOLO_IDENTITY` и `MOLO_INTEGRATIONS`.
+- [docs/launcher-and-calls.md](docs/launcher-and-calls.md) — на потом: свой лаунчер в стиле Molo, системный UI в клиентах, звонки.
 - [docs/mcp.md](docs/mcp.md) — MCP для агентов: инструменты, комментарии к действиям, Frida и CDP, JS-навыки, безопасность.
 - [docs/monetization.md](docs/monetization.md) — всё бесплатно; страница Support (разово или подпиской) и редкие карточки только в веб-панели, правила сторов.
 - [docs/names.md](docs/names.md) — подбор названия.
