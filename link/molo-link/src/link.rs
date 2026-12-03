@@ -184,10 +184,17 @@ impl Link {
         quic.abort();
     }
 
-    fn track(&self, conn: &Connection) {
-        let mut conns = self.conns.lock().unwrap();
-        conns.retain(|(_, w)| w.upgrade().is_some());
-        conns.push((conn.remote_id(), conn.weak_handle()));
+    fn track(&self, conn: &Connection) -> bool {
+        {
+            let mut conns = self.conns.lock().unwrap();
+            conns.retain(|(_, w)| w.upgrade().is_some());
+            conns.push((conn.remote_id(), conn.weak_handle()));
+        }
+        if self.trust.read().unwrap().contains_key(&conn.remote_id()) {
+            return true;
+        }
+        conn.close(VarInt::from_u32(CODE_UNTRUSTED), b"revoked");
+        false
     }
 
     pub fn trust(&self, roster: HashMap<EndpointId, Vec<TransportAddr>>) {
@@ -274,7 +281,9 @@ impl Link {
         .await
         .map_err(|_| "connect timeout".to_string())?
         .map_err(|e| e.to_string())?;
-        self.track(&conn);
+        if !self.track(&conn) {
+            return Err("untrusted peer".into());
+        }
         self.out.lock().unwrap().insert(key, conn.clone());
         Ok(conn)
     }
@@ -307,7 +316,9 @@ impl Link {
                     return;
                 };
                 let Ok(conn) = accepting.await else { return };
-                link.track(&conn);
+                if !link.track(&conn) {
+                    return;
+                }
                 while let Ok((send, recv)) = conn.accept_bi().await {
                     tokio::spawn(link.clone().inbound(
                         conn.remote_id(),

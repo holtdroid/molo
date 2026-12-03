@@ -47,7 +47,7 @@ func startSidecar(t *testing.T, bin string) (*Client, Status) {
 func TestTwoSidecarsCarryTheProviderContract(t *testing.T) {
 	bin := os.Getenv("MOLO_LINK_BIN")
 	if bin == "" {
-		t.Skip("MOLO_LINK_BIN not set; run make link-test")
+		t.Skip("MOLO_LINK_BIN not set; run make link-check")
 	}
 	ctx := t.Context()
 	main, mainSt := startSidecar(t, bin)
