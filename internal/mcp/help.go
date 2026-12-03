@@ -20,7 +20,8 @@ var topics = []topic{
   ui      {find?, maxNodes?=150}  → element tree, one line per node: [eN] class id=… "text" desc=… (flags)
   screen  {maxSize?=1024 (≤1568), format?=jpeg|png} → one image plus {scale}; device px = image px / scale
   codes   {region?}               → {codes: [{format, text, bytesB64?, ecLevel?, version?, bounds{x,y,w,h}, node?}], partial?}
-                                    QR, DataMatrix, Aztec, EAN-8/13, UPC-A/E, Code 39/93/128, ITF, Codabar; several per screen.
+                                    QR, DataMatrix, Aztec, EAN-8/13, UPC-A/E, Code 39/93/128, ITF, Codabar; several QR per screen,
+                                    other formats one of each per image node or region.
                                     region: a selector (e12, id=qr) or "x,y,w,h" in device pixels. DataMatrix and Aztec are
                                     read only inside an image node or a region; PDF417 is not read. Rate-limited like screen
   images                          → {images: [{ref?, class, id?, desc?, bounds}]}: ImageView-like nodes and large empty leaves, largest first

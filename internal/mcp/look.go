@@ -11,6 +11,7 @@ import (
 	_ "image/jpeg"
 	_ "image/png"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -169,6 +170,13 @@ func (s *Server) lookCodes(ctx context.Context, a *contract.AgentClient, device,
 	if err != nil {
 		return nil, device, err
 	}
+	cfg, _, err := image.DecodeConfig(bytes.NewReader(data))
+	if err != nil {
+		return nil, device, fmt.Errorf("decode screenshot: %w", err)
+	}
+	if cfg.Width <= 0 || cfg.Height <= 0 || cfg.Width*cfg.Height > maxCodePixels {
+		return nil, device, fmt.Errorf("screenshot of %dx%d is too large to read codes from", cfg.Width, cfg.Height)
+	}
 	img, _, err := image.Decode(bytes.NewReader(data))
 	if err != nil {
 		return nil, device, fmt.Errorf("decode screenshot: %w", err)
@@ -197,13 +205,31 @@ func (s *Server) lookCodes(ctx context.Context, a *contract.AgentClient, device,
 	return textResult(untrusted(mustJSON(out))), device, nil
 }
 
+const (
+	maxCodePixels = 4096 * 4096
+	maxRegionSide = 1 << 16
+)
+
 func parseRegion(raw string, h contract.UIHierarchy, treeErr error) (codes.Bounds, error) {
 	var b codes.Bounds
-	if n, err := fmt.Sscanf(raw, "%d,%d,%d,%d", &b.X, &b.Y, &b.W, &b.H); err == nil && n == 4 {
-		if b.W <= 0 || b.H <= 0 {
-			return b, errors.New("region x,y,w,h needs a positive width and height")
+	if parts := strings.Split(raw, ","); len(parts) == 4 {
+		vals := make([]int, 4)
+		ok := true
+		for i, p := range parts {
+			v, err := strconv.Atoi(strings.TrimSpace(p))
+			if err != nil || v < -maxRegionSide || v > maxRegionSide {
+				ok = false
+				break
+			}
+			vals[i] = v
 		}
-		return b, nil
+		if ok {
+			b = codes.Bounds{X: vals[0], Y: vals[1], W: vals[2], H: vals[3]}
+			if b.W <= 0 || b.H <= 0 {
+				return b, errors.New("region x,y,w,h needs a positive width and height")
+			}
+			return b, nil
+		}
 	}
 	sel, err := ParseSelector(raw)
 	if err != nil {

@@ -3,7 +3,9 @@ package mcp
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
+	"hash/crc32"
 	"image"
 	"image/color"
 	"image/draw"
@@ -95,5 +97,33 @@ func TestLookCodes(t *testing.T) {
 				t.Fatalf("bounds = %+v, want the 378 px code at 351,611 in device pixels", c.Bounds)
 			}
 		})
+	}
+}
+
+func TestLookCodesRefusesHugeScreenshot(t *testing.T) {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	binary.BigEndian.PutUint32(data[16:], 50000)
+	binary.BigEndian.PutUint32(data[20:], 50000)
+	binary.BigEndian.PutUint32(data[29:], crc32.ChecksumIEEE(data[12:29]))
+	agent := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/device/screenshot" {
+			rw.Header().Set("Content-Type", "image/png")
+			_, _ = rw.Write(data)
+			return
+		}
+		rw.Header().Set("Content-Type", "application/json")
+		_, _ = rw.Write([]byte(`{}`))
+	}))
+	defer agent.Close()
+	f := &scripted{states: []devices.State{devices.StateRunning}, agent: agent.URL}
+	s := New(Options{Devices: f, Activity: activity.New(0, nil), Poll: time.Millisecond})
+	res := s.look(context.Background(), caller{}, LookInput{Action: "codes"})
+	body := res.Content[0].(*sdk.TextContent).Text
+	if !res.IsError || !strings.Contains(body, "too large") {
+		t.Fatalf("isError = %v: %s", res.IsError, body)
 	}
 }

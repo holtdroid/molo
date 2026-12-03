@@ -69,7 +69,7 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, tokens: tokens.New(d, nil, nil), hub: activity.New(0, nil), agent: &recorder{}}
 	e.devices = devices.New(contract.NewProviderClient(base, nil), devices.Options{})
 	srv := mcp.New(mcp.Options{
-		Tokens: e.tokens, Devices: e.devices, Activity: e.hub, Poll: 10 * time.Millisecond, HTTP: &http.Client{Transport: e.agent},
+		Tokens: e.tokens, Devices: e.devices, Activity: e.hub, Poll: 10 * time.Millisecond, CodeBudget: 20 * time.Second, HTTP: &http.Client{Transport: e.agent},
 		OnWake: func(context.Context, devices.Device, devices.Device) { e.woken++ },
 	})
 	ts := httptest.NewServer(srv.Handler())
@@ -388,6 +388,8 @@ func TestLookCodesAndImagesOnFake(t *testing.T) {
 		{"codes in a rectangle", map[string]any{"action": "codes", "region": "0,0,360,400"}, false, []string{`"codes":[]`}},
 		{"region that matches nothing", map[string]any{"action": "codes", "region": "text=Missing"}, true, []string{"no element matches"}},
 		{"empty rectangle", map[string]any{"action": "codes", "region": "0,0,0,10"}, true, []string{"positive width"}},
+		{"rectangle with extra numbers", map[string]any{"action": "codes", "region": "0,0,10,10,5"}, true, []string{"no element matches"}},
+		{"rectangle out of range", map[string]any{"action": "codes", "region": "0,0,99999999,10"}, true, []string{"no element matches"}},
 		{"images", map[string]any{"action": "images"}, false, []string{`"images":[]`, "Compose"}},
 	}
 	for _, tt := range tests {
