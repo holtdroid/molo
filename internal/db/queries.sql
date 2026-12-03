@@ -44,3 +44,42 @@ SELECT value FROM settings WHERE key = ?;
 -- name: PutSetting :exec
 INSERT INTO settings (key, value) VALUES (?, ?)
 ON CONFLICT (key) DO UPDATE SET value = excluded.value;
+
+-- name: AddCounter :exec
+INSERT INTO counter_days (date, key, value) VALUES (?, ?, ?)
+ON CONFLICT (date, key) DO UPDATE SET value = value + excluded.value;
+
+-- name: RaiseGauge :exec
+INSERT INTO counter_days (date, key, value) VALUES (?, ?, ?)
+ON CONFLICT (date, key) DO UPDATE SET value = MAX(value, excluded.value);
+
+-- name: SubtractCounter :exec
+UPDATE counter_days SET value = value - ? WHERE date = ? AND key = ?;
+
+-- name: DeleteCounter :exec
+DELETE FROM counter_days WHERE date = ? AND key = ?;
+
+-- name: DeleteSpentCounter :exec
+DELETE FROM counter_days WHERE date = ? AND key = ? AND value <= 0;
+
+-- name: ListCounterDays :many
+SELECT * FROM counter_days ORDER BY date, key;
+
+-- name: MarkOnline :exec
+INSERT INTO online_days (date) VALUES (?) ON CONFLICT (date) DO NOTHING;
+
+-- name: ListOnlineDays :many
+SELECT date FROM online_days ORDER BY date;
+
+-- name: DeleteOnlineDay :exec
+DELETE FROM online_days WHERE date = ?;
+
+-- name: AddMilestone :exec
+INSERT INTO reminder_milestones (variant, at, device) VALUES (?, ?, ?)
+ON CONFLICT (variant) DO NOTHING;
+
+-- name: ListMilestones :many
+SELECT * FROM reminder_milestones ORDER BY at, variant;
+
+-- name: DeleteMilestone :exec
+DELETE FROM reminder_milestones WHERE variant = ?;

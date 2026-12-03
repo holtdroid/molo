@@ -8,11 +8,21 @@ import (
 	"time"
 )
 
+type CounterDay struct {
+	Date  string
+	Key   string
+	Value int64
+}
+
 type MoloIdentity struct {
 	ID        int64
 	PublicID  string
 	PhraseEnc []byte
 	CreatedAt time.Time
+}
+
+type OnlineDay struct {
+	Date string
 }
 
 type Owner struct {
@@ -35,6 +45,12 @@ type Passkey struct {
 	Credential []byte
 	CreatedAt  time.Time
 	LastUsedAt *time.Time
+}
+
+type ReminderMilestone struct {
+	Variant int64
+	At      time.Time
+	Device  *string
 }
 
 type Setting struct {
