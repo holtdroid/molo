@@ -27,6 +27,8 @@ import (
 const (
 	maxLines    = 500
 	maxLine     = 1000
+	maxNote     = 200
+	maxError    = 4000
 	maxParams   = 16 << 10
 	retention   = 30 * 24 * time.Hour
 	StatusRun   = "running"
@@ -120,7 +122,9 @@ func New(ctx context.Context, opts Options) (*Runner, error) {
 
 // Close cancels every run and waits for them to stop.
 func (r *Runner) Close() {
+	r.mu.Lock()
 	r.cancel()
+	r.mu.Unlock()
 	r.wg.Wait()
 }
 
@@ -171,11 +175,13 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (Run, error) {
 	r.busy[dev.ID] = run.ID
 	l := &live{run: run, done: make(chan struct{})}
 	r.live[run.ID] = l
+	r.wg.Add(1)
 	r.mu.Unlock()
 	if err := r.opts.DB.CreateScriptRun(ctx, db.CreateScriptRunParams{
 		ID: run.ID, Slug: run.Slug, Rev: run.Rev, DeviceID: run.Device, StartedBy: run.StartedBy, StartedAt: run.StartedAt,
 	}); err != nil {
 		r.release(run)
+		r.wg.Done()
 		return Run{}, err
 	}
 	caps := needs(sc.Meta.Needs, in.Caps)
@@ -183,7 +189,10 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (Run, error) {
 	if sc.Meta.Timeout > 0 {
 		timeout = time.Duration(sc.Meta.Timeout) * time.Second
 	}
-	r.wg.Go(func() { r.execute(l, bundle, in.Params, caps, sc.Meta.Name, timeout) })
+	go func() {
+		defer r.wg.Done()
+		r.execute(l, bundle, in.Params, caps, sc.Meta.Name, timeout)
+	}()
 	return run, nil
 }
 
@@ -216,7 +225,7 @@ func (r *Runner) execute(l *live, bundle string, params json.RawMessage, caps []
 	})
 	finished := r.opts.Now().UTC()
 	l.mu.Lock()
-	l.run.Status, l.run.Reason, l.run.Error, l.run.Result, l.run.FinishedAt = StatusOK, res.Reason, res.Error, res.Value, &finished
+	l.run.Status, l.run.Reason, l.run.Error, l.run.Result, l.run.FinishedAt = StatusOK, res.Reason, clip(res.Error, maxError), res.Value, &finished
 	if res.Error != "" || res.Reason != "" {
 		l.run.Status = StatusError
 	}
@@ -314,9 +323,7 @@ func (l *live) snapshot() Run {
 }
 
 func (l *live) line(at time.Time, kind, text, status string) {
-	if utf8.RuneCountInString(text) > maxLine {
-		text = string([]rune(text)[:maxLine-1]) + "…"
-	}
+	text = clip(text, maxLine)
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if len(l.run.Log) >= maxLines {
@@ -362,10 +369,10 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		b.mu.Lock()
 		b.steps++
 		n := b.steps
-		b.whys[float64(n)] = p.Why
+		b.whys[float64(n)] = clip(p.Why, maxLine)
 		b.mu.Unlock()
 		b.l.line(now, "step", p.Why, StatusRun)
-		b.r.publish(activity.Event{Device: device, Actor: b.actor, Type: activity.TypeStep, Note: clip(p.Why), Step: &activity.Step{Index: n, Kind: "step"}, Status: activity.StatusRunning})
+		b.r.publish(activity.Event{Device: device, Actor: b.actor, Type: activity.TypeStep, Note: clip(p.Why, maxNote), Step: &activity.Step{Index: n, Kind: "step"}, Status: activity.StatusRunning})
 		return n, nil
 	case "step.end":
 		var p struct {
@@ -374,6 +381,7 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 			Error  string
 		}
 		_ = json.Unmarshal(raw, &p)
+		p.Error = clip(p.Error, maxLine)
 		b.mu.Lock()
 		why := b.whys[p.ID]
 		b.mu.Unlock()
@@ -387,7 +395,7 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 			status = activity.StatusFailed
 		}
 		b.l.line(now, "step", text, p.Status)
-		b.r.publish(activity.Event{Device: device, Actor: b.actor, Type: activity.TypeStep, Note: clip(why), Step: &activity.Step{Index: int(p.ID), Kind: "step"}, Status: status, Error: p.Error})
+		b.r.publish(activity.Event{Device: device, Actor: b.actor, Type: activity.TypeStep, Note: clip(why, maxNote), Step: &activity.Step{Index: int(p.ID), Kind: "step"}, Status: status, Error: p.Error})
 		return nil, nil
 	case "device.look":
 		if !slices.Contains(b.caps, "screen") {
@@ -403,9 +411,9 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 	return nil, fmt.Errorf("unknown call %q", method)
 }
 
-func clip(s string) string {
-	if utf8.RuneCountInString(s) <= 200 {
+func clip(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
 		return s
 	}
-	return string([]rune(s)[:199]) + "…"
+	return string([]rune(s)[:n-1]) + "…"
 }

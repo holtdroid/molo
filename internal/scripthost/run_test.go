@@ -193,6 +193,11 @@ export async function run() {
 			},
 		},
 		{name: "throws", bundle: `var __molo_script = { run: async () => { throw new Error("boom") } }`, reason: scripthost.ReasonError, error: "boom"},
+		{
+			name: "an oversized call kills the host", reason: scripthost.ReasonCrashed, error: "message over 1024 KiB",
+			bundle: `var __molo_script = { run: () => device.do([{ type: "x".repeat(2e6) }]) }`,
+		},
+		{name: "a huge error is cut", bundle: `var __molo_script = { run: () => { throw "x".repeat(1e6) } }`, reason: scripthost.ReasonError, error: "xxx…"},
 		{name: "no run", bundle: `var __molo_script = {}`, reason: scripthost.ReasonError, error: "export function run"},
 		{name: "eval is gone", bundle: `var __molo_script = { run: () => globalThis["ev" + "al"]("1") }`, reason: scripthost.ReasonError, error: "no member 'eval'"},
 		{name: "Function is gone", bundle: `var __molo_script = { run: () => (function(){}).constructor("return 1")() }`, reason: scripthost.ReasonError, error: "TypeError"},

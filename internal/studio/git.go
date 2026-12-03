@@ -173,7 +173,7 @@ func (g *repo) commit(dir string, files map[string][]byte, author, message strin
 	if root == parentTree {
 		return parent, false, nil
 	}
-	sig := object.Signature{Name: author, Email: author + "@molo.invalid", When: when}
+	sig := object.Signature{Name: author, Email: "studio@molo.invalid", When: when}
 	c := &object.Commit{Author: sig, Committer: sig, Message: message, TreeHash: root}
 	if !parent.IsZero() {
 		c.ParentHashes = []plumbing.Hash{parent}

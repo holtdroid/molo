@@ -23,7 +23,7 @@ type Binding struct {
 var API = []Binding{
 	{
 		Name: "log", TS: "(...args: unknown[]): void", Doc: "A line in the run log.", Remote: true,
-		JS: `(...args) => { call("log", {text: args.map(a => typeof a === "string" ? a : (JSON.stringify(a) ?? String(a))).join(" ")}) }`,
+		JS: `(...args) => { call("log", {text: args.map(a => typeof a === "string" ? a : (JSON.stringify(a) ?? String(a))).join(" ").slice(0, 4000)}) }`,
 	},
 	{
 		Name: "sleep", TS: "(ms: number): Promise<void>", Doc: "Waits up to 60 s.",
@@ -35,7 +35,7 @@ var API = []Binding{
 		JS: `async (spec) => {
   if (!spec || typeof spec.why !== "string" || !spec.why.trim()) throw new Error("step needs why: what it does and why, in plain words");
   if (typeof spec.act !== "function") throw new Error("step needs act()");
-  const id = call("step.begin", {why: spec.why});
+  const id = call("step.begin", {why: spec.why.slice(0, 1000)});
   try {
     if (typeof spec.done === "function" && await spec.done()) {
       call("step.end", {id, status: "skipped"});
@@ -46,7 +46,7 @@ var API = []Binding{
     call("step.end", {id, status: "ok"});
     return {status: "ok"};
   } catch (e) {
-    call("step.end", {id, status: "failed", error: String(e && e.message || e)});
+    call("step.end", {id, status: "failed", error: String(e && e.message || e).slice(0, 4000)});
     throw e;
   }
 }`,

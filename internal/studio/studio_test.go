@@ -63,7 +63,7 @@ func TestSaveGetHistory(t *testing.T) {
 	if err != nil || !again.Unchanged || again.Rev != first {
 		t.Fatalf("unchanged save = %+v, %v", again, err)
 	}
-	second, err := s.Save(studio.SaveInput{Slug: "promo", Files: map[string]string{"lib/selectors.ts": `export const promoTab = "text=Promo"` + "\n"}, Note: "simpler selector"})
+	second, err := s.Save(studio.SaveInput{Slug: "promo", Files: map[string]string{"lib/selectors.ts": `export const promoTab = "text=Promo"` + "\n"}, Note: "simpler selector", Author: "bot <x@y> 0 +0000\nparent 0000"})
 	if err != nil || !second.Saved || second.Rev == first {
 		t.Fatalf("second save = %+v, %v", second, err)
 	}
@@ -84,7 +84,7 @@ func TestSaveGetHistory(t *testing.T) {
 	}
 
 	hist, err := s.History("scripts/promo")
-	if err != nil || len(hist) != 2 || hist[0].Message != "simpler selector" || hist[1].Author != "claude" {
+	if err != nil || len(hist) != 2 || hist[0].Message != "simpler selector" || hist[0].Author != "bot x@y 0 +0000 parent 0000" || hist[1].Author != "claude" {
 		t.Fatalf("history = %+v, %v", hist, err)
 	}
 	if _, err := s.Get("promo", "deadbeef"); err == nil {

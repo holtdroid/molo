@@ -19,6 +19,7 @@ const (
 	MemoryLimit  = 96 << 20
 	maxSleep     = 60 * time.Second
 	maxResult    = 64 << 10
+	maxError     = 8 << 10
 	maxCallStack = 4096
 	globalName   = "__molo_script"
 )
@@ -74,6 +75,9 @@ func Serve(ctx context.Context, in io.Reader, out io.Writer) error {
 	done := Message{Method: "done", Result: value, Reason: reason}
 	if err != nil {
 		done.Error = err.Error()
+		if len(done.Error) > maxError {
+			done.Error = strings.ToValidUTF8(done.Error[:maxError], "") + "…"
+		}
 	}
 	return h.enc.Encode(done)
 }

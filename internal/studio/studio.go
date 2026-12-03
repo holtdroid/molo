@@ -36,9 +36,10 @@ const (
 )
 
 var (
-	slugRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
-	fileRe = regexp.MustCompile(`^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+){0,2}\.ts$`)
-	iconRe = regexp.MustCompile(`^svg:[a-z0-9-]{1,40}$`)
+	slugRe   = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,47}$`)
+	fileRe   = regexp.MustCompile(`^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+){0,2}\.ts$`)
+	iconRe   = regexp.MustCompile(`^svg:[a-z0-9-]{1,40}$`)
+	authorRe = regexp.MustCompile(`[<>\x00-\x1f\x7f]+`)
 
 	ErrNotFound = errors.New("studio: not found")
 	ErrInvalid  = errors.New("studio: invalid")
@@ -175,7 +176,7 @@ func (s *Studio) Save(in SaveInput) (SaveResult, error) {
 	}
 	out[lockFile], _ = json.MarshalIndent(b.lock, "", "  ")
 	out[metaFile], _ = json.MarshalIndent(m, "", "  ")
-	author := cmp.Or(strings.TrimSpace(in.Author), "owner")
+	author := cmp.Or(strings.Join(strings.Fields(authorRe.ReplaceAllString(in.Author, " ")), " "), "owner")
 	h, changed, err := s.repo.commit("scripts/"+in.Slug, out, author, note, s.now())
 	if err != nil {
 		return res, err

@@ -1,10 +1,12 @@
 package scripthost
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -20,6 +22,7 @@ const (
 	DefaultMaxCalls = 2000
 	DefaultMaxRSS   = 128 << 20
 	maxStderr       = 8 << 10
+	maxMessage      = 1 << 20
 )
 
 // Backend answers the host's calls: log, step.begin, step.end, device.*.
@@ -167,15 +170,20 @@ func Run(ctx context.Context, o Options) Result {
 
 func serve(ctx context.Context, o Options, stdin io.Writer, stdout io.Reader, kill func(string)) Result {
 	enc := json.NewEncoder(stdin)
-	dec := json.NewDecoder(stdout)
+	rd := bufio.NewReader(stdout)
 	start, _ := json.Marshal(Start{Bundle: o.Bundle, Params: o.Params, TimeoutMS: o.Timeout.Milliseconds()})
 	if err := enc.Encode(Message{Method: "start", Params: start}); err != nil {
 		return Result{Error: "sending the script: " + err.Error(), Reason: ReasonCrashed}
 	}
 	calls := 0
 	for {
+		line, err := readLine(rd)
+		if errors.Is(err, errTooLong) {
+			kill("")
+			return Result{Error: fmt.Sprintf("the script host sent a message over %d KiB", maxMessage>>10), Reason: ReasonCrashed}
+		}
 		var m Message
-		if err := dec.Decode(&m); err != nil {
+		if err != nil || json.Unmarshal(line, &m) != nil {
 			return Result{Error: "the script host exited", Reason: ReasonCrashed}
 		}
 		if m.Method == "done" {
@@ -200,6 +208,22 @@ func serve(ctx context.Context, o Options, stdin io.Writer, stdout io.Reader, ki
 		}
 		if err := enc.Encode(reply); err != nil {
 			return Result{Error: "answering the script: " + err.Error(), Reason: ReasonCrashed}
+		}
+	}
+}
+
+var errTooLong = errors.New("message too long")
+
+func readLine(rd *bufio.Reader) ([]byte, error) {
+	var line []byte
+	for {
+		chunk, err := rd.ReadSlice('\n')
+		if len(line)+len(chunk) > maxMessage {
+			return nil, errTooLong
+		}
+		line = append(line, chunk...)
+		if !errors.Is(err, bufio.ErrBufferFull) {
+			return line, err
 		}
 	}
 }
