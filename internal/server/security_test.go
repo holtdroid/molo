@@ -1,0 +1,87 @@
+package server
+
+import (
+	"bytes"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/holtdroid/molo/internal/config"
+)
+
+func TestSecurityHeaders(t *testing.T) {
+	tests := []struct {
+		name, publicURL, path string
+		hsts                  bool
+	}{
+		{"panel over https", origin, "/", true},
+		{"api over https", origin, "/api/v1/server", true},
+		{"agent over https", origin, "/d/dev_x/agent/v1/state", true},
+		{"panel over http", "http://localhost:8080", "/", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t, func(c *config.Config) { c.PublicURL = tt.publicURL })
+			rec := h.browser().do(http.MethodGet, tt.path, nil)
+			want := map[string]string{
+				"Content-Security-Policy": "frame-ancestors 'none'; base-uri 'self'; object-src 'none'",
+				"X-Frame-Options":         "DENY",
+				"X-Content-Type-Options":  "nosniff",
+				"Referrer-Policy":         "no-referrer",
+			}
+			for k, v := range want {
+				if got := rec.Header().Get(k); got != v {
+					t.Errorf("%s = %q, want %q", k, got, v)
+				}
+			}
+			if got := rec.Header().Get("Strict-Transport-Security") != ""; got != tt.hsts {
+				t.Errorf("HSTS sent = %v, want %v", got, tt.hsts)
+			}
+		})
+	}
+}
+
+func TestCrossOriginWrites(t *testing.T) {
+	tests := []struct {
+		name, method, path string
+		header             map[string]string
+		status             int
+	}{
+		{"same origin", http.MethodPost, "/api/v1/devices", map[string]string{"Sec-Fetch-Site": "same-origin", "Origin": origin}, http.StatusCreated},
+		{"no browser headers", http.MethodPost, "/api/v1/devices", nil, http.StatusCreated},
+		{"sibling subdomain", http.MethodPost, "/api/v1/devices", map[string]string{"Sec-Fetch-Site": "same-site", "Origin": "https://evil.example.dev"}, http.StatusForbidden},
+		{"cross site", http.MethodPost, "/api/v1/devices", map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://evil.example"}, http.StatusForbidden},
+		{"foreign origin, old browser", http.MethodPost, "/api/v1/devices", map[string]string{"Origin": "https://evil.example.dev"}, http.StatusForbidden},
+		{"null origin", http.MethodPost, "/api/v1/devices", map[string]string{"Origin": "null"}, http.StatusForbidden},
+		{"cross site logout", http.MethodPost, "/api/v1/auth/logout", map[string]string{"Sec-Fetch-Site": "same-site"}, http.StatusForbidden},
+		{"cross site agent input", http.MethodPost, "/d/dev_x/agent/v1/device/input", map[string]string{"Sec-Fetch-Site": "same-site"}, http.StatusForbidden},
+		{"reads stay open", http.MethodGet, "/api/v1/devices", map[string]string{"Sec-Fetch-Site": "same-site"}, http.StatusOK},
+		{"mcp uses bearer tokens", http.MethodPost, "/mcp", map[string]string{"Sec-Fetch-Site": "cross-site", "Origin": "https://inspector.example"}, http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t, nil)
+			b := signedInBrowser(t, h)
+			r := httptest.NewRequest(tt.method, "https://molo.example.dev"+tt.path, jsonBody(map[string]any{"name": "Pixel"}))
+			r.Header.Set("Content-Type", "application/json")
+			for k, v := range tt.header {
+				r.Header.Set(k, v)
+			}
+			for _, c := range b.cookies {
+				r.AddCookie(c)
+			}
+			rec := httptest.NewRecorder()
+			h.app.Handler().ServeHTTP(rec, r)
+			if rec.Code != tt.status {
+				t.Fatalf("got %d, want %d: %s", rec.Code, tt.status, rec.Body)
+			}
+		})
+	}
+}
+
+func jsonBody(v any) io.Reader {
+	data, _ := json.Marshal(v)
+	return bytes.NewReader(data)
+}
