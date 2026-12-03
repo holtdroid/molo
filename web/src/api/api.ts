@@ -38,6 +38,11 @@ import type {
   UseIdentityResult,
   Variable,
   VariableInput,
+  LoginEntry,
+  LoginImport,
+  LoginInput,
+  TotpCode,
+  VariableRequest,
 } from "./types"
 import type { Milestone, ReminderMemory } from "@/lib/support-card"
 
@@ -85,6 +90,12 @@ export interface MoloApi {
   variables(): Promise<Variable[]>
   putVariable(input: VariableInput): Promise<Variable>
   deleteVariable(name: string, script?: string): Promise<void>
+  putLogin(input: LoginInput): Promise<Variable>
+  revealLogin(name: string, script?: string): Promise<LoginEntry>
+  loginCode(name: string, script?: string): Promise<TotpCode>
+  importLogins(csv: string): Promise<LoginImport>
+  variableRequests(): Promise<VariableRequest[]>
+  dismissVariableRequest(id: string): Promise<void>
   agentControl(deviceId: string): Promise<AgentControlState>
   setAgentControl(deviceId: string, action: AgentControlAction): Promise<AgentControlState>
   watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void, onOpen?: () => void): () => void

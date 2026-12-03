@@ -156,7 +156,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	act := activity.New(activity.DefaultSize, opts.Now)
 	act.SetMask(vs.Mask)
 	agents := mcp.New(mcp.Options{
-		Tokens: toks, Devices: dev, Activity: act, Logger: opts.Logger, Version: opts.Version, Mask: vs.Mask,
+		Tokens: toks, Devices: dev, Activity: act, Logger: opts.Logger, Version: opts.Version, Mask: vs.Mask, Vars: vs,
 		OnWake: func(ctx context.Context, before, after devices.Device) { srv.countWake(ctx, before, after) },
 	})
 	st, err := studio.Open(cfg.StudioDir(), opts.Now)
@@ -172,7 +172,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 			return nil, err
 		}
 	}
-	runner, err := runs.New(ctx, runs.Options{DB: d, Studio: st, Device: agents, Activity: act, Command: host, Now: opts.Now, Logger: opts.Logger})
+	runner, err := runs.New(ctx, runs.Options{DB: d, Studio: st, Device: agents, Activity: act, Vars: vs, Command: host, Now: opts.Now, Logger: opts.Logger})
 	if err != nil {
 		return nil, err
 	}

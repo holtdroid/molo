@@ -23,12 +23,14 @@ import type {
   StorageInfo,
   SupportView,
   Variable,
+  LoginEntry,
+  VariableRequest,
 } from "./types"
 import { noSlotMessage } from "@/lib/errors"
 import { shortId } from "@/lib/format"
 import { emptyMemory, remember, type VariantId } from "@/lib/support-card"
 import { supportLink } from "@/lib/support-link"
-import { variableKey, variableProblem } from "@/lib/variables"
+import { loginProblem, nameFromTitle, splitList, variableKey, variableProblem } from "@/lib/variables"
 
 export const fixtureScenarios = [
   "default",
@@ -702,7 +704,53 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     { name: "CITY", kind: "var", value: "Riga", updatedAt: "2026-11-30T09:00:00Z" },
     { name: "STORE_ID", kind: "var", value: "greenleaf-0142", updatedAt: "2026-11-30T09:01:00Z" },
     { name: "GM_PHONE", kind: "secret", script: "gm-login", updatedAt: "2026-12-01T18:20:00Z" },
+    {
+      name: "GM_ACCOUNT",
+      kind: "login",
+      updatedAt: "2026-12-02T08:00:00Z",
+      login: {
+        title: "GastroMarket",
+        username: "me@example.dev",
+        apps: ["com.example.gastromarket"],
+        sites: ["https://gm.example.dev"],
+        hasTotp: true,
+        hasNotes: false,
+      },
+    },
   ]
+  const logins = new Map<string, LoginEntry>([
+    [
+      "/GM_ACCOUNT",
+      {
+        title: "GastroMarket",
+        username: "me@example.dev",
+        password: "correct-horse-battery",
+        totp: "JBSWY3DPEHPK3PXP",
+        apps: ["com.example.gastromarket"],
+        sites: ["https://gm.example.dev"],
+      },
+    ],
+  ])
+  let requests: VariableRequest[] = [
+    {
+      id: "vr_1",
+      name: "SHOP_ACCOUNT",
+      kind: "login",
+      why: "Sign in to the shop app to collect the weekly coupons",
+      apps: ["com.example.shop"],
+      sites: [],
+      requestedBy: "Claude assistant",
+      createdAt: "2026-12-04T09:00:00Z",
+    },
+  ]
+  const fulfil = (name: string, script?: string) => {
+    requests = requests.filter((r) => !(r.name === name && (r.script ?? "") === (script ?? "")))
+  }
+  const loginOf = (name: string, script?: string) => {
+    const l = logins.get(variableKey({ name, script }))
+    if (!l) throw new ApiError(404, "variables: not found")
+    return l
+  }
   let tokensReview: string | null = scenario === "tokens-review" ? new Date().toISOString() : null
   const control = new Map<string, AgentControlState>()
   const apps = new Map<string, DeviceApp[]>()
@@ -1010,13 +1058,108 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         updatedAt: new Date().toISOString(),
       }
       variables = [...variables.filter((x) => variableKey(x) !== variableKey(v)), v]
+      fulfil(input.name, input.script)
       return structuredClone(v)
+    },
+    async putLogin({ name, script, title, username, password, totp, notes: loginNotes, apps: pkgs, sites }) {
+      await delay()
+      const key = variableKey({ name, script })
+      const old = logins.get(key)
+      const problem = loginProblem({ name, title, password: password ?? "", isNew: !old, script })
+      if (problem) throw new ApiError(422, problem)
+      const entry: LoginEntry = {
+        title: title.trim(),
+        username,
+        password: password || old?.password || "",
+        totp: totp ?? old?.totp,
+        notes: loginNotes ?? old?.notes,
+        apps: pkgs ?? [],
+        sites: sites ?? [],
+      }
+      logins.set(key, entry)
+      const v: Variable = {
+        name,
+        kind: "login",
+        ...(script ? { script } : {}),
+        updatedAt: new Date().toISOString(),
+        login: {
+          title: entry.title,
+          username: entry.username,
+          apps: entry.apps ?? [],
+          sites: entry.sites ?? [],
+          hasTotp: !!entry.totp,
+          hasNotes: !!entry.notes,
+        },
+      }
+      variables = [...variables.filter((x) => variableKey(x) !== key), v]
+      fulfil(name, script)
+      return structuredClone(v)
+    },
+    async revealLogin(name, script) {
+      await delay()
+      return structuredClone(loginOf(name, script))
+    },
+    async loginCode(name, script) {
+      await delay()
+      if (!loginOf(name, script).totp) throw new ApiError(404, "variables: no TOTP")
+      const step = Math.floor(Date.now() / 30000)
+      return {
+        code: String((step * 7919) % 1000000).padStart(6, "0"),
+        validUntil: new Date((step + 1) * 30000).toISOString(),
+      }
+    },
+    async importLogins(csv) {
+      await delay()
+      const [header = "", ...rows] = csv.split(/\r?\n/).filter((l) => l.trim() !== "")
+      const cols = header.toLowerCase().split(",")
+      const at = (row: string[], ...names: string[]) => {
+        const i = cols.findIndex((c) => names.includes(c.trim()))
+        return i >= 0 ? (row[i] ?? "").trim() : ""
+      }
+      if (!cols.some((c) => c.includes("password"))) throw new ApiError(422, "variables: invalid: no password column")
+      const imported: string[] = []
+      const skipped: { line: number; reason: string }[] = []
+      rows.forEach((line, i) => {
+        const row = line.split(",")
+        const password = at(row, "password", "login_password")
+        if (password.length < 4) {
+          skipped.push({ line: i + 2, reason: "no password" })
+          return
+        }
+        const title = at(row, "name", "title") || "Login"
+        let name = nameFromTitle(title)
+        for (let n = 2; variables.some((v) => !v.script && v.name === name); n++) name = `${nameFromTitle(title)}_${n}`
+        const sites = splitList(at(row, "url", "login_uri"))
+        logins.set(variableKey({ name }), { title, username: at(row, "username", "login_username"), password, sites })
+        variables = [
+          ...variables,
+          {
+            name,
+            kind: "login",
+            updatedAt: new Date().toISOString(),
+            login: { title, apps: [], sites, hasTotp: false, hasNotes: false },
+          },
+        ]
+        imported.push(name)
+      })
+      const format = cols.includes("login_password") ? "bitwarden" : cols.includes("title") ? "1password" : "chrome"
+      return { format, imported, skipped }
+    },
+    async variableRequests() {
+      await delay()
+      return structuredClone(requests)
+    },
+    async dismissVariableRequest(id) {
+      await delay()
+      if (!requests.some((r) => r.id === id)) throw new ApiError(404, "variables: not found")
+      requests = requests.filter((r) => r.id !== id)
     },
     async deleteVariable(name, script) {
       await delay()
       const key = variableKey({ name, script })
       if (!variables.some((x) => variableKey(x) === key)) throw new ApiError(404, "variables: not found")
       variables = variables.filter((x) => variableKey(x) !== key)
+      logins.delete(key)
     },
     async agentControl(id) {
       await delay(40)

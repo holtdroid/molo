@@ -780,6 +780,69 @@
         ],
         "type": "object"
       },
+      "ImportLoginsInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ImportLoginsInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "csv": {
+            "description": "a Bitwarden, 1Password or Chrome CSV export",
+            "maxLength": 2097152,
+            "type": "string"
+          }
+        },
+        "required": [
+          "csv"
+        ],
+        "type": "object"
+      },
+      "ImportResult": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ImportResult.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "bitwarden",
+              "1password",
+              "chrome"
+            ],
+            "type": "string"
+          },
+          "imported": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skipped": {
+            "items": {
+              "$ref": "#/components/schemas/SkippedLine"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "format",
+          "imported",
+          "skipped"
+        ],
+        "type": "object"
+      },
       "Info": {
         "additionalProperties": false,
         "properties": {
@@ -861,6 +924,89 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Login": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Login.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "totp": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "password"
+        ],
+        "type": "object"
+      },
+      "LoginMeta": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "hasNotes": {
+            "type": "boolean"
+          },
+          "hasTotp": {
+            "type": "boolean"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "apps",
+          "sites",
+          "hasTotp",
+          "hasNotes"
+        ],
         "type": "object"
       },
       "LoginRequest": {
@@ -1046,6 +1192,66 @@
         },
         "required": [
           "phrase"
+        ],
+        "type": "object"
+      },
+      "PutLoginInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/PutLoginInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "apps": {
+            "description": "package names the login is for",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "notes": {
+            "description": "omitted keeps them, empty removes them",
+            "maxLength": 4096,
+            "type": "string"
+          },
+          "password": {
+            "description": "at least 4 characters; empty keeps the stored password",
+            "maxLength": 1024,
+            "type": "string"
+          },
+          "script": {
+            "description": "script slug for a script-scoped entry; empty for the server scope",
+            "type": "string"
+          },
+          "sites": {
+            "description": "site origins the login is for",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "title": {
+            "maxLength": 200,
+            "type": "string"
+          },
+          "totp": {
+            "description": "base32 seed or otpauth://totp URI; omitted keeps it, empty removes it",
+            "type": "string"
+          },
+          "username": {
+            "maxLength": 500,
+            "type": "string"
+          }
+        },
+        "required": [
+          "title"
         ],
         "type": "object"
       },
@@ -1407,6 +1613,23 @@
         ],
         "type": "object"
       },
+      "SkippedLine": {
+        "additionalProperties": false,
+        "properties": {
+          "line": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "reason"
+        ],
+        "type": "object"
+      },
       "Slots": {
         "additionalProperties": false,
         "properties": {
@@ -1762,6 +1985,32 @@
         ],
         "type": "object"
       },
+      "TOTPCode": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/TOTPCode.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "validUntil"
+        ],
+        "type": "object"
+      },
       "Token": {
         "additionalProperties": false,
         "properties": {
@@ -1905,6 +2154,61 @@
         ],
         "type": "object"
       },
+      "ValueRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "var",
+              "secret",
+              "login"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "requestedBy": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          },
+          "sites": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "why": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "why",
+          "apps",
+          "sites",
+          "requestedBy",
+          "createdAt"
+        ],
+        "type": "object"
+      },
       "Variable": {
         "additionalProperties": false,
         "properties": {
@@ -1920,9 +2224,14 @@
           "kind": {
             "enum": [
               "var",
-              "secret"
+              "secret",
+              "login"
             ],
             "type": "string"
+          },
+          "login": {
+            "$ref": "#/components/schemas/LoginMeta",
+            "description": "a login's title, username, apps and sites; its password, TOTP seed and notes are never listed"
           },
           "name": {
             "type": "string"
@@ -3762,6 +4071,221 @@
         ]
       }
     },
+    "/api/v1/logins/import": {
+      "post": {
+        "description": "Bitwarden, 1Password and Chrome exports. Entries go to the server scope with names from their titles; existing entries are never replaced.",
+        "operationId": "importLogins",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportLoginsInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportResult"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Import logins from a password manager's CSV export; needs a recent sign-in",
+        "tags": [
+          "variables"
+        ]
+      }
+    },
+    "/api/v1/logins/{name}": {
+      "put": {
+        "operationId": "putLogin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutLoginInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Variable"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Create or edit a login entry; needs a recent sign-in",
+        "tags": [
+          "variables"
+        ]
+      }
+    },
+    "/api/v1/logins/{name}/reveal": {
+      "post": {
+        "operationId": "revealLogin",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "script slug; empty for the server scope",
+            "explode": false,
+            "in": "query",
+            "name": "script",
+            "schema": {
+              "description": "script slug; empty for the server scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Login"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A login with its password, TOTP seed and notes; needs a recent sign-in",
+        "tags": [
+          "variables"
+        ]
+      }
+    },
+    "/api/v1/logins/{name}/totp": {
+      "get": {
+        "operationId": "loginCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "script slug; empty for the server scope",
+            "explode": false,
+            "in": "query",
+            "name": "script",
+            "schema": {
+              "description": "script slug; empty for the server scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TOTPCode"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The login's current one-time code; needs a recent sign-in",
+        "tags": [
+          "variables"
+        ]
+      }
+    },
     "/api/v1/mcp/tokens": {
       "get": {
         "operationId": "listMcpTokens",
@@ -4197,6 +4721,84 @@
         ]
       }
     },
+    "/api/v1/variables/requests": {
+      "get": {
+        "operationId": "listVariableRequests",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/ValueRequest"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Values agents asked the owner for; setting the value answers a request",
+        "tags": [
+          "variables"
+        ]
+      }
+    },
+    "/api/v1/variables/requests/{id}": {
+      "delete": {
+        "operationId": "dismissVariableRequest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Dismiss an agent's request without setting a value",
+        "tags": [
+          "variables"
+        ]
+      }
+    },
     "/api/v1/variables/{name}": {
       "delete": {
         "operationId": "deleteVariable",
@@ -4242,7 +4844,7 @@
             "session": []
           }
         ],
-        "summary": "Delete a variable; a secret needs a recent sign-in",
+        "summary": "Delete a variable; a secret or login needs a recent sign-in",
         "tags": [
           "variables"
         ]
@@ -4296,7 +4898,7 @@
             "session": []
           }
         ],
-        "summary": "Create or replace a variable; a secret, or turning one into a variable, needs a recent sign-in",
+        "summary": "Create or replace a variable; a secret, or replacing a secret or login, needs a recent sign-in",
         "tags": [
           "variables"
         ]

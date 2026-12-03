@@ -39,7 +39,7 @@ func (s *Server) registerVariables(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "putVariable", Method: http.MethodPut, Path: "/api/v1/variables/{name}", Tags: tags, Security: signedIn,
-		Summary: "Create or replace a variable; a secret, or turning one into a variable, needs a recent sign-in",
+		Summary: "Create or replace a variable; a secret, or replacing a secret or login, needs a recent sign-in",
 	},
 		func(ctx context.Context, in *struct {
 			Name string `path:"name"`
@@ -59,7 +59,7 @@ func (s *Server) registerVariables(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "deleteVariable", Method: http.MethodDelete, Path: "/api/v1/variables/{name}", Tags: tags, Security: signedIn,
-		Summary: "Delete a variable; a secret needs a recent sign-in", DefaultStatus: http.StatusNoContent,
+		Summary: "Delete a variable; a secret or login needs a recent sign-in", DefaultStatus: http.StatusNoContent,
 	},
 		func(ctx context.Context, in *variableRef) (*struct{}, error) {
 			if err := s.variableAccess(ctx, in.Script, in.Name, ""); err != nil {
@@ -85,7 +85,7 @@ func (s *Server) variableAccess(ctx context.Context, script, name string, kind v
 	if err != nil && !errors.Is(err, vars.ErrNotFound) {
 		return err
 	}
-	if (kind == vars.KindSecret || stored == vars.KindSecret) && !sess.Recent(s.opts.Now()) {
+	if (kind == vars.KindSecret || stored == vars.KindSecret || stored == vars.KindLogin) && !sess.Recent(s.opts.Now()) {
 		return apiError(owner.ErrReauth)
 	}
 	return nil
@@ -97,6 +97,8 @@ func variableError(err error) error {
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, vars.ErrNotFound):
 		return huma.Error404NotFound(err.Error())
+	case errors.Is(err, vars.ErrSealed):
+		return huma.Error409Conflict(err.Error())
 	}
 	return err
 }

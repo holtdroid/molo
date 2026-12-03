@@ -541,6 +541,77 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/logins/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import logins from a password manager's CSV export; needs a recent sign-in
+         * @description Bitwarden, 1Password and Chrome exports. Entries go to the server scope with names from their titles; existing entries are never replaced.
+         */
+        post: operations["importLogins"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logins/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Create or edit a login entry; needs a recent sign-in */
+        put: operations["putLogin"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logins/{name}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A login with its password, TOTP seed and notes; needs a recent sign-in */
+        post: operations["revealLogin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/logins/{name}/totp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The login's current one-time code; needs a recent sign-in */
+        get: operations["loginCode"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp/tokens": {
         parameters: {
             query?: never;
@@ -724,6 +795,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/variables/requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Values agents asked the owner for; setting the value answers a request */
+        get: operations["listVariableRequests"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/variables/requests/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Dismiss an agent's request without setting a value */
+        delete: operations["dismissVariableRequest"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/variables/{name}": {
         parameters: {
             query?: never;
@@ -732,10 +837,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Create or replace a variable; a secret, or turning one into a variable, needs a recent sign-in */
+        /** Create or replace a variable; a secret, or replacing a secret or login, needs a recent sign-in */
         put: operations["putVariable"];
         post?: never;
-        /** Delete a variable; a secret needs a recent sign-in */
+        /** Delete a variable; a secret or login needs a recent sign-in */
         delete: operations["deleteVariable"];
         options?: never;
         head?: never;
@@ -1052,6 +1157,28 @@ export interface components {
             id: string;
             phrase: string;
         };
+        ImportLoginsInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/ImportLoginsInput.json
+             */
+            readonly $schema?: string;
+            /** @description a Bitwarden, 1Password or Chrome CSV export */
+            csv: string;
+        };
+        ImportResult: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/ImportResult.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            format: "bitwarden" | "1password" | "chrome";
+            imported: string[];
+            skipped: components["schemas"]["SkippedLine"][];
+        };
         Info: {
             /** @description what a new device runs when it names no version */
             defaultVersion?: string;
@@ -1085,6 +1212,29 @@ export interface components {
             batch?: string;
             /** Format: date-time */
             sentAt?: string;
+        };
+        Login: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Login.json
+             */
+            readonly $schema?: string;
+            apps?: string[];
+            notes?: string;
+            password: string;
+            sites?: string[];
+            title: string;
+            totp?: string;
+            username?: string;
+        };
+        LoginMeta: {
+            apps: string[];
+            hasNotes: boolean;
+            hasTotp: boolean;
+            sites: string[];
+            title: string;
+            username?: string;
         };
         LoginRequest: {
             /**
@@ -1163,6 +1313,28 @@ export interface components {
             readonly $schema?: string;
             /** @description 12-word recovery phrase; looks like a wallet phrase but isn't one */
             phrase: string;
+        };
+        PutLoginInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/PutLoginInput.json
+             */
+            readonly $schema?: string;
+            /** @description package names the login is for */
+            apps?: string[];
+            /** @description omitted keeps them, empty removes them */
+            notes?: string;
+            /** @description at least 4 characters; empty keeps the stored password */
+            password?: string;
+            /** @description script slug for a script-scoped entry; empty for the server scope */
+            script?: string;
+            /** @description site origins the login is for */
+            sites?: string[];
+            title: string;
+            /** @description base32 seed or otpauth://totp URI; omitted keeps it, empty removes it */
+            totp?: string;
+            username?: string;
         };
         PutVariableInput: {
             /**
@@ -1311,6 +1483,11 @@ export interface components {
             /** @description the token from the link's #token= fragment */
             token: string;
         };
+        SkippedLine: {
+            /** Format: int64 */
+            line: number;
+            reason: string;
+        };
         Slots: {
             /** Format: int64 */
             total: number;
@@ -1452,6 +1629,17 @@ export interface components {
             status?: components["schemas"]["SupportStatus"];
             tips: number[];
         };
+        TOTPCode: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TOTPCode.json
+             */
+            readonly $schema?: string;
+            code: string;
+            /** Format: date-time */
+            validUntil: string;
+        };
         Token: {
             capabilities: string[];
             /** Format: date-time */
@@ -1511,6 +1699,19 @@ export interface components {
             /** @description shortened ID for display */
             short?: string;
         };
+        ValueRequest: {
+            apps: string[];
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** @enum {string} */
+            kind: "var" | "secret" | "login";
+            name: string;
+            requestedBy: string;
+            script?: string;
+            sites: string[];
+            why: string;
+        };
         Variable: {
             /**
              * Format: uri
@@ -1519,7 +1720,9 @@ export interface components {
              */
             readonly $schema?: string;
             /** @enum {string} */
-            kind: "var" | "secret";
+            kind: "var" | "secret" | "login";
+            /** @description a login's title, username, apps and sites; its password, TOTP seed and notes are never listed */
+            login?: components["schemas"]["LoginMeta"];
             name: string;
             /** @description script slug for a script-scoped value, which overrides the server one; empty for the server scope */
             script?: string;
@@ -2787,6 +2990,142 @@ export interface operations {
             };
         };
     };
+    importLogins: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ImportLoginsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ImportResult"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putLogin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutLoginInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Variable"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revealLogin: {
+        parameters: {
+            query?: {
+                /** @description script slug; empty for the server scope */
+                script?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Login"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    loginCode: {
+        parameters: {
+            query?: {
+                /** @description script slug; empty for the server scope */
+                script?: string;
+            };
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TOTPCode"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listMcpTokens: {
         parameters: {
             query?: never;
@@ -3127,6 +3466,64 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Variable"][];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listVariableRequests: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ValueRequest"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    dismissVariableRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
