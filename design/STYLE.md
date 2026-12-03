@@ -1,0 +1,122 @@
+# Molo screens: shared brief for every artboard writer
+
+## Product
+
+Molo: your own remote devices on your own server. One owner runs it on a VPS with Docker. Devices stay on all the time (eco mode: no screen and no encoder while nobody watches) or start when needed. Clients: a native iOS/Android app and a browser panel. It is positioned **developer-first**: remote test devices, debugging, and an MCP endpoint for AI agents. People can also use it personally: install any apps, get notifications on their phone, put widgets and shortcuts on the home screen.
+
+Never write "Android", "APK", "emulator", "cloud phone", "Google" or "Play" anywhere in the copy. Say "device", "app", "build", "Device image 16".
+
+**The native mobile app** has none of the risky tools: no fake location, no Frida, no shell, no network rules. Those live only in the browser panel and in MCP. The mobile app forwards real phone inputs only after the user turns them on (camera, mic, location, motion), and shows a visible indicator while they are on.
+
+Example data (fictional; use it consistently):
+
+- Servers: `lab.example.dev` (Hetzner CAX21, 8 GB, arm64) and `home-box` (a home server).
+- Devices on `lab.example.dev`:
+  - "Pixel-ish 6.1″": eco, online, 2 unread;
+  - "Tablet 11″": on-demand, asleep.
+- Devices on `home-box`:
+  - "Daily": always on, online, 5 unread.
+- Apps inside devices (fictional): Greenleaf Market (groceries), Parcelo (deliveries), Chatterly (messenger), Notewise (notes), Test Shop (a dev build).
+- AI agent: "Claude via MCP". Running skill: "Greenleaf: activate promos". Its notes:
+  - "Opening Greenleaf Market"
+  - "Found 7 promotions on Offers tab"
+  - "Activating 'Double points on dairy'"
+  - "6 of 7 activated, 1 needs a coupon code"
+  - "Opening loyalty card to read the barcode"
+- Snapshots:
+  - "Before update to image 16.2" (pinned, 3.1 GB);
+  - daily snapshots, each a few hundred MB unique;
+  - storage: 18.4 of 32 GB used on this device's disk; the server disk has 61 GB free.
+
+## Visual system: "Milk & Ink"
+
+A soft, milky, calm look: warm off-white ground, deep ink text, one blueberry accent, and an apricot colour reserved for anything the AI agent does. It is generous with space and has no gradients or emoji.
+
+- Fonts: a Google Fonts link in `<helmet>`: `<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">`. UI uses `font-family: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif`. Code, ids and tokens use `'JetBrains Mono', ui-monospace, monospace`.
+- Colours:
+
+| Role | Value |
+|---|---|
+| ground | `#F6F4EF` |
+| surface | `#FFFFFF` |
+| surface-2 | `#EFECE5` |
+| border | `#E3DFD6` |
+| ink | `#1A1A1F` |
+| muted text | `#5F5D57` (never lighter) |
+| accent (blueberry) | `#3B4FD8`, soft `#E8EBFC`, white text on accent |
+| agent (apricot) | `#B4500C` for text, icons and borders; soft `#FCEADB` |
+| ok | `#0E7A45` on `#E4F5EC` |
+| warn | `#8F5C00` on `#FCF1DA` |
+| danger | `#BF2D2A` on `#FCEAEA` |
+| device stage (around streamed screens) | `#141418`, text `#EDEDEF` |
+
+- Radii: cards 16px, sheets 24px, buttons 12px, pills 999px. Shadow for floating things: `0 12px 40px rgba(26,26,31,0.14)`.
+- Type sizes: mobile titles 28px/700; section labels 13px/600 uppercase with `letter-spacing: .06em`, muted; body 16px; meta 13px. Web titles 24px.
+- The logo is the wordmark `molo` in Onest 700, lowercase, preceded by a mark: an inline SVG drop-like rounded shape, ink-filled, 20–24px.
+- Icons: inline stroke SVG, `stroke-width: 1.75`, round caps, `currentColor`, 20–24px, `aria-hidden="true"`; an icon-only button gets an `aria-label`.
+- A streamed device screen is a rounded rectangle (radius 28 on mobile, 20 on web) showing a fictional app drawn with simple shapes and real text. Never draw an OS status bar, nav bar or Google UI inside it.
+- Agent activity visuals:
+  - apricot touch ripple: a ring plus dot at the tap point;
+  - apricot outline around the target element;
+  - an apricot "Agent" pill;
+  - each note in the feed has a time, a verb-led note, and the action in mono (`tap text="Offers"`).
+- Hit targets are at least 44px. Use real `<button>`, `<a href>`, `<input>` + `<label>`. Text contrast is at least 4.5:1.
+- Do not draw a fake iOS/Android status bar or a fake keyboard on the mobile artboards. The app's own UI starts at the top with roughly 54px of empty top padding.
+
+## Artboard file format (MANDATORY, failures are silent)
+
+Write exactly one file: `design/screens/<Name>.dc.html`.
+
+Skeleton (keep the `support.js` line EXACTLY):
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Screen name</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3B4FD8}a:hover{color:#2A3BB0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; ...root...; font-family: 'Onest', system-ui, sans-serif; color: #1A1A1F; background: #F6F4EF">
+...
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>
+```
+
+Rules:
+
+- Close every non-void element and quote every attribute.
+- All styling is inline `style="…"`. `<helmet><style>` holds only `body{margin:0}` and the `a`/`a:hover` colours.
+- Lay out with flex/grid plus `gap`.
+- No `<iframe>`, no emoji, no `data:` URIs, no external images; draw with divs and inline SVG.
+- `{{hole}}` is only a dotted lookup into `renderVals()`, never an expression.
+- Copy is literal markup, not props.
+- `<sc-for list="{{items}}" as="item" hint-placeholder-count="3">` is allowed for repeated rows; build the data in `renderVals()`.
+- Interactivity is optional: `onClick="{{ fn }}"` with `fn` from `renderVals()` and state via `this.setState`. Keep it simple.
+- No `window.*`, no DOM APIs, no global key handlers. The script is classic JS, `class Component extends DCLogic`.
+- Mobile artboards: the root is FIXED at 390×844, with `overflow: hidden`.
+- Web artboards are PAGES:
+  - root has no px width: `min-height: 1000px; width: 100%; box-sizing: border-box`;
+  - inner container is `max-width: 1440px`;
+  - side nav + content is a `flex-wrap: wrap` row, content `flex: 999 1 560px; min-width: 0`, nav `flex: 1 1 220px`;
+  - grids use `repeat(auto-fit, minmax(min(280px, 100%), 1fr))`;
+  - `$preview` is `{"width":1440,"height":1000}`.
+- Before finishing, re-read your file once and fix any unclosed tag, unquoted attribute, expression inside `{{ }}`, or missing `support.js` line.

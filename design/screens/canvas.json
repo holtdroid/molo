@@ -1,0 +1,159 @@
+{
+ "v": 3,
+ "createdOnFiles": {
+  "v": 1,
+  "at": "2026-12-03T12:00:00Z"
+ },
+ "title": "Molo — экраны",
+ "launch": {
+  "view": "canvas"
+ },
+ "pages": [],
+ "boards": {
+  "Main.dc.html": {
+   "x": 0,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Devices",
+   "radius": 28
+  },
+  "MobileDevice.dc.html": {
+   "x": 470,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Device view",
+   "radius": 28
+  },
+  "MobileAgent.dc.html": {
+   "x": 940,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Agent at work",
+   "radius": 28
+  },
+  "MobileInbox.dc.html": {
+   "x": 1410,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Inbox",
+   "radius": 28
+  },
+  "MobileSkills.dc.html": {
+   "x": 1880,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Skills & results",
+   "radius": 28
+  },
+  "MobileDeviceSettings.dc.html": {
+   "x": 2350,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Device settings",
+   "radius": 28
+  },
+  "MobilePair.dc.html": {
+   "x": 2820,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Add a server",
+   "radius": 28
+  },
+  "MobileWidgets.dc.html": {
+   "x": 3290,
+   "y": 0,
+   "w": 390,
+   "h": 844,
+   "title": "Widgets & shortcuts",
+   "radius": 28
+  },
+  "WebDashboard.dc.html": {
+   "x": 0,
+   "y": 1300,
+   "w": 1440,
+   "h": 1100,
+   "title": "Web · Devices",
+   "expand": "fill"
+  },
+  "WebDevice.dc.html": {
+   "x": 1520,
+   "y": 1300,
+   "w": 1440,
+   "h": 1100,
+   "title": "Web · Device workspace",
+   "expand": "fill"
+  },
+  "WebSkills.dc.html": {
+   "x": 3040,
+   "y": 1300,
+   "w": 1440,
+   "h": 1240,
+   "title": "Web · Skill editor",
+   "expand": "fill"
+  },
+  "WebSettings.dc.html": {
+   "x": 4560,
+   "y": 1300,
+   "w": 1440,
+   "h": 2340,
+   "title": "Web · Settings",
+   "expand": "fill"
+  },
+  "WebSupport.dc.html": {
+   "x": 6080,
+   "y": 1300,
+   "w": 1440,
+   "h": 1260,
+   "title": "Web · Support Molo",
+   "expand": "fill"
+  },
+  "WebNudges.dc.html": {
+   "x": 7600,
+   "y": 1300,
+   "w": 1440,
+   "h": 1850,
+   "title": "Web · Support reminders",
+   "expand": "fill"
+  }
+ },
+ "order": [
+  "Main.dc.html",
+  "MobileDevice.dc.html",
+  "MobileAgent.dc.html",
+  "MobileInbox.dc.html",
+  "MobileSkills.dc.html",
+  "MobileDeviceSettings.dc.html",
+  "MobilePair.dc.html",
+  "MobileWidgets.dc.html",
+  "WebDashboard.dc.html",
+  "WebDevice.dc.html",
+  "WebSkills.dc.html",
+  "WebSettings.dc.html",
+  "WebSupport.dc.html",
+  "WebNudges.dc.html"
+ ],
+ "notes": {
+  "mobile": {
+   "x": 0,
+   "y": -300,
+   "text": "Mobile app (iOS · Android)",
+   "kind": "title1",
+   "maxW": 3680
+  },
+  "web": {
+   "x": 0,
+   "y": 1000,
+   "text": "Browser panel",
+   "kind": "title1",
+   "maxW": 9040
+  }
+ },
+ "designSystems": []
+}

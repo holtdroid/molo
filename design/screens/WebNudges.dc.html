@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web: Support reminders</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3B4FD8}a:hover{color:#2A3BB0}
+</style>
+</helmet>
+<div style="min-height: 1000px; width: 100%; box-sizing: border-box; font-family: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1A1A1F; background: #F6F4EF; font-size: 16px">
+<div style="max-width: 1440px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 1000px">
+
+<nav aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 28px 16px; display: flex; flex-direction: column; gap: 28px; border-right: 1px solid #E3DFD6; background: #F6F4EF">
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 0 12px; text-decoration: none; color: #1A1A1F; min-height: 44px">
+<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5C12 2.5 4.5 10.2 4.5 15a7.5 7.5 0 0 0 15 0C19.5 10.2 12 2.5 12 2.5Z" fill="#1A1A1F"></path></svg>
+<span style="font-weight: 700; font-size: 22px; letter-spacing: -0.02em">molo</span>
+</a>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<a href="WebDashboard.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"></rect><path d="M10.5 18.5h3"></path></svg>
+Devices</a>
+<a href="WebSkills.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 8-4 4 4 4"></path><path d="m16 8 4 4-4 4"></path><path d="m13.5 5-3 14"></path></svg>
+Skills</a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg>
+<span style="flex: 1">Agent activity</span>
+<span style="width: 8px; height: 8px; border-radius: 999px; background: #B4500C" aria-label="Agent is working"></span></a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5"></path><path d="M5.5 5h13L21 13v6H3v-6Z"></path></svg>
+<span style="flex: 1">Inbox</span>
+<span style="font-size: 13px; font-weight: 600; min-width: 22px; text-align: center; padding: 2px 7px; border-radius: 999px; background: #1A1A1F; color: #FFFFFF; box-sizing: border-box">2</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3"></ellipse><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>
+Storage</a>
+<a href="WebSettings.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10"></path><path d="M18 7h2"></path><circle cx="16" cy="7" r="2"></circle><path d="M4 17h2"></path><path d="M10 17h10"></path><circle cx="8" cy="17" r="2"></circle></svg>
+Settings</a>
+<a href="#" aria-current="page" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: #E8EBFC; color: #3B4FD8; font-weight: 600; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z"></path></svg>
+Support Molo</a>
+</div>
+<div style="margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E3DFD6">
+<div style="width: 36px; height: 36px; border-radius: 10px; background: #EFECE5; display: flex; align-items: center; justify-content: center; color: #1A1A1F; flex: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01"></path><path d="M7 16.5h.01"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">lab.example.dev</span>
+<span style="font-size: 13px; color: #5F5D57">Owner</span>
+</div>
+</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 28px">
+
+<header style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700">Support reminders</h1>
+<p style="margin: 0; font-size: 16px; color: #5F5D57; max-width: 720px">Shown at most once a week in the web panel. Never modal, never during a stream or an agent run.</p>
+</div>
+<ul aria-label="Reminder rules" style="list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px">
+<li style="font-size: 13px; font-weight: 500; padding: 6px 12px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3DFD6">None in the first 14 days</li>
+<li style="font-size: 13px; font-weight: 500; padding: 6px 12px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3DFD6">At most once every 7 days</li>
+<li style="font-size: 13px; font-weight: 500; padding: 6px 12px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3DFD6">Backs off after dismissals</li>
+<li style="font-size: 13px; font-weight: 500; padding: 6px 12px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3DFD6">Hidden during a live stream or agent run</li>
+<li style="font-size: 13px; font-weight: 500; padding: 6px 12px; border-radius: 999px; background: #E4F5EC; color: #0E7A45">Off forever with any supporter key</li>
+</ul>
+</header>
+
+<section aria-labelledby="cards-label" style="display: flex; flex-direction: column; gap: 12px">
+<h2 id="cards-label" style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5F5D57">Ten variants, one card</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr)); gap: 24px 16px">
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">01 · trigger: day 14</span>
+<aside aria-label="Support Molo" style="position: relative; flex: 1; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px 52px 20px 20px; display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 16px; background: #F6F4EF; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF" stroke-width="2.5"></path><path d="M52.5 33q5-3 6-9"></path><path d="M56 20.5l2.5 2.5"></path><circle cx="25" cy="40" r="2.3" fill="#1A1A1F" stroke="none"></circle><circle cx="39" cy="40" r="2.3" fill="#1A1A1F" stroke="none"></circle><ellipse cx="20" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="44" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><path d="M28.5 46.5q3.5 3.5 7 0"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">Hi, I'm Molo!</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #5F5D57">I keep your devices warm all night. If Molo helps you, a glass of milk helps me.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Support</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: transparent; color: #1A1A1F; font: inherit; font-weight: 500; cursor: pointer">Not now</button>
+</div>
+</div>
+<button type="button" aria-label="Dismiss reminder" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #5F5D57; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg></button>
+</aside>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">02 · trigger: 1,000 notifications forwarded</span>
+<aside aria-label="Support Molo" style="position: relative; flex: 1; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px 52px 20px 20px; display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 16px; background: #F6F4EF; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF" stroke-width="2.5"></path><path d="M50 9v7"></path><path d="M46.5 12.5h7"></path><path d="M12 14v4"></path><path d="M10 16h4"></path><path d="M22.5 41q2.5-3 5 0"></path><path d="M36.5 41q2.5-3 5 0"></path><ellipse cx="20" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="44" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><path d="M28.5 45.5h7q-.5 5.5-3.5 5.5t-3.5-5.5Z" fill="#1A1A1F" stroke-width="1.5"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">1,000 pings delivered!</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #5F5D57">That's a lot of buzzes. Want to buy the relay a glass of milk?</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Support</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: transparent; color: #1A1A1F; font: inherit; font-weight: 500; cursor: pointer">Not now</button>
+</div>
+</div>
+<button type="button" aria-label="Dismiss reminder" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #5F5D57; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg></button>
+</aside>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">03 · trigger: 3rd device created</span>
+<aside aria-label="Support Molo" style="position: relative; flex: 1; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px 52px 20px 20px; display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 16px; background: #F6F4EF; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF" stroke-width="2.5"></path><path d="M22 34.5l5-1.5"></path><path d="M42 34.5l-5-1.5"></path><circle cx="25" cy="40" r="2.3" fill="#1A1A1F" stroke="none"></circle><circle cx="39" cy="40" r="2.3" fill="#1A1A1F" stroke="none"></circle><ellipse cx="20" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="44" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><path d="M27.5 46q4.5 4.5 9 0"></path><rect x="50" y="46" width="5" height="9" rx="1.5" fill="#E8EBFC" stroke-width="1.5"></rect><rect x="56.5" y="44" width="5" height="9" rx="1.5" fill="#E8EBFC" stroke-width="1.5"></rect></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">Growing a little device farm?</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #5F5D57">Three devices and counting. A Bottle keeps the farm happy.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Support</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: transparent; color: #1A1A1F; font: inherit; font-weight: 500; cursor: pointer">Not now</button>
+</div>
+</div>
+<button type="button" aria-label="Dismiss reminder" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #5F5D57; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg></button>
+</aside>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">04 · trigger: 50 skill runs</span>
+<aside aria-label="Support Molo" style="position: relative; flex: 1; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px 52px 20px 20px; display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 16px; background: #F6F4EF; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF" stroke-width="2.5"></path><circle cx="25" cy="40" r="2.3" fill="#1A1A1F" stroke="none"></circle><path d="M36.5 40.5h5"></path><ellipse cx="20" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="44" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><path d="M28 46q4 4 8 0"></path><path d="M51 18l2-4 2 4 4 2-4 2-2 4-2-4-4-2Z" fill="#FCEADB" stroke="#B4500C" stroke-width="1.5"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">Your agent ran 50 skills</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #5F5D57">Claude did the chores, Molo held the door. Maybe a treat for us both?</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Support</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: transparent; color: #1A1A1F; font: inherit; font-weight: 500; cursor: pointer">Not now</button>
+</div>
+</div>
+<button type="button" aria-label="Dismiss reminder" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #5F5D57; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg></button>
+</aside>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">05 · trigger: 30 days uptime</span>
+<aside aria-label="Support Molo" style="position: relative; flex: 1; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px 52px 20px 20px; display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 16px; background: #F6F4EF; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF" stroke-width="2.5"></path><circle cx="25" cy="39.5" r="3.6" fill="#1A1A1F" stroke="none"></circle><circle cx="39" cy="39.5" r="3.6" fill="#1A1A1F" stroke="none"></circle><circle cx="26.2" cy="38.3" r="1.1" fill="#FFFFFF" stroke="none"></circle><circle cx="40.2" cy="38.3" r="1.1" fill="#FFFFFF" stroke="none"></circle><ellipse cx="19.5" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="44.5" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><circle cx="32" cy="48" r="2"></circle><circle cx="53" cy="15" r="5" stroke-width="1.75"></circle><path d="M53 12.5V15l1.5 1.5" stroke-width="1.5"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">30 days without a nap</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #5F5D57">Your devices stayed up all month. Molo would love a sip of support.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Support</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: transparent; color: #1A1A1F; font: inherit; font-weight: 500; cursor: pointer">Not now</button>
+</div>
+</div>
+<button type="button" aria-label="Dismiss reminder" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #5F5D57; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg></button>
+</aside>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">06 · trigger: snapshot restored</span>
+<aside aria-label="Support Molo" style="position: relative; flex: 1; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px 52px 20px 20px; display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 16px; background: #F6F4EF; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF" stroke-width="2.5"></path><path d="M22.5 39q2.5 3 5 0"></path><path d="M36.5 39q2.5 3 5 0"></path><ellipse cx="20" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="44" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><path d="M28.5 46q3.5 3 7 0"></path><path d="M51 20q-3.5 4.5 0 7q3.5-2.5 0-7Z" fill="#E8EBFC" stroke-width="1.5"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">Saved by a snapshot!</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #5F5D57">Glad the rollback worked. If that saved your day, consider saying thanks.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Support</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: transparent; color: #1A1A1F; font: inherit; font-weight: 500; cursor: pointer">Not now</button>
+</div>
+</div>
+<button type="button" aria-label="Dismiss reminder" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #5F5D57; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg></button>
+</aside>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">07 · trigger: first web push enabled</span>
+<aside aria-label="Support Molo" style="position: relative; flex: 1; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px 52px 20px 20px; display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 16px; background: #F6F4EF; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 27.5l-4-10.5 9.5 4.5" fill="#FFFFFF"></path><path d="M42.5 27.5l4-10.5-9.5 4.5" fill="#FFFFFF"></path><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF" stroke-width="2.5"></path><circle cx="25" cy="40" r="2.3" fill="#1A1A1F" stroke="none"></circle><circle cx="39" cy="40" r="2.3" fill="#1A1A1F" stroke="none"></circle><ellipse cx="20" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="44" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><path d="M28 46q2 2.5 4 0q2 2.5 4 0"></path><path d="M8 42h-5"></path><path d="M8 46l-4 1.5"></path><path d="M56 42h5"></path><path d="M56 46l4 1.5"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">Push is on, nya~</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #5F5D57">Notifications now reach you even with the app closed. Always free. Tips welcome.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Support</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: transparent; color: #1A1A1F; font: inherit; font-weight: 500; cursor: pointer">Not now</button>
+</div>
+</div>
+<button type="button" aria-label="Dismiss reminder" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #5F5D57; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg></button>
+</aside>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">08 · trigger: anniversary, 1 year</span>
+<aside aria-label="Support Molo" style="position: relative; flex: 1; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px 52px 20px 20px; display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 16px; background: #F6F4EF; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF" stroke-width="2.5"></path><path d="M25 19L32 1.5L39 19Z" fill="#E8EBFC" stroke-width="2"></path><path d="M28 12.5l6 3" stroke="#3B4FD8" stroke-width="1.5"></path><circle cx="32" cy="1.8" r="1.6" fill="#1A1A1F" stroke="none"></circle><path d="M22.5 41q2.5-3 5 0"></path><path d="M36.5 41q2.5-3 5 0"></path><ellipse cx="20" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="44" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><path d="M27.5 46q4.5 5 9 0"></path><path d="M8 24l2 2" stroke="#3B4FD8"></path><path d="M54 26l3-1" stroke="#B4500C"></path><path d="M51 14l1 3" stroke="#0E7A45"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">Happy Molo-versary!</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #5F5D57">One year together. Thank you for keeping me around (and maybe a cookie?)</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Support</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: transparent; color: #1A1A1F; font: inherit; font-weight: 500; cursor: pointer">Not now</button>
+</div>
+</div>
+<button type="button" aria-label="Dismiss reminder" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #5F5D57; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg></button>
+</aside>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">09 · trigger: after 3 dismissals</span>
+<aside aria-label="Support Molo" style="position: relative; flex: 1; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px 52px 20px 20px; display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 16px; background: #F6F4EF; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF" stroke-width="2.5"></path><path d="M21.5 35l5 1"></path><path d="M42.5 35l-5 1"></path><circle cx="23.5" cy="40.5" r="2.3" fill="#1A1A1F" stroke="none"></circle><circle cx="37.5" cy="40.5" r="2.3" fill="#1A1A1F" stroke="none"></circle><ellipse cx="20" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="44" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><path d="M28.5 48q1.75-1.6 3.5 0t3.5 0"></path><path d="M49 22q-3.5 4.5 0 7q3.5-2.5 0-7Z" fill="#E8EBFC" stroke-width="1.5"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">Okay, okay, I'll be quiet</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #5F5D57">I'll only ask once a month now. Molo still loves you either way.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Support</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: transparent; color: #1A1A1F; font: inherit; font-weight: 500; cursor: pointer">Not now</button>
+</div>
+</div>
+<button type="button" aria-label="Dismiss reminder" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #5F5D57; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg></button>
+</aside>
+</div>
+
+<div style="display: flex; flex-direction: column; gap: 8px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">10 · trigger: late-night use</span>
+<aside aria-label="Support Molo" style="position: relative; flex: 1; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px 52px 20px 20px; display: flex; gap: 16px; align-items: flex-start">
+<div style="width: 64px; height: 64px; flex: none; border-radius: 16px; background: #F6F4EF; display: flex; align-items: center; justify-content: center">
+<svg width="54" height="54" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF" stroke-width="2.5"></path><path d="M22.5 40.5q2.5 2.5 5 0"></path><path d="M36.5 40.5q2.5 2.5 5 0"></path><ellipse cx="20" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="44" cy="47" rx="3" ry="1.8" fill="#F2B8A6" stroke="none"></ellipse><ellipse cx="32" cy="48" rx="2" ry="1.4"></ellipse><path d="M13 9a6 6 0 1 0 6 8a5 5 0 0 1-6-8Z" fill="#E8EBFC" stroke-width="1.75"></path><path d="M48 12h5l-5 6h5" stroke-width="1.75"></path><path d="M55 4h3.5l-3.5 4h3.5" stroke-width="1.5"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1">
+<h3 style="margin: 0; font-size: 17px; font-weight: 600">Up late with me?</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.45; color: #5F5D57">Burning the midnight oil together. Support Molo and I'll stop asking forever.</p>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font: inherit; font-weight: 600; cursor: pointer">Support</button>
+<button type="button" style="min-height: 44px; padding: 0 14px; border-radius: 12px; border: none; background: transparent; color: #1A1A1F; font: inherit; font-weight: 500; cursor: pointer">Not now</button>
+</div>
+</div>
+<button type="button" aria-label="Dismiss reminder" style="position: absolute; top: 6px; right: 6px; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent; color: #5F5D57; display: flex; align-items: center; justify-content: center; cursor: pointer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg></button>
+</aside>
+</div>
+
+</div>
+</section>
+
+<section aria-labelledby="placement-label" style="display: flex; flex-direction: column; gap: 12px">
+<h2 id="placement-label" style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5F5D57">Where it sits: Devices page</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 24px; align-items: stretch; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 20px">
+
+<div aria-hidden="true" style="flex: 3 1 520px; min-width: 0; display: flex; border: 1px solid #E3DFD6; border-radius: 12px; overflow: hidden; background: #F6F4EF; min-height: 260px">
+<div style="width: 120px; flex: none; border-right: 1px solid #E3DFD6; padding: 14px 10px; box-sizing: border-box; display: flex; flex-direction: column; gap: 8px">
+<div style="display: flex; align-items: center; gap: 6px; margin-bottom: 6px"><svg width="12" height="12" viewBox="0 0 24 24"><path d="M12 2.5C12 2.5 4.5 10.2 4.5 15a7.5 7.5 0 0 0 15 0C19.5 10.2 12 2.5 12 2.5Z" fill="#1A1A1F"></path></svg><div style="width: 34px; height: 7px; border-radius: 999px; background: #1A1A1F"></div></div>
+<div style="height: 16px; border-radius: 6px; background: #E8EBFC"></div>
+<div style="height: 16px; border-radius: 6px; background: #EFECE5"></div>
+<div style="height: 16px; border-radius: 6px; background: #EFECE5"></div>
+<div style="height: 16px; border-radius: 6px; background: #EFECE5"></div>
+<div style="height: 16px; border-radius: 6px; background: #EFECE5"></div>
+</div>
+<div style="flex: 1; min-width: 0; padding: 14px 16px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<div style="width: 80px; height: 10px; border-radius: 999px; background: #1A1A1F"></div>
+<div style="width: 56px; height: 18px; border-radius: 6px; background: #3B4FD8"></div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px">
+<div style="height: 26px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E3DFD6"></div>
+<div style="height: 26px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E3DFD6"></div>
+<div style="height: 26px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E3DFD6"></div>
+<div style="height: 26px; border-radius: 8px; background: #FFFFFF; border: 1px solid #E3DFD6"></div>
+</div>
+<div style="position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: #FFFFFF; border: 1.5px dashed #3B4FD8">
+<svg width="26" height="26" viewBox="0 0 64 64" fill="none" stroke="#1A1A1F" stroke-width="3" stroke-linecap="round"><path d="M32 5C32 5 11 27 11 40.5a21 21 0 0 0 42 0C53 27 32 5 32 5Z" fill="#FFFFFF"></path><circle cx="25" cy="40" r="2.8" fill="#1A1A1F" stroke="none"></circle><circle cx="39" cy="40" r="2.8" fill="#1A1A1F" stroke="none"></circle><path d="M28.5 46.5q3.5 3.5 7 0"></path></svg>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 5px">
+<div style="width: 40%; height: 7px; border-radius: 999px; background: #1A1A1F"></div>
+<div style="width: 70%; height: 6px; border-radius: 999px; background: #E3DFD6"></div>
+</div>
+<div style="width: 40px; height: 16px; border-radius: 6px; background: #3B4FD8"></div>
+<div style="width: 34px; height: 16px; border-radius: 6px; background: #EFECE5"></div>
+<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#5F5D57" stroke-width="2.5" stroke-linecap="round"><path d="M6 6l12 12"></path><path d="M18 6 6 18"></path></svg>
+</div>
+<div style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; flex: 1">
+<div style="border-radius: 10px; background: #FFFFFF; border: 1.5px solid #B4500C; min-height: 80px"></div>
+<div style="border-radius: 10px; background: #FFFFFF; border: 1px solid #E3DFD6; min-height: 80px"></div>
+<div style="border-radius: 10px; background: #FFFFFF; border: 1px dashed #E3DFD6; min-height: 80px"></div>
+</div>
+</div>
+</div>
+
+<div style="flex: 1 1 240px; display: flex; flex-direction: column; gap: 14px; justify-content: center">
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<span style="flex: none; width: 24px; height: 24px; border-radius: 999px; background: #E8EBFC; color: #3B4FD8; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">1</span>
+<p style="margin: 0; font-size: 15px; line-height: 1.45">Takes the first row of the device grid, under the host stats. Devices move down; nothing is covered.</p>
+</div>
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<span style="flex: none; width: 24px; height: 24px; border-radius: 999px; background: #E8EBFC; color: #3B4FD8; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">2</span>
+<p style="margin: 0; font-size: 15px; line-height: 1.45">"Not now" or the close icon collapses the row at once and starts the back-off timer.</p>
+</div>
+<div style="display: flex; gap: 10px; align-items: flex-start">
+<span style="flex: none; width: 24px; height: 24px; border-radius: 999px; background: #E8EBFC; color: #3B4FD8; font-size: 13px; font-weight: 600; display: flex; align-items: center; justify-content: center">3</span>
+<p style="margin: 0; font-size: 15px; line-height: 1.45">"Support" opens the tiers on the web. A pasted key is checked offline by signature; reminders stop for good.</p>
+</div>
+<a href="#" style="font-size: 15px; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: 8px">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z"></path></svg>
+Or sponsor monthly on GitHub</a>
+</div>
+
+</div>
+</section>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

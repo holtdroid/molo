@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Device settings (mobile)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3B4FD8}a:hover{color:#2A3BB0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; overflow: hidden; box-sizing: border-box; padding: 54px 16px 20px; display: flex; flex-direction: column; gap: 12px; font-family: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1A1A1F; background: #F6F4EF; font-size: 16px">
+
+  <div style="display: flex; align-items: center; gap: 8px">
+    <a href="MobileDevice.dc.html" aria-label="Back to Pixel-ish 6.1″" style="width: 44px; height: 44px; margin-left: -10px; display: flex; align-items: center; justify-content: center; border-radius: 12px; color: #1A1A1F; text-decoration: none">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"></path></svg>
+    </a>
+    <div style="display: flex; flex-direction: column; min-width: 0">
+      <h1 style="margin: 0; font-size: 28px; line-height: 32px; font-weight: 700; letter-spacing: -0.01em">Settings</h1>
+      <div style="font-size: 13px; color: #5F5D57">Pixel-ish 6.1″ · <span style="font-family: 'JetBrains Mono', ui-monospace, monospace">lab.example.dev</span></div>
+    </div>
+  </div>
+
+  <section style="display: flex; flex-direction: column; gap: 6px">
+    <div style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #5F5D57">Power mode</div>
+    <div role="radiogroup" aria-label="Power mode" style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; overflow: hidden">
+      <label style="display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 5px 14px; box-sizing: border-box; background: #E8EBFC; cursor: pointer">
+        <input type="radio" name="power" value="eco" checked="checked" style="width: 20px; height: 20px; margin: 0; accent-color: #3B4FD8; flex: none">
+        <span style="display: flex; flex-direction: column; flex: 1; min-width: 0">
+          <span style="font-size: 15px; font-weight: 600">Eco always-on</span>
+          <span style="font-size: 13px; color: #5F5D57">Notifications arrive, ~1 GB RAM</span>
+        </span>
+        <span style="font-size: 12px; font-weight: 600; color: #0E7A45; background: #E4F5EC; padding: 3px 8px; border-radius: 999px">Current</span>
+      </label>
+      <label style="display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 5px 14px; box-sizing: border-box; border-top: 1px solid #E3DFD6; cursor: pointer">
+        <input type="radio" name="power" value="on-demand" style="width: 20px; height: 20px; margin: 0; accent-color: #3B4FD8; flex: none">
+        <span style="display: flex; flex-direction: column; flex: 1; min-width: 0">
+          <span style="font-size: 15px; font-weight: 600">On demand</span>
+          <span style="font-size: 13px; color: #5F5D57">Sleeps when closed, no notifications</span>
+        </span>
+      </label>
+      <label style="display: flex; align-items: center; gap: 12px; min-height: 50px; padding: 5px 14px; box-sizing: border-box; border-top: 1px solid #E3DFD6; cursor: pointer">
+        <input type="radio" name="power" value="scheduled" style="width: 20px; height: 20px; margin: 0; accent-color: #3B4FD8; flex: none">
+        <span style="display: flex; flex-direction: column; flex: 1; min-width: 0">
+          <span style="font-size: 15px; font-weight: 600">Scheduled</span>
+          <span style="font-size: 13px; color: #5F5D57">Awake 08:00–23:00, asleep overnight</span>
+        </span>
+      </label>
+    </div>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 6px">
+    <div style="display: flex; align-items: baseline; justify-content: space-between">
+      <div style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #5F5D57">Storage &amp; snapshots</div>
+      <div style="font-size: 13px; color: #5F5D57">Server: 61 GB free</div>
+    </div>
+    <div style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px">
+      <div style="display: flex; align-items: baseline; justify-content: space-between">
+        <div style="font-size: 15px"><span style="font-weight: 700">18.4 GB</span> <span style="color: #5F5D57">of 32 GB used</span></div>
+        <div style="font-size: 13px; color: #5F5D57">57%</div>
+      </div>
+      <div role="progressbar" aria-label="Device disk used" aria-valuemin="0" aria-valuemax="32" aria-valuenow="18.4" style="height: 8px; border-radius: 999px; background: #EFECE5; overflow: hidden; display: flex">
+        <div style="width: 48%; background: #3B4FD8"></div>
+        <div style="width: 9.5%; background: #8E9AE8"></div>
+      </div>
+      <div style="font-size: 13px; color: #5F5D57">Snapshots use 3.1 GB · Auto snapshots: 7 daily, 4 weekly</div>
+
+      <div style="display: flex; flex-direction: column; border-top: 1px solid #E3DFD6; margin: 0 -14px; padding: 0 14px">
+        <div style="display: flex; align-items: center; gap: 10px; min-height: 48px; border-bottom: 1px solid #E3DFD6">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#3B4FD8" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M9 4h6l-1 6 3 3H7l3-3-1-6z"></path><path d="M12 13v7"></path></svg>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+            <span style="font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Before update to image 16.2</span>
+            <span style="font-size: 13px; color: #5F5D57">Pinned · Nov 28</span>
+          </div>
+          <span style="font-size: 13px; color: #5F5D57; white-space: nowrap">frees 3.1 GB</span>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; min-height: 48px">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#5F5D57" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><circle cx="12" cy="12" r="8"></circle><path d="M12 8v4l3 2"></path></svg>
+          <div style="flex: 1; min-width: 0; display: flex; flex-direction: column">
+            <span style="font-size: 15px; font-weight: 600">Daily · Dec 3, 04:00</span>
+            <span style="font-size: 13px; color: #5F5D57">Auto · 6 more daily, 4 weekly</span>
+          </div>
+          <span style="font-size: 13px; color: #5F5D57; white-space: nowrap">frees 412 MB</span>
+        </div>
+      </div>
+
+      <div style="display: flex; gap: 8px">
+        <button type="button" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Restore…</button>
+        <button type="button" style="flex: 1; height: 44px; border-radius: 12px; border: 0; background: #3B4FD8; color: #FFFFFF; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Take snapshot</button>
+      </div>
+    </div>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 6px">
+    <div style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #5F5D57">Inputs from this phone</div>
+    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px">
+      <label style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 12px; cursor: pointer">
+        <input type="checkbox" role="switch" style="width: 20px; height: 20px; margin: 0; accent-color: #3B4FD8; flex: none">
+        <span style="font-size: 15px; font-weight: 500">Camera</span>
+      </label>
+      <label style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 12px; cursor: pointer">
+        <input type="checkbox" role="switch" style="width: 20px; height: 20px; margin: 0; accent-color: #3B4FD8; flex: none">
+        <span style="font-size: 15px; font-weight: 500">Microphone</span>
+      </label>
+      <label style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; box-sizing: border-box; background: #E8EBFC; border: 1px solid #3B4FD8; border-radius: 12px; cursor: pointer">
+        <input type="checkbox" role="switch" checked="checked" style="width: 20px; height: 20px; margin: 0; accent-color: #3B4FD8; flex: none">
+        <span style="font-size: 15px; font-weight: 500; line-height: 18px">Location from this phone</span>
+      </label>
+      <label style="display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 12px; box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 12px; cursor: pointer">
+        <input type="checkbox" role="switch" style="width: 20px; height: 20px; margin: 0; accent-color: #3B4FD8; flex: none">
+        <span style="font-size: 15px; font-weight: 500">Motion sensors</span>
+      </label>
+    </div>
+    <div style="font-size: 13px; color: #5F5D57">Sent only while you watch. A dot shows in the top bar when on.</div>
+  </section>
+
+  <section style="display: flex; flex-direction: column; gap: 6px">
+    <div style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #BF2D2A">Danger zone</div>
+    <div style="display: flex; gap: 8px">
+      <button type="button" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"></path><path d="M8 11l4 4 4-4"></path><path d="M5 19h14"></path></svg>
+        Export device
+      </button>
+      <button type="button" style="flex: 1; height: 44px; border-radius: 12px; border: 1px solid #BF2D2A; background: #FCEAEA; color: #BF2D2A; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 7h14"></path><path d="M10 7V5h4v2"></path><path d="M7 7l1 12h8l1-12"></path></svg>
+        Delete device
+      </button>
+    </div>
+  </section>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

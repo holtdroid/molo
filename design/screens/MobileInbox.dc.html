@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Inbox</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3B4FD8}a:hover{color:#2A3BB0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; overflow: hidden; position: relative; box-sizing: border-box; display: flex; flex-direction: column; font-family: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1A1A1F; background: #F6F4EF">
+
+<header style="padding: 54px 20px 12px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; align-items: center; justify-content: space-between">
+<h1 style="margin: 0; font-size: 28px; font-weight: 700; line-height: 34px">Inbox</h1>
+<button type="button" aria-label="Mark all as read" style="width: 44px; height: 44px; border-radius: 12px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; display: flex; align-items: center; justify-content: center; cursor: pointer">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12.5l4.5 4.5L15 8.5"></path><path d="M10 15.5l1.5 1.5L22 6.5"></path></svg>
+</button>
+</div>
+<div role="tablist" aria-label="Filter by device" style="display: flex; gap: 4px; padding: 4px; background: #EFECE5; border-radius: 999px">
+<button type="button" role="tab" aria-selected="true" style="flex: 1; height: 36px; border: 0; border-radius: 999px; background: #FFFFFF; color: #1A1A1F; font-family: inherit; font-size: 14px; font-weight: 600; box-shadow: 0 1px 3px rgba(26,26,31,0.10); cursor: pointer">All <span style="color: #5F5D57; font-weight: 500">7</span></button>
+<button type="button" role="tab" aria-selected="false" style="flex: 1; height: 36px; border: 0; border-radius: 999px; background: transparent; color: #5F5D57; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer">Daily <span>5</span></button>
+<button type="button" role="tab" aria-selected="false" style="flex: 1; height: 36px; border: 0; border-radius: 999px; background: transparent; color: #5F5D57; font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer">Pixel-ish <span>2</span></button>
+</div>
+</header>
+
+<main style="flex: 1; min-height: 0; overflow: hidden; padding: 4px 16px 0; display: flex; flex-direction: column; gap: 10px">
+
+<div style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #5F5D57; padding: 2px 4px 0">Now</div>
+
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; gap: 12px; align-items: flex-start">
+<div aria-hidden="true" style="width: 40px; height: 40px; flex: none; border-radius: 11px; background: #3B4FD8; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px">C</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5F5D57">
+<span style="font-weight: 600; color: #1A1A1F">Chatterly</span><span aria-hidden="true">·</span><span>Daily</span>
+<span style="margin-left: auto">now</span>
+<span aria-label="Unread" style="width: 8px; height: 8px; border-radius: 999px; background: #3B4FD8"></span>
+</div>
+<div style="font-size: 16px; font-weight: 600; line-height: 22px">Mira Holt</div>
+<div style="font-size: 15px; line-height: 21px; color: #1A1A1F">Are we still on for 7? I booked the table by the window, bring the charger you borrowed.</div>
+</div>
+</div>
+<form style="display: flex; flex-direction: column; gap: 6px; margin: 0">
+<label for="reply-chatterly" style="font-size: 13px; font-weight: 500; color: #5F5D57">Reply from Daily</label>
+<div style="display: flex; gap: 8px">
+<input id="reply-chatterly" type="text" value="Yes, see you at 7" style="flex: 1; min-width: 0; height: 44px; box-sizing: border-box; border: 1px solid #3B4FD8; border-radius: 12px; padding: 0 12px; font-family: inherit; font-size: 15px; color: #1A1A1F; background: #FFFFFF; outline: 3px solid #E8EBFC">
+<button type="submit" style="height: 44px; padding: 0 16px; border: 0; border-radius: 12px; background: #3B4FD8; color: #FFFFFF; font-family: inherit; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 6px; cursor: pointer">
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12l16-8-6 16-3-7z"></path></svg>Send</button>
+</div>
+</form>
+</article>
+
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 14px; display: flex; gap: 12px; align-items: flex-start">
+<div aria-hidden="true" style="width: 40px; height: 40px; flex: none; border-radius: 11px; background: #8F5C00; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px">P</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5F5D57">
+<span style="font-weight: 600; color: #1A1A1F">Parcelo</span><span aria-hidden="true">·</span><span>Daily</span>
+<span style="margin-left: auto">2 min</span>
+<span aria-label="Unread" style="width: 8px; height: 8px; border-radius: 999px; background: #3B4FD8"></span>
+</div>
+<div style="font-size: 16px; font-weight: 600; line-height: 22px">Courier arriving</div>
+<div style="font-size: 15px; line-height: 21px">Order #48213 is 3 stops away, about 10 minutes.</div>
+</div>
+</article>
+
+<article style="background: #FCEADB; border: 1px solid #B4500C; border-radius: 16px; padding: 14px; display: flex; gap: 12px; align-items: flex-start">
+<div aria-hidden="true" style="width: 40px; height: 40px; flex: none; border-radius: 11px; background: #FFFFFF; border: 1px solid #B4500C; color: #B4500C; display: flex; align-items: center; justify-content: center; box-sizing: border-box">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.3L19.5 10l-5.3 1.7L12 17l-2.2-5.3L4.5 10l5.3-1.7z"></path><path d="M18.5 16.5l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"></path></svg>
+</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5F5D57">
+<span style="font-size: 12px; font-weight: 600; color: #B4500C; background: #FFFFFF; border: 1px solid #B4500C; border-radius: 999px; padding: 1px 8px">Agent</span>
+<span style="color: #1A1A1F; font-weight: 500">Claude via MCP</span><span aria-hidden="true">·</span><span>Pixel-ish</span>
+<span style="margin-left: auto">6 min</span>
+</div>
+<div style="font-size: 16px; font-weight: 600; line-height: 22px">Skill finished: Greenleaf promos — 6 activated</div>
+<div style="font-size: 15px; line-height: 21px">1 needs a coupon code. Loyalty barcode saved.</div>
+<a href="MobileSkills.dc.html" style="align-self: flex-start; min-height: 44px; display: inline-flex; align-items: center; gap: 4px; font-size: 15px; font-weight: 600; color: #B4500C; text-decoration: none">View result
+<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"></path></svg></a>
+</div>
+</article>
+
+<div style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #5F5D57; padding: 4px 4px 0">Earlier today</div>
+
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 14px; display: flex; gap: 12px; align-items: flex-start">
+<div aria-hidden="true" style="width: 40px; height: 40px; flex: none; border-radius: 11px; background: #0E7A45; color: #FFFFFF; display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 17px">G</div>
+<div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+<div style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #5F5D57">
+<span style="font-weight: 600; color: #1A1A1F">Greenleaf Market</span><span aria-hidden="true">·</span><span>Pixel-ish</span>
+<span style="margin-left: auto">9:14</span>
+</div>
+<div style="font-size: 16px; font-weight: 600; line-height: 22px">7 new offers this week</div>
+<div style="font-size: 15px; line-height: 21px">Double points on dairy and 20% off bakery.</div>
+</div>
+</article>
+
+<p style="margin: 2px 4px 12px; display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: #5F5D57">
+<svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 018 0v3"></path></svg>
+End-to-end encrypted. The relay only sees ciphertext.</p>
+</main>
+
+<nav aria-label="Main" style="flex: none; display: flex; justify-content: space-around; padding: 8px 8px 26px; background: #FFFFFF; border-top: 1px solid #E3DFD6">
+<a href="Main.dc.html" style="min-width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 500; color: #5F5D57; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"></rect><path d="M10.5 18h3"></path></svg>Devices</a>
+<a href="MobileInbox.dc.html" aria-current="page" style="min-width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 600; color: #3B4FD8; text-decoration: none; position: relative">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13l2.5-7.5A2 2 0 017.4 4h9.2a2 2 0 011.9 1.5L21 13v5a2 2 0 01-2 2H5a2 2 0 01-2-2z"></path><path d="M3 13h5l1.5 2.5h5L16 13h5"></path></svg>Inbox
+<span style="position: absolute; top: 0; right: 10px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 999px; background: #3B4FD8; color: #FFFFFF; font-size: 11px; font-weight: 600; display: flex; align-items: center; justify-content: center">7</span></a>
+<a href="MobileSkills.dc.html" style="min-width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 500; color: #5F5D57; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.3L19.5 10l-5.3 1.7L12 17l-2.2-5.3L4.5 10l5.3-1.7z"></path></svg>Skills</a>
+<a href="MobilePair.dc.html" style="min-width: 64px; min-height: 48px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; font-weight: 500; color: #5F5D57; text-decoration: none">
+<svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01M7 16.5h.01"></path></svg>Servers</a>
+</nav>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

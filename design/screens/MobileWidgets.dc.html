@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Widgets</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3B4FD8}a:hover{color:#2A3BB0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; overflow: hidden; box-sizing: border-box; padding: 54px 24px 24px; display: flex; flex-direction: column; gap: 14px; font-family: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1A1A1F; background: #F6F4EF">
+
+  <div style="display: flex; align-items: flex-end; justify-content: space-between; gap: 12px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <h1 style="margin: 0; font-size: 28px; font-weight: 700; line-height: 1.15">Widgets</h1>
+      <p style="margin: 0; font-size: 13px; color: #5F5D57">Add them from your home screen's widget gallery.</p>
+    </div>
+    <div style="display: flex; align-items: center; gap: 6px; padding-bottom: 2px">
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c3.6 4.2 6.5 7.9 6.5 11.4a6.5 6.5 0 0 1-13 0c0-3.5 2.9-7.2 6.5-11.4z" fill="#1A1A1F"></path></svg>
+      <span style="font-weight: 700; font-size: 17px">molo</span>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 14px; align-items: stretch">
+    <div style="display: flex; flex-direction: column; gap: 6px">
+      <span style="font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5F5D57">Small · Status</span>
+      <a href="#" aria-label="Open device Daily" style="width: 152px; height: 152px; box-sizing: border-box; padding: 14px; border-radius: 22px; background: #FFFFFF; box-shadow: 0 12px 40px rgba(26,26,31,0.14); display: flex; flex-direction: column; justify-content: space-between; text-decoration: none; color: #1A1A1F">
+        <div style="display: flex; align-items: center; justify-content: space-between">
+          <span style="font-size: 15px; font-weight: 700">Daily</span>
+          <span style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #0E7A45; background: #E4F5EC; padding: 2px 7px; border-radius: 999px"><span style="width: 6px; height: 6px; border-radius: 999px; background: #0E7A45"></span>Online</span>
+        </div>
+        <div style="display: flex; align-items: baseline; gap: 6px">
+          <span style="font-size: 34px; font-weight: 700; line-height: 1">5</span>
+          <span style="font-size: 13px; color: #5F5D57">unread</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 1px; border-top: 1px solid #E3DFD6; padding-top: 7px">
+          <span style="font-size: 12px; font-weight: 600">Parcelo · 2m</span>
+          <span style="font-size: 12px; color: #5F5D57; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Courier is 3 stops away</span>
+        </div>
+      </a>
+    </div>
+    <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 10px; padding-bottom: 4px">
+      <div style="display: flex; gap: 8px; align-items: flex-start">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: #3B4FD8; flex: none"><rect x="5" y="2.5" width="14" height="19" rx="3"></rect><path d="M10 18h4"></path></svg>
+        <span style="font-size: 13px; line-height: 1.4; color: #5F5D57">One device per widget. Tap opens its screen.</span>
+      </div>
+      <div style="display: flex; gap: 8px; align-items: flex-start">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="color: #3B4FD8; flex: none"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"></path><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"></path></svg>
+        <span style="font-size: 13px; line-height: 1.4; color: #5F5D57">Shows the latest notification from <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #1A1A1F">home-box</span>.</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5F5D57">Medium · App shortcuts</span>
+    <div style="box-sizing: border-box; padding: 14px 14px 12px; border-radius: 22px; background: #FFFFFF; box-shadow: 0 12px 40px rgba(26,26,31,0.14); display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; justify-content: space-between">
+        <span style="font-size: 13px; color: #5F5D57">Opens on <strong style="color: #1A1A1F; font-weight: 600">Daily</strong></span>
+        <span style="width: 8px; height: 8px; border-radius: 999px; background: #0E7A45" aria-label="Online"></span>
+      </div>
+      <div style="display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px">
+        <a href="#" aria-label="Open Greenleaf Market on Daily" style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #1A1A1F">
+          <span style="width: 54px; height: 54px; border-radius: 15px; background: #E4F5EC; display: flex; align-items: center; justify-content: center">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0E7A45" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19c0-8 5-14 15-14 0 10-6 15-14 15"></path><path d="M5 19l7-7"></path></svg>
+          </span>
+          <span style="font-size: 12px; font-weight: 500">Greenleaf</span>
+        </a>
+        <a href="#" aria-label="Open Parcelo on Daily" style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #1A1A1F">
+          <span style="width: 54px; height: 54px; border-radius: 15px; background: #FCF1DA; display: flex; align-items: center; justify-content: center">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#8F5C00" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5z"></path><path d="M3.5 7.5L12 12l8.5-4.5"></path><path d="M12 12v9"></path></svg>
+          </span>
+          <span style="font-size: 12px; font-weight: 500">Parcelo</span>
+        </a>
+        <a href="#" aria-label="Open Chatterly on Daily" style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #1A1A1F">
+          <span style="position: relative; width: 54px; height: 54px; border-radius: 15px; background: #3B4FD8; display: flex; align-items: center; justify-content: center">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"></path></svg>
+            <span style="position: absolute; top: -5px; right: -5px; min-width: 20px; height: 20px; box-sizing: border-box; padding: 0 5px; border-radius: 999px; background: #BF2D2A; color: #FFFFFF; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center; border: 2px solid #FFFFFF">3</span>
+          </span>
+          <span style="font-size: 12px; font-weight: 500">Chatterly</span>
+        </a>
+        <a href="#" aria-label="Open Notewise on Daily" style="display: flex; flex-direction: column; align-items: center; gap: 6px; text-decoration: none; color: #1A1A1F">
+          <span style="width: 54px; height: 54px; border-radius: 15px; background: #1A1A1F; display: flex; align-items: center; justify-content: center">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#F6F4EF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"></path><path d="M9.5 11h6"></path><path d="M9.5 15h4"></path></svg>
+          </span>
+          <span style="font-size: 12px; font-weight: 500">Notewise</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5F5D57">Medium · Skills</span>
+    <div style="box-sizing: border-box; padding: 14px; border-radius: 22px; background: #FFFFFF; box-shadow: 0 12px 40px rgba(26,26,31,0.14); display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; align-items: center; gap: 12px">
+        <span style="width: 40px; height: 40px; flex: none; border-radius: 12px; background: #FCEADB; display: flex; align-items: center; justify-content: center">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#B4500C" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7l-5 5 5 5"></path><path d="M16 7l5 5-5 5"></path><path d="M13.5 4l-3 16"></path></svg>
+        </span>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+          <span style="font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">Greenleaf: activate promos</span>
+          <span style="font-size: 12px; color: #5F5D57">on Daily · 14 steps · JS</span>
+        </div>
+        <button type="button" onClick="{{ run }}" style="flex: none; height: 44px; padding: 0 16px; border: none; border-radius: 12px; background: #3B4FD8; color: #FFFFFF; font-family: inherit; font-size: 15px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; cursor: pointer">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12-7.5z"></path></svg>{{ runLabel }}
+        </button>
+      </div>
+      <div style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 12px; background: #F6F4EF">
+        <span style="display: inline-flex; align-items: center; gap: 4px; font-size: 12px; font-weight: 600; color: #0E7A45; background: #E4F5EC; padding: 2px 8px; border-radius: 999px">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7"></path></svg>6 activated
+        </span>
+        <span style="font-size: 12px; color: #5F5D57; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">1 needs a coupon code · today 08:02</span>
+      </div>
+    </div>
+  </div>
+
+  <div style="display: flex; flex-direction: column; gap: 6px">
+    <span style="font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5F5D57">Shortcuts</span>
+    <div style="border-radius: 16px; background: #FFFFFF; border: 1px solid #E3DFD6; padding: 12px 14px; display: flex; align-items: center; gap: 12px">
+      <span style="width: 40px; height: 40px; flex: none; border-radius: 12px; background: #E8EBFC; display: flex; align-items: center; justify-content: center; color: #3B4FD8">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"></path><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"></path></svg>
+      </span>
+      <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px">
+        <span style="font-size: 15px; font-weight: 600">Open Chatterly on Daily</span>
+        <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 12px; color: #3B4FD8">molo://d/daily/app/chatterly</span>
+        <span style="font-size: 12px; color: #5F5D57">Long-press an app in a device to pin it.</span>
+      </div>
+    </div>
+  </div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() {
+const running = this.state && this.state.running;
+return {
+runLabel: running ? "Running" : "Run",
+run: () => this.setState({ running: !running })
+};
+}
+}
+</script>
+</body>
+</html>
