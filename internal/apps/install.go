@@ -62,7 +62,7 @@ func Install(ctx context.Context, agentURL string, hc *http.Client, apk io.Reade
 	ws.SetReadLimit(maxReply + 24)
 	c := &adbConn{rw: websocket.NetConn(ctx, ws, websocket.MessageBinary)}
 	out, err := c.install(apk, size)
-	if ctx.Err() != nil {
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("installing took longer than %s", InstallLimit)
 	}
 	if err != nil {

@@ -1,10 +1,10 @@
 package server
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"mime"
 	"net/http"
@@ -81,7 +81,7 @@ func (s *Server) withAgent(ctx context.Context, id string, fn func(agentURL stri
 		return err
 	}
 	raw, a, err := devices.Await(ctx, s.opts.Devices, id, devices.AwaitOptions{
-		Deadline: time.Now().Add(cmp.Or(s.opts.WakeWait, 45*time.Second)),
+		Deadline: time.Now().Add(45 * time.Second),
 		OnWake:   func(ctx context.Context, before, after devices.Device) { s.countWake(ctx, before, after) },
 	})
 	if err != nil {
@@ -190,12 +190,15 @@ func uploadBody(r *http.Request, body io.ReadCloser) (io.Reader, error) {
 	r.Body = body
 	mr, err := r.MultipartReader()
 	if err != nil {
-		return nil, errors.Join(apps.ErrInvalid, err)
+		return nil, fmt.Errorf("%w: %w", apps.ErrInvalid, err)
 	}
 	for {
 		part, err := mr.NextPart()
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			return nil, apps.ErrTooLarge
+		}
 		if err != nil {
-			return nil, errors.Join(apps.ErrInvalid, errors.New("the form has no file"))
+			return nil, fmt.Errorf("%w: the form has no file", apps.ErrInvalid)
 		}
 		if part.FileName() != "" {
 			return part, nil

@@ -51,7 +51,6 @@ type Options struct {
 	Activity     *activity.Hub
 	MCP          http.Handler
 	Uploads      *apps.Uploads
-	WakeWait     time.Duration
 	Logger       *slog.Logger
 	Now          func() time.Time
 }

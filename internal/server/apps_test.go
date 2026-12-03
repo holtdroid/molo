@@ -96,6 +96,20 @@ func TestApps(t *testing.T) {
 			}
 		})
 	}
+	t.Run("chunked form over the limit", func(t *testing.T) {
+		preamble := bytes.Repeat([]byte("x\r\n"), 1<<20)
+		r := httptest.NewRequest(http.MethodPost, base, bytes.NewReader(append(preamble, "--x\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.apk\"\r\n\r\nPK\r\n--x--\r\n"...)))
+		r.ContentLength = -1
+		r.Header.Set("Content-Type", "multipart/form-data; boundary=x")
+		for _, c := range b.cookies {
+			r.AddCookie(c)
+		}
+		rec := httptest.NewRecorder()
+		h.app.Handler().ServeHTTP(rec, r)
+		if rec.Code != http.StatusRequestEntityTooLarge {
+			t.Fatalf("= %d %s", rec.Code, rec.Body)
+		}
+	})
 	left, _ := filepath.Glob(filepath.Join(uploads, "*"))
 	if len(left) != 0 {
 		t.Fatalf("uploads left behind: %v", left)
