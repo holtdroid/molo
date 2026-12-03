@@ -23,7 +23,7 @@ Molo — **отдельный репозиторий со своим серве�
 | `internal/session` | `agent` (`ShellPolicy`, `ShellAllowlist`, `ShellFull`), `agent/redroid` (`ValidDexopt`), `contract`, `telemetry`, `vpn` | типы агента в публичной структуре спеки |
 | `internal/provider/docker` | `contract`, `hostinfo`, `session`, `vpn` | `vpn.Secrets` (ссылается на `secrets.Ref`) в сигнатуре `New` |
 | `internal/mcpfmt` | `contract` | — |
-| `internal/secrets`, `internal/telemetry`, `internal/apk` | — | — |
+| `secrets`, `telemetry`, `apk` (публичные с фазы E) | — | — |
 | `internal/storage` | `secrets` | — |
 | `internal/audit` | `secrets`, `telemetry` | — |
 | `internal/hostinfo` | `contract` | — |
@@ -115,7 +115,7 @@ docker compose (deploy/compose.yaml)
 | `provider/docker` | `internal/provider/docker` | без изменений API, кроме Device-операций (раздел 5.1) |
 | `vpn` | `internal/vpn` | в сигнатуре `provider/docker.New` (`vpn.Secrets`) |
 | `hostinfo` | `internal/hostinfo` | используется в сигнатурах provider/docker и Node-контракта |
-| `secrets` | `internal/secrets` | `env:`, `file:`, `openbao:` — Molo читает так `MOLO_IDENTITY` |
+| `secrets` | `secrets` (было `internal/secrets`, вынесено в фазе E) | `env:`, `file:`, `openbao:` — Molo читает так `MOLO_IDENTITY` |
 | `storage` | `internal/storage` | экспорт снапшотов в S3/папку |
 | `telemetry` | `internal/telemetry` | нужен `contract/http.go`; метрики и трейсинг Molo |
 | `audit` | `internal/audit` | аудит действий MCP-агента в Molo |
