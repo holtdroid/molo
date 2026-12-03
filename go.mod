@@ -3,12 +3,13 @@ module github.com/holtdroid/molo
 go 1.27.2
 
 require (
+	github.com/coder/websocket v1.8.15
 	github.com/danielgtaylor/huma/v2 v2.41.0
 	github.com/descope/virtualwebauthn v1.0.5
 	github.com/go-viper/mapstructure/v2 v2.5.0
 	github.com/go-webauthn/webauthn v0.18.2
 	github.com/golang-jwt/jwt/v5 v5.3.1
-	github.com/holtdroid/holtdroid v1.0.1-0.20261203155725-5219bdee8957
+	github.com/holtdroid/holtdroid v1.0.1-0.20261203162710-10d9b435a888
 	github.com/knadh/koanf/parsers/yaml v1.1.1
 	github.com/knadh/koanf/providers/confmap v1.0.1
 	github.com/knadh/koanf/providers/env/v2 v2.0.2
@@ -27,7 +28,6 @@ require (
 	github.com/bluenviron/mediacommon/v2 v2.9.7 // indirect
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
-	github.com/coder/websocket v1.8.15 // indirect
 	github.com/dlclark/regexp2/v2 v2.11.0 // indirect
 	github.com/dop251/goja v0.0.0-20261127213540-516d13cfa287 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
