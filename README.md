@@ -4,6 +4,7 @@
 
 ## Документы
 
+- [docs/guides/](docs/guides/README.md) — guides for users in English: connecting AI agents over MCP (Claude Code, Claude Desktop, Cursor, VS Code, Codex CLI), cloud and scheduled agents, example prompts.
 - [docs/install.md](docs/install.md) — установка на чистый VPS: DNS, файрвол, Docker, `scripts/install.sh`, обновление и резервная копия.
 - [docs/server.md](docs/server.md) — что уже есть в сервере: команды, конфигурация, вход владельца, Molo ID, маршруты `/api/v1`, `molo doctor`, заглушки.
 - [docs/e2e.md](docs/e2e.md) — Molo end to end в Lima-VM: сборка, compose, smoke-тест устройства, последний прогон `molo doctor`.

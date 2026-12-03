@@ -60,7 +60,7 @@ images/Dockerfile       distroless non-root image, linux/amd64 + arm64; .github/
 deploy/compose.yaml     molo server + molo provider (docker.sock only there); compose.tls.yaml publishes HTTPS, compose.e2e.yaml is the e2e overlay, .env.example lists every variable
 scripts/install.sh      VPS install and update: .env, session_key, molo doctor from the image, compose up, setup link (docs/install.md)
 scripts/e2e-lima.sh     Molo end to end in a Lima VM (docs/e2e.md)
-docs/, design/          plan, decisions and design (Russian docs, English UI)
+docs/, design/          plan, decisions and design (Russian docs, English UI); docs/guides/ user guides in English
 ```
 
 Target layout and planned packages: `docs/architecture.md` §3. Create new
