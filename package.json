@@ -1,0 +1,22 @@
+{
+  "name": "molo",
+  "private": true,
+  "workspaces": [
+    "web"
+  ],
+  "devDependencies": {
+    "oxfmt": "^0.73.0",
+    "oxlint": "^1.88.0",
+    "oxlint-tsgolint": "^7.0.2004",
+    "typescript": "7.0.2"
+  },
+  "scripts": {
+    "lint": "oxlint --type-aware web/src",
+    "fmt": "oxfmt web/src",
+    "fmt:check": "oxfmt --check web/src",
+    "typecheck": "bun run --cwd web typecheck",
+    "test": "cd web && bun test",
+    "build": "bun run --cwd web build",
+    "check": "bun run typecheck && bun run lint && bun run fmt:check && bun run test && bun run build"
+  }
+}
