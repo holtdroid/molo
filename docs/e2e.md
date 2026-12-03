@@ -59,20 +59,31 @@ scripts/e2e-lima.sh down     # удалить контейнеры устрой�
 
 ## Последний прогон (2026-12-03)
 
-Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10, holtdroid `10d9b435a888`, `MOLO_SLOTS=1`.
+Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10, holtdroid `2beeaba2cc67`, `MOLO_SLOTS=1`.
 
-`scripts/e2e-lima.sh all` — 1 мин 41 с вместе со сборкой образа (слои в кэше) и pull; `TestSmoke` `PASS` за 36,5 с:
+`scripts/e2e-lima.sh all` — 3 мин 7 с вместе со сборкой образа и pull образов сессии и redroid в пустую VM; `go test` — 97 с.
+
+`TestSmoke` — `PASS` за 31,2 с:
 
 | Шаг | Время |
 |---|---|
-| on-demand: wake → `running` | 9,3 с (повтор: 8,2 с) |
-| агент: SSE `/v1/status` (`{"state":"ready",…}`), первое сообщение scrcpy (76 байт), три 403 | 0,3 с |
-| sleep → wake → `running`, метка в `/data` цела | 8,1 с |
-| always-on: создание → `running` | 8,1 с |
+| on-demand: wake → `running` | 7,1 с |
+| агент: SSE `/v1/status` (`{"state":"ready",…}`), первое сообщение scrcpy (76 байт), три 403 | 0,15 с |
+| sleep → wake → `running`, метка в `/data` цела | 7,1 с |
+| always-on: создание → `running` | 7,1 с |
 | рестарт сервера: `/api/v1/server` отвечает | 0,5 с после `docker restart` |
-| reconcile: always-on снова `running` | 7,6 с после рестарта (повтор: 8,6 с) |
+| reconcile: always-on снова `running` | 7,6 с после рестарта |
 
-Повторный `smoke` против того же стенда (вход паролем вместо setup) — `PASS` за 36,2 с. После `down` в VM нет ни контейнеров, ни томов.
+`TestMCP` — `PASS` за 65,9 с:
+
+| Шаг | Время |
+|---|---|
+| первый `molo_do` на спящем устройстве (пробуждение, `home`, `launch` Settings, поиск, ввод `wifi`, `wait_for` Wi-Fi) | 51,6 с, из них 37,9 с — первая попытка, упавшая на шаге 8 за диалогом «нет интернета» (см. ниже), затем закрытие диалога и повтор |
+| `Clear query` + `wait_for gone`, diff со строками `- …` | 6,3 с |
+| `molo_look screen` | JPEG 576×1024 (21,6 КБ) при экране 1080×1920 |
+| SSE активности | 55 событий |
+
+В VM у устройств нет интернета через виртуальный Wi-Fi (DNS не отвечает, `eth0` работает), поэтому Android через 20–30 с после загрузки показывает диалог «HoltdroidWifi has no internet access». Тест закрывает его так же, как это сделал бы агент, и повторяет вызов. На других хостах не проверялось.
 
 `scripts/e2e-lima.sh doctor` (`sudo molo doctor --slots 1`):
 
