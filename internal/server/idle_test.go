@@ -33,6 +33,10 @@ func TestIdleSleep(t *testing.T) {
 	b.expect(b.do(http.MethodPatch, "/api/v1/devices/"+always.ID, map[string]any{"idleTimeout": 600}), http.StatusUnprocessableEntity)
 	b.expect(b.do(http.MethodPatch, "/api/v1/devices/"+lazy.ID, map[string]any{"idleTimeout": 30}), http.StatusUnprocessableEntity)
 	b.expect(b.do(http.MethodPatch, "/api/v1/devices/"+lazy.ID, map[string]any{}), http.StatusUnprocessableEntity)
+	b.expect(b.do(http.MethodPatch, "/api/v1/devices/"+always.ID, map[string]any{"name": "Renamed", "idleTimeout": 600}), http.StatusUnprocessableEntity)
+	if got := decode[devices.Device](t, b.do(http.MethodGet, "/api/v1/devices/"+always.ID, nil)); got.Name != "Always" {
+		t.Fatalf("a rejected update renamed the device: %+v", got)
+	}
 	rec := b.do(http.MethodPatch, "/api/v1/devices/"+watched.ID, map[string]any{"idleTimeout": 600})
 	b.expect(rec, http.StatusOK)
 	if got := decode[devices.Device](t, rec); got.Idle == nil || *got.Idle != 600 || got.Name != "Watched" {

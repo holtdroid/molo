@@ -74,13 +74,13 @@ func (s *Server) registerDevices(api huma.API) {
 				if in.Body.Name == "" && in.Body.IdleTimeout == nil {
 					return d, fmt.Errorf("%w: nothing to change", devices.ErrInvalid)
 				}
-				if in.Body.Name != "" {
-					if d, err = s.opts.Devices.Rename(ctx, in.ID, in.Body.Name); err != nil {
+				if in.Body.IdleTimeout != nil {
+					if d, err = s.opts.Devices.SetIdleTimeout(ctx, in.ID, time.Duration(*in.Body.IdleTimeout)*time.Second); err != nil {
 						return d, err
 					}
 				}
-				if in.Body.IdleTimeout != nil {
-					d, err = s.opts.Devices.SetIdleTimeout(ctx, in.ID, time.Duration(*in.Body.IdleTimeout)*time.Second)
+				if in.Body.Name != "" {
+					d, err = s.opts.Devices.Rename(ctx, in.ID, in.Body.Name)
 				}
 				return d, err
 			})

@@ -104,10 +104,8 @@ func (c *Client) Hold(id string) (release func()) {
 			now := c.opts.Now()
 			c.mu.Lock()
 			defer c.mu.Unlock()
-			if u := c.uses[id]; u != nil {
-				u.holds = max(u.holds-1, 0)
-				u.last = now
-			}
+			u.holds = max(u.holds-1, 0)
+			u.last = now
 		})
 	}
 }
