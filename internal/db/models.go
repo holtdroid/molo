@@ -73,6 +73,21 @@ type ReminderMilestone struct {
 	Device  *string
 }
 
+type ScriptRun struct {
+	ID         string
+	Slug       string
+	Rev        string
+	DeviceID   string
+	StartedBy  string
+	Status     string
+	Reason     string
+	Error      string
+	Result     string
+	Log        string
+	StartedAt  time.Time
+	FinishedAt *time.Time
+}
+
 type Setting struct {
 	Key   string
 	Value string

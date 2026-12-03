@@ -10,6 +10,18 @@ import (
 	"time"
 )
 
+const abandonScriptRuns = `-- name: AbandonScriptRuns :execrows
+UPDATE script_runs SET status = 'failed', reason = 'canceled', error = 'the server stopped during the run', finished_at = ? WHERE status = 'running'
+`
+
+func (q *Queries) AbandonScriptRuns(ctx context.Context, finishedAt *time.Time) (int64, error) {
+	result, err := q.db.ExecContext(ctx, abandonScriptRuns, finishedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const addCounter = `-- name: AddCounter :exec
 INSERT INTO counter_days (date, key, value) VALUES (?, ?, ?)
 ON CONFLICT (date, key) DO UPDATE SET value = value + excluded.value
@@ -123,6 +135,31 @@ func (q *Queries) CreatePasskey(ctx context.Context, arg CreatePasskeyParams) er
 		arg.Name,
 		arg.Credential,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const createScriptRun = `-- name: CreateScriptRun :exec
+INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)
+`
+
+type CreateScriptRunParams struct {
+	ID        string
+	Slug      string
+	Rev       string
+	DeviceID  string
+	StartedBy string
+	StartedAt time.Time
+}
+
+func (q *Queries) CreateScriptRun(ctx context.Context, arg CreateScriptRunParams) error {
+	_, err := q.db.ExecContext(ctx, createScriptRun,
+		arg.ID,
+		arg.Slug,
+		arg.Rev,
+		arg.DeviceID,
+		arg.StartedBy,
+		arg.StartedAt,
 	)
 	return err
 }
@@ -282,6 +319,33 @@ func (q *Queries) DeleteVariable(ctx context.Context, arg DeleteVariableParams) 
 	return result.RowsAffected()
 }
 
+const finishScriptRun = `-- name: FinishScriptRun :exec
+UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, finished_at = ? WHERE id = ?
+`
+
+type FinishScriptRunParams struct {
+	Status     string
+	Reason     string
+	Error      string
+	Result     string
+	Log        string
+	FinishedAt *time.Time
+	ID         string
+}
+
+func (q *Queries) FinishScriptRun(ctx context.Context, arg FinishScriptRunParams) error {
+	_, err := q.db.ExecContext(ctx, finishScriptRun,
+		arg.Status,
+		arg.Reason,
+		arg.Error,
+		arg.Result,
+		arg.Log,
+		arg.FinishedAt,
+		arg.ID,
+	)
+	return err
+}
+
 const getIdentity = `-- name: GetIdentity :one
 SELECT id, public_id, phrase_enc, created_at FROM molo_identity WHERE id = 1
 `
@@ -342,6 +406,30 @@ func (q *Queries) GetOwnerToken(ctx context.Context, hash []byte) (OwnerToken, e
 	row := q.db.QueryRowContext(ctx, getOwnerToken, hash)
 	var i OwnerToken
 	err := row.Scan(&i.Hash, &i.Kind, &i.ExpiresAt)
+	return i, err
+}
+
+const getScriptRun = `-- name: GetScriptRun :one
+SELECT id, slug, rev, device_id, started_by, status, reason, error, result, log, started_at, finished_at FROM script_runs WHERE id = ?
+`
+
+func (q *Queries) GetScriptRun(ctx context.Context, id string) (ScriptRun, error) {
+	row := q.db.QueryRowContext(ctx, getScriptRun, id)
+	var i ScriptRun
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Rev,
+		&i.DeviceID,
+		&i.StartedBy,
+		&i.Status,
+		&i.Reason,
+		&i.Error,
+		&i.Result,
+		&i.Log,
+		&i.StartedAt,
+		&i.FinishedAt,
+	)
 	return i, err
 }
 
@@ -555,6 +643,51 @@ func (q *Queries) ListPasskeys(ctx context.Context) ([]Passkey, error) {
 	return items, nil
 }
 
+const listScriptRuns = `-- name: ListScriptRuns :many
+SELECT id, slug, rev, device_id, started_by, status, reason, error, result, log, started_at, finished_at FROM script_runs WHERE slug = ? ORDER BY started_at DESC LIMIT ?
+`
+
+type ListScriptRunsParams struct {
+	Slug  string
+	Limit int64
+}
+
+func (q *Queries) ListScriptRuns(ctx context.Context, arg ListScriptRunsParams) ([]ScriptRun, error) {
+	rows, err := q.db.QueryContext(ctx, listScriptRuns, arg.Slug, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ScriptRun
+	for rows.Next() {
+		var i ScriptRun
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Rev,
+			&i.DeviceID,
+			&i.StartedBy,
+			&i.Status,
+			&i.Reason,
+			&i.Error,
+			&i.Result,
+			&i.Log,
+			&i.StartedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSleepingDevices = `-- name: ListSleepingDevices :many
 SELECT device_id FROM device_sleep ORDER BY device_id
 `
@@ -622,6 +755,15 @@ INSERT INTO online_days (date) VALUES (?) ON CONFLICT (date) DO NOTHING
 
 func (q *Queries) MarkOnline(ctx context.Context, date string) error {
 	_, err := q.db.ExecContext(ctx, markOnline, date)
+	return err
+}
+
+const pruneScriptRuns = `-- name: PruneScriptRuns :exec
+DELETE FROM script_runs WHERE started_at < ?
+`
+
+func (q *Queries) PruneScriptRuns(ctx context.Context, startedAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, pruneScriptRuns, startedAt)
 	return err
 }
 

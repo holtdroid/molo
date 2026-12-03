@@ -684,7 +684,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       id: "t1",
       name: "Claude Desktop",
       preset: "assistant",
-      capabilities: ["screen", "input"],
+      capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run"],
       hint: "mo_7f3a…c21e",
       createdAt: "2026-11-20T09:00:00Z",
       lastUsedAt: new Date().toISOString(),
@@ -969,7 +969,10 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         id: `t${tokens.length + 1}`,
         name: name.trim(),
         preset,
-        capabilities: preset === "viewer" ? ["screen"] : ["screen", "input"],
+        capabilities:
+          preset === "viewer"
+            ? ["screen", "studio.read"]
+            : ["screen", "input", "studio.read", "studio.write", "skills.run"],
         hint: `${secret.slice(0, 7)}…${secret.slice(-4)}`,
         createdAt: new Date().toISOString(),
       }

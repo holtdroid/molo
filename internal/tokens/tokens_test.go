@@ -29,9 +29,9 @@ func TestCreate(t *testing.T) {
 		caps   []tokens.Capability
 		ok     bool
 	}{
-		{"assistant", "Claude", tokens.PresetAssistant, []tokens.Capability{tokens.CapScreen, tokens.CapInput}, true},
-		{"viewer", "CI", tokens.PresetViewer, []tokens.Capability{tokens.CapScreen}, true},
-		{"default preset", " Laptop ", "", []tokens.Capability{tokens.CapScreen, tokens.CapInput}, true},
+		{"assistant", "Claude", tokens.PresetAssistant, []tokens.Capability{tokens.CapScreen, tokens.CapInput, tokens.CapStudioRead, tokens.CapStudioWrite, tokens.CapSkillsRun}, true},
+		{"viewer", "CI", tokens.PresetViewer, []tokens.Capability{tokens.CapScreen, tokens.CapStudioRead}, true},
+		{"default preset", " Laptop ", "", []tokens.Capability{tokens.CapScreen, tokens.CapInput, tokens.CapStudioRead, tokens.CapStudioWrite, tokens.CapSkillsRun}, true},
 		{"empty name", "  ", tokens.PresetViewer, nil, false},
 		{"long name", strings.Repeat("x", tokens.MaxNameLen+1), tokens.PresetViewer, nil, false},
 		{"unknown preset", "x", "developer", nil, false},

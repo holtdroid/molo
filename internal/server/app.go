@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"os/exec"
 	"sync"
 	"time"
 
@@ -27,6 +28,9 @@ import (
 	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
+	"github.com/holtdroid/molo/internal/runs"
+	"github.com/holtdroid/molo/internal/scripthost"
+	"github.com/holtdroid/molo/internal/studio"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/vars"
 )
@@ -36,6 +40,7 @@ type App struct {
 	*Server
 	DB    *db.DB
 	Owner *owner.Service
+	Runs  *runs.Runner
 }
 
 type AppOptions struct {
@@ -44,6 +49,8 @@ type AppOptions struct {
 	Now     func() time.Time
 	UI      fs.FS
 	HubHTTP *http.Client
+	// ScriptHost starts `molo script-host`; nil is this binary.
+	ScriptHost func(ctx context.Context) *exec.Cmd
 }
 
 const sessionKeyHint = "generate one with `openssl rand -hex 32 > session_key`"
@@ -152,6 +159,24 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Tokens: toks, Devices: dev, Activity: act, Logger: opts.Logger, Version: opts.Version, Mask: vs.Mask,
 		OnWake: func(ctx context.Context, before, after devices.Device) { srv.countWake(ctx, before, after) },
 	})
+	st, err := studio.Open(cfg.StudioDir(), opts.Now)
+	if err != nil {
+		return nil, err
+	}
+	if !st.Persistent() {
+		opts.Logger.Warn("studio lives in memory until the server stops: scripts need database.type sqlite to persist")
+	}
+	host := opts.ScriptHost
+	if host == nil {
+		if host, err = scripthost.SelfCommand(); err != nil {
+			return nil, err
+		}
+	}
+	runner, err := runs.New(ctx, runs.Options{DB: d, Studio: st, Device: agents, Activity: act, Command: host, Now: opts.Now, Logger: opts.Logger})
+	if err != nil {
+		return nil, err
+	}
+	agents.Attach(st, runner)
 	uploads, err := apps.NewUploads(cfg.UploadDir(), cfg.MaxUpload())
 	if err != nil {
 		return nil, fmt.Errorf("apps.uploadDir: %w", err)
@@ -165,7 +190,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	if err := count.Online(ctx); err != nil {
 		return nil, err
 	}
-	return &App{Server: srv, DB: d, Owner: own}, nil
+	return &App{Server: srv, DB: d, Owner: own, Runs: runner}, nil
 }
 
 func originOf(publicURL string) string {
@@ -210,4 +235,7 @@ func (a *App) AnnounceSetup(ctx context.Context) error {
 	return nil
 }
 
-func (a *App) Close() error { return a.DB.Close() }
+func (a *App) Close() error {
+	a.Runs.Close()
+	return a.DB.Close()
+}

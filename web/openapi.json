@@ -238,7 +238,8 @@
             "enum": [
               "agent",
               "owner",
-              "server"
+              "server",
+              "script"
             ],
             "type": "string"
           },

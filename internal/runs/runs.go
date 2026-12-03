@@ -1,0 +1,419 @@
+// Package runs starts studio scripts in the script host, serves their calls
+// against a device and keeps the run journal: status, result and log.
+package runs
+
+import (
+	"cmp"
+	"context"
+	"crypto/rand"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os/exec"
+	"slices"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/db"
+	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/scripthost"
+	"github.com/holtdroid/molo/internal/studio"
+)
+
+const (
+	maxLines    = 500
+	maxLine     = 1000
+	maxNote     = 200
+	maxError    = 4000
+	maxParams   = 16 << 10
+	retention   = 30 * 24 * time.Hour
+	StatusRun   = "running"
+	StatusOK    = "ok"
+	StatusError = "failed"
+)
+
+var (
+	ErrBusy     = errors.New("runs: a script is already running on this device")
+	ErrNotFound = errors.New("runs: no such run")
+	ErrInvalid  = errors.New("runs: invalid")
+)
+
+// Device is what scripts reach through device.*: internal/mcp's look and do.
+type Device interface {
+	ScriptDevice(ctx context.Context, ref string) (devices.Device, error)
+	ScriptLook(ctx context.Context, actor activity.Actor, device string, params json.RawMessage) (any, error)
+	ScriptDo(ctx context.Context, actor activity.Actor, device string, params json.RawMessage) (any, error)
+}
+
+type Studio interface {
+	Bundle(slug, rev string) (studio.Script, string, error)
+}
+
+type Options struct {
+	DB       *db.DB
+	Studio   Studio
+	Device   Device
+	Activity *activity.Hub
+	Command  func(ctx context.Context) *exec.Cmd
+	Now      func() time.Time
+	Logger   *slog.Logger
+	MaxCalls int
+}
+
+type Line struct {
+	At     time.Time `json:"at"`
+	Kind   string    `json:"kind" enum:"log,step"`
+	Text   string    `json:"text"`
+	Status string    `json:"status,omitempty"`
+}
+
+type Run struct {
+	ID         string          `json:"id"`
+	Slug       string          `json:"slug"`
+	Rev        string          `json:"rev"`
+	Device     string          `json:"device"`
+	StartedBy  string          `json:"startedBy"`
+	Status     string          `json:"status" enum:"running,ok,failed"`
+	Reason     string          `json:"reason,omitempty"`
+	Error      string          `json:"error,omitempty"`
+	Result     json.RawMessage `json:"result,omitempty"`
+	Log        []Line          `json:"log,omitempty"`
+	StartedAt  time.Time       `json:"startedAt"`
+	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
+}
+
+type Runner struct {
+	opts   Options
+	root   context.Context
+	cancel context.CancelFunc
+	wg     sync.WaitGroup
+	mu     sync.Mutex
+	live   map[string]*live
+	busy   map[string]string
+}
+
+type live struct {
+	mu   sync.Mutex
+	run  Run
+	done chan struct{}
+}
+
+// New marks runs that a previous server left running as failed.
+func New(ctx context.Context, opts Options) (*Runner, error) {
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
+	}
+	now := opts.Now().UTC()
+	if n, err := opts.DB.AbandonScriptRuns(ctx, &now); err != nil {
+		return nil, err
+	} else if n > 0 {
+		opts.Logger.Warn("script runs ended by the restart", "runs", n)
+	}
+	root, cancel := context.WithCancel(context.Background())
+	return &Runner{opts: opts, root: root, cancel: cancel, live: map[string]*live{}, busy: map[string]string{}}, nil
+}
+
+// Close cancels every run and waits for them to stop.
+func (r *Runner) Close() {
+	r.mu.Lock()
+	r.cancel()
+	r.mu.Unlock()
+	r.wg.Wait()
+}
+
+type StartInput struct {
+	Slug   string
+	Rev    string
+	Params json.RawMessage
+	Device string
+	Caps   []string
+	By     string
+}
+
+// Start begins a run of the script on one device and returns at once.
+func (r *Runner) Start(ctx context.Context, in StartInput) (Run, error) {
+	if len(in.Params) == 0 {
+		in.Params = json.RawMessage("{}")
+	}
+	var obj map[string]any
+	if len(in.Params) > maxParams || json.Unmarshal(in.Params, &obj) != nil {
+		return Run{}, fmt.Errorf("%w: params is a JSON object up to %d bytes", ErrInvalid, maxParams)
+	}
+	sc, bundle, err := r.opts.Studio.Bundle(in.Slug, in.Rev)
+	if err != nil {
+		return Run{}, err
+	}
+	if bundle == "" {
+		return Run{}, fmt.Errorf("%w: %s has no bundle; save it again", ErrInvalid, in.Slug)
+	}
+	dev, err := r.opts.Device.ScriptDevice(ctx, in.Device)
+	if err != nil {
+		return Run{}, err
+	}
+	idb := make([]byte, 6)
+	_, _ = rand.Read(idb)
+	run := Run{
+		ID: "r_" + hex.EncodeToString(idb), Slug: sc.Slug, Rev: sc.Rev, Device: dev.ID, StartedBy: cmp.Or(in.By, "owner"),
+		Status: StatusRun, StartedAt: r.opts.Now().UTC(),
+	}
+	r.mu.Lock()
+	if other, ok := r.busy[dev.ID]; ok {
+		r.mu.Unlock()
+		return Run{}, fmt.Errorf("%w (%s)", ErrBusy, other)
+	}
+	if r.root.Err() != nil {
+		r.mu.Unlock()
+		return Run{}, errors.New("runs: the server is stopping")
+	}
+	r.busy[dev.ID] = run.ID
+	l := &live{run: run, done: make(chan struct{})}
+	r.live[run.ID] = l
+	r.wg.Add(1)
+	r.mu.Unlock()
+	if err := r.opts.DB.CreateScriptRun(ctx, db.CreateScriptRunParams{
+		ID: run.ID, Slug: run.Slug, Rev: run.Rev, DeviceID: run.Device, StartedBy: run.StartedBy, StartedAt: run.StartedAt,
+	}); err != nil {
+		r.release(run)
+		r.wg.Done()
+		return Run{}, err
+	}
+	caps := needs(sc.Meta.Needs, in.Caps)
+	timeout := scripthost.DefaultTimeout
+	if sc.Meta.Timeout > 0 {
+		timeout = time.Duration(sc.Meta.Timeout) * time.Second
+	}
+	go func() {
+		defer r.wg.Done()
+		r.execute(l, bundle, in.Params, caps, sc.Meta.Name, timeout)
+	}()
+	return run, nil
+}
+
+func needs(declared, granted []string) []string {
+	var out []string
+	for _, c := range declared {
+		if granted == nil || slices.Contains(granted, c) {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func (r *Runner) release(run Run) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.busy[run.Device] == run.ID {
+		delete(r.busy, run.Device)
+	}
+	delete(r.live, run.ID)
+}
+
+func (r *Runner) execute(l *live, bundle string, params json.RawMessage, caps []string, name string, timeout time.Duration) {
+	run := l.run
+	actor := activity.Actor{Kind: activity.ActorScript, Name: run.Slug + " · " + run.StartedBy}
+	r.publish(activity.Event{Device: run.Device, Actor: actor, Type: activity.TypeCall, Tool: "script", Action: run.Slug, Task: name, Status: activity.StatusRunning})
+	b := &backend{r: r, l: l, actor: actor, caps: caps, whys: map[float64]string{}}
+	res := scripthost.Run(r.root, scripthost.Options{
+		Command: r.opts.Command, Bundle: bundle, Params: params, Timeout: timeout, MaxCalls: r.opts.MaxCalls, Backend: b,
+	})
+	finished := r.opts.Now().UTC()
+	l.mu.Lock()
+	l.run.Status, l.run.Reason, l.run.Error, l.run.Result, l.run.FinishedAt = StatusOK, res.Reason, clip(res.Error, maxError), res.Value, &finished
+	if res.Error != "" || res.Reason != "" {
+		l.run.Status = StatusError
+	}
+	run = l.run
+	logJSON, _ := json.Marshal(run.Log)
+	l.mu.Unlock()
+
+	ctx := context.WithoutCancel(r.root)
+	if err := r.opts.DB.FinishScriptRun(ctx, db.FinishScriptRunParams{
+		Status: run.Status, Reason: run.Reason, Error: run.Error, Result: string(run.Result), Log: string(logJSON), FinishedAt: &finished, ID: run.ID,
+	}); err != nil {
+		r.opts.Logger.Error("script run not saved", "run", run.ID, "err", err)
+	}
+	if err := r.opts.DB.PruneScriptRuns(ctx, finished.Add(-retention)); err != nil {
+		r.opts.Logger.Warn("script runs not pruned", "err", err)
+	}
+	status := activity.StatusOK
+	if run.Status == StatusError {
+		status = activity.StatusFailed
+	}
+	r.publish(activity.Event{
+		Device: run.Device, Actor: actor, Type: activity.TypeCall, Tool: "script", Action: run.Slug, Task: name, Status: status,
+		Error: run.Error, MS: finished.Sub(run.StartedAt).Milliseconds(),
+	})
+	r.opts.Logger.Info("script.run", "run", run.ID, "slug", run.Slug, "rev", run.Rev, "device", run.Device, "status", run.Status, "reason", run.Reason)
+	r.release(run)
+	close(l.done)
+}
+
+func (r *Runner) publish(e activity.Event) {
+	if r.opts.Activity != nil {
+		r.opts.Activity.Publish(e)
+	}
+}
+
+// Get is a run, live or from the journal.
+func (r *Runner) Get(ctx context.Context, id string) (Run, error) {
+	r.mu.Lock()
+	l := r.live[id]
+	r.mu.Unlock()
+	if l != nil {
+		return l.snapshot(), nil
+	}
+	row, err := r.opts.DB.GetScriptRun(ctx, id)
+	if db.IsNotFound(err) {
+		return Run{}, ErrNotFound
+	}
+	if err != nil {
+		return Run{}, err
+	}
+	return fromRow(row), nil
+}
+
+// Wait returns the run once it finishes or after d, whichever is first.
+func (r *Runner) Wait(ctx context.Context, id string, d time.Duration) (Run, error) {
+	r.mu.Lock()
+	l := r.live[id]
+	r.mu.Unlock()
+	if l != nil {
+		t := time.NewTimer(d)
+		defer t.Stop()
+		select {
+		case <-l.done:
+		case <-t.C:
+		case <-ctx.Done():
+		}
+	}
+	return r.Get(ctx, id)
+}
+
+// List is the newest runs of a script, without their logs.
+func (r *Runner) List(ctx context.Context, slug string, limit int) ([]Run, error) {
+	rows, err := r.opts.DB.ListScriptRuns(ctx, db.ListScriptRunsParams{Slug: slug, Limit: int64(cmp.Or(limit, 10))})
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Run, 0, len(rows))
+	for _, row := range rows {
+		run, err := r.Get(ctx, row.ID)
+		if err != nil {
+			run = fromRow(row)
+		}
+		run.Log = nil
+		out = append(out, run)
+	}
+	return out, nil
+}
+
+func (l *live) snapshot() Run {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	run := l.run
+	run.Log = slices.Clone(l.run.Log)
+	return run
+}
+
+func (l *live) line(at time.Time, kind, text, status string) {
+	text = clip(text, maxLine)
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if len(l.run.Log) >= maxLines {
+		l.run.Log = slices.Delete(l.run.Log, 0, 1)
+	}
+	l.run.Log = append(l.run.Log, Line{At: at, Kind: kind, Text: text, Status: status})
+}
+
+func fromRow(row db.ScriptRun) Run {
+	run := Run{
+		ID: row.ID, Slug: row.Slug, Rev: row.Rev, Device: row.DeviceID, StartedBy: row.StartedBy, Status: row.Status,
+		Reason: row.Reason, Error: row.Error, StartedAt: row.StartedAt.UTC(), FinishedAt: row.FinishedAt,
+	}
+	if row.Result != "" {
+		run.Result = json.RawMessage(row.Result)
+	}
+	_ = json.Unmarshal([]byte(row.Log), &run.Log)
+	return run
+}
+
+type backend struct {
+	r     *Runner
+	l     *live
+	actor activity.Actor
+	caps  []string
+	mu    sync.Mutex
+	steps int
+	whys  map[float64]string
+}
+
+func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) (any, error) {
+	now := b.r.opts.Now().UTC()
+	device := b.l.run.Device
+	switch method {
+	case "log":
+		var p struct{ Text string }
+		_ = json.Unmarshal(raw, &p)
+		b.l.line(now, "log", p.Text, "")
+		return nil, nil
+	case "step.begin":
+		var p struct{ Why string }
+		_ = json.Unmarshal(raw, &p)
+		b.mu.Lock()
+		b.steps++
+		n := b.steps
+		b.whys[float64(n)] = clip(p.Why, maxLine)
+		b.mu.Unlock()
+		b.l.line(now, "step", p.Why, StatusRun)
+		b.r.publish(activity.Event{Device: device, Actor: b.actor, Type: activity.TypeStep, Note: clip(p.Why, maxNote), Step: &activity.Step{Index: n, Kind: "step"}, Status: activity.StatusRunning})
+		return n, nil
+	case "step.end":
+		var p struct {
+			ID     float64
+			Status string
+			Error  string
+		}
+		_ = json.Unmarshal(raw, &p)
+		p.Error = clip(p.Error, maxLine)
+		b.mu.Lock()
+		why := b.whys[p.ID]
+		b.mu.Unlock()
+		text := why
+		status := activity.StatusOK
+		switch p.Status {
+		case "skipped":
+			text += " (already done)"
+		case "failed":
+			text += ": " + p.Error
+			status = activity.StatusFailed
+		}
+		b.l.line(now, "step", text, p.Status)
+		b.r.publish(activity.Event{Device: device, Actor: b.actor, Type: activity.TypeStep, Note: clip(why, maxNote), Step: &activity.Step{Index: int(p.ID), Kind: "step"}, Status: status, Error: p.Error})
+		return nil, nil
+	case "device.look":
+		if !slices.Contains(b.caps, "screen") {
+			return nil, errors.New(`device.look needs "screen" in meta.needs`)
+		}
+		return b.r.opts.Device.ScriptLook(ctx, b.actor, device, raw)
+	case "device.do":
+		if !slices.Contains(b.caps, "input") {
+			return nil, errors.New(`device.do needs "input" in meta.needs`)
+		}
+		return b.r.opts.Device.ScriptDo(ctx, b.actor, device, raw)
+	}
+	return nil, fmt.Errorf("unknown call %q", method)
+}
+
+func clip(s string, n int) string {
+	if utf8.RuneCountInString(s) <= n {
+		return s
+	}
+	return string([]rune(s)[:n-1]) + "…"
+}

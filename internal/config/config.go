@@ -91,6 +91,15 @@ func (c Config) UploadDir() string {
 	return filepath.Join(os.TempDir(), "molo-uploads-"+strconv.Itoa(os.Getpid()))
 }
 
+// StudioDir is the bare studio.git next to the sqlite file; empty with
+// memory, where the studio repository lives in memory.
+func (c Config) StudioDir() string {
+	if c.Database.Type == DatabaseSQLite {
+		return filepath.Join(filepath.Dir(c.Database.Path), "studio.git")
+	}
+	return ""
+}
+
 type Secrets struct {
 	OpenBao secrets.OpenBaoConfig `koanf:"openbao"`
 }

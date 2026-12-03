@@ -137,3 +137,21 @@ ON CONFLICT (scope, name) DO UPDATE SET kind = excluded.kind, ciphertext = exclu
 
 -- name: DeleteVariable :execrows
 DELETE FROM variables WHERE scope = ? AND name = ?;
+
+-- name: CreateScriptRun :exec
+INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?);
+
+-- name: FinishScriptRun :exec
+UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, finished_at = ? WHERE id = ?;
+
+-- name: GetScriptRun :one
+SELECT * FROM script_runs WHERE id = ?;
+
+-- name: ListScriptRuns :many
+SELECT * FROM script_runs WHERE slug = ? ORDER BY started_at DESC LIMIT ?;
+
+-- name: AbandonScriptRuns :execrows
+UPDATE script_runs SET status = 'failed', reason = 'canceled', error = 'the server stopped during the run', finished_at = ? WHERE status = 'running';
+
+-- name: PruneScriptRuns :exec
+DELETE FROM script_runs WHERE started_at < ?;
