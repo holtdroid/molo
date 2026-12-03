@@ -359,6 +359,8 @@ run_queue     {id, device, script, params, priority, enqueuedAt, maxWaitUntil, s
 
 Раздел docs «Agents», на плейсхолдерах `molo.example.dev`:
 
+Первая версия для того, что есть сейчас (заголовок `Authorization`, `molo_help`/`molo_look`/`molo_do`, пресеты `assistant` и `viewer`), уже написана: [guides/](guides/README.md), на английском; планы помечены там как «Coming soon». Пункты ниже дописываются в неё по мере того, как появляются OAuth, `molo_studio`, пресет «Автоматизация» и Wallet.
+
 1. **Токены и пресеты**: что выдавать себе, облачному агенту и cron. Облачным — «Автоматизация» со сроком; права на изменения — отдельный токен.
 2. **Claude Code**: `claude mcp add --transport http molo https://molo.example.dev/mcp --header "Authorization: Bearer $MOLO_TOKEN"`; stdio-мост `molo mcp`. Claude Desktop и claude.ai — коннектор по URL с OAuth.
 3. **Cursor, VS Code** (`mcp.json` с `headers`), **Codex CLI** (`config.toml`, `[mcp_servers.molo]` с `url` и переменной токена [U, сверить имя ключа]).
