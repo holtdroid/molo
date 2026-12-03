@@ -127,6 +127,7 @@ function initialDevices(): Device[] {
       streaming: false,
       unread: 0,
       ramGb: 0,
+      idleTimeout: 900,
       screen: { width: 2560, height: 1600 },
       lastUsedAt: "yesterday, 18:42",
     },
@@ -824,17 +825,24 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         mode,
         state: mode === "always-on" ? "running" : "stopped",
         android: spec.android || VERSIONS[0],
+        ...(mode === "on-demand" ? { idleTimeout: 900 } : {}),
         agentPath: `/d/${id}/agent`,
         createdAt: new Date().toISOString(),
       }
       devices.push(d)
       return structuredClone(d)
     },
-    async renameDevice(id, name) {
+    async updateDevice(id, patch) {
       await delay()
       const d = find(id)
-      if (!name.trim()) throw new ApiError(422, "A name has 1 to 64 characters.")
-      d.name = name.trim()
+      if (patch.name !== undefined) {
+        if (!patch.name.trim()) throw new ApiError(422, "A name has 1 to 64 characters.")
+        d.name = patch.name.trim()
+      }
+      if (patch.idleTimeout !== undefined) {
+        if (d.mode !== "on-demand") throw new ApiError(422, "Only on-demand devices sleep when idle.")
+        d.idleTimeout = patch.idleTimeout
+      }
       return structuredClone(d)
     },
     async deleteDevice(id) {

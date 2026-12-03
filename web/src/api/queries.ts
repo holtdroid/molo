@@ -3,6 +3,7 @@ import { useEffect, useState } from "react"
 import { appendEvent, controlOf } from "@/lib/activity"
 import { api } from "./index"
 import type {
+  DevicePatch,
   ActivityEvent,
   AgentControlAction,
   Device,
@@ -147,10 +148,10 @@ export function useCreateDevice() {
   return useMutation({ mutationFn: (spec: NewDevice) => api.createDevice(spec), onSuccess: changed })
 }
 
-export function useRenameDevice() {
+export function useUpdateDevice() {
   const changed = useDeviceChanged()
   return useMutation({
-    mutationFn: ({ id, name }: { id: string; name: string }) => api.renameDevice(id, name),
+    mutationFn: ({ id, ...patch }: DevicePatch & { id: string }) => api.updateDevice(id, patch),
     onSuccess: changed,
   })
 }

@@ -8,6 +8,7 @@ import type {
   AuthenticationResponseJSON,
   AuthStatus,
   Device,
+  DevicePatch,
   GeneratedPhrase,
   HostStats,
   IdentityStatus,
@@ -60,7 +61,7 @@ export interface MoloApi {
   device(id: string): Promise<Device>
   power(id: string, action: PowerAction): Promise<Device>
   createDevice(spec: NewDevice): Promise<Device>
-  renameDevice(id: string, name: string): Promise<Device>
+  updateDevice(id: string, patch: DevicePatch): Promise<Device>
   deleteDevice(id: string): Promise<void>
 
   mcpTokens(): Promise<McpToken[]>

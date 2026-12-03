@@ -50,7 +50,7 @@ describe("createFixtureApi", () => {
     expect(await api.devices()).toEqual([])
     const d = await api.createDevice({ name: " Phone ", mode: "on-demand", android: "15" })
     expect(d).toMatchObject({ name: "Phone", state: "stopped", android: "15" })
-    expect((await api.renameDevice(d.id, "Work")).name).toBe("Work")
+    expect((await api.updateDevice(d.id, { name: "Work" })).name).toBe("Work")
     for (let i = 0; i < 4; i++) await api.createDevice({ name: `d${i}` })
     expect((await api.settings()).devices?.slots).toEqual({ used: 4, total: 4 })
     const full = await api.createDevice({ name: "one more" }).catch((e: unknown) => e)

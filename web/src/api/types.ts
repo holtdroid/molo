@@ -143,6 +143,7 @@ export type StorageInfo = {
 export type Settings = Schemas["Settings"]
 export type DeviceInfo = Schemas["Info"]
 export type NewDevice = Schemas["Spec"]
+export type DevicePatch = Omit<Schemas["UpdateDeviceRequest"], "$schema">
 
 export type IntegrationsPatch = Schemas["SetIntegrationsRequest"]
 
