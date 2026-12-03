@@ -192,6 +192,7 @@ func TestUnauthenticatedRoutes(t *testing.T) {
 		{http.MethodPost, "/api/v1/devices/dev_x/wake"},
 		{http.MethodPost, "/api/v1/devices/dev_x/sleep"},
 		{http.MethodDelete, "/api/v1/devices/dev_x"},
+		{http.MethodGet, "/api/v1/settings"},
 		{http.MethodGet, "/api/v1/achievements"},
 		{http.MethodPost, "/api/v1/achievements/sync"},
 		{http.MethodGet, "/api/v1/achievements/last-batch"},
@@ -204,6 +205,7 @@ func TestUnauthenticatedRoutes(t *testing.T) {
 		})
 	}
 	b.expect(b.do(http.MethodPost, "/api/v1/devices", map[string]any{"name": "x"}), http.StatusUnauthorized)
+	b.expect(b.do(http.MethodPatch, "/api/v1/devices/dev_x", map[string]any{"name": "x"}), http.StatusUnauthorized)
 
 	info := decode[ServerInfo](t, b.do(http.MethodGet, "/api/v1/server", nil))
 	if info.Version != "test" || info.Database != "memory" || info.Integrations != "on" {
@@ -478,10 +480,32 @@ func TestDevices(t *testing.T) {
 	if list := decode[[]devices.Device](t, b.do(http.MethodGet, "/api/v1/devices", nil)); len(list) != 1 {
 		t.Fatalf("list = %+v", list)
 	}
+	renamed := b.do(http.MethodPatch, "/api/v1/devices/"+d.ID, map[string]any{"name": " Work phone "})
+	b.expect(renamed, http.StatusOK)
+	if got := decode[devices.Device](t, renamed); got.Name != "Work phone" || got.Mode != devices.ModeOnDemand {
+		t.Fatalf("renamed = %+v", got)
+	}
+	b.expect(b.do(http.MethodPatch, "/api/v1/devices/"+d.ID, map[string]any{"name": ""}), http.StatusUnprocessableEntity)
+	b.expect(b.do(http.MethodPatch, "/api/v1/devices/nope", map[string]any{"name": "x"}), http.StatusNotFound)
+	b.expect(b.do(http.MethodPost, "/api/v1/devices", map[string]any{"name": "x", "android": "9"}), http.StatusUnprocessableEntity)
 	b.expect(b.do(http.MethodDelete, "/api/v1/devices/"+d.ID, nil), http.StatusNoContent)
 	b.expect(b.do(http.MethodDelete, "/api/v1/devices/"+d.ID, nil), http.StatusNotFound)
 	if list := decode[[]devices.Device](t, b.do(http.MethodGet, "/api/v1/devices", nil)); len(list) != 0 {
 		t.Fatalf("list = %+v", list)
+	}
+}
+
+func TestSettings(t *testing.T) {
+	h := newHarness(t, nil)
+	b := signedInBrowser(t, h)
+	d := decode[devices.Device](t, b.do(http.MethodPost, "/api/v1/devices", map[string]any{"name": "Pixel"}))
+	b.waitDevice(d.ID, devices.StateRunning)
+	got := decode[Settings](t, b.do(http.MethodGet, "/api/v1/settings", nil))
+	if got.Version != "test" || got.Database != "memory" || got.PublicURL != origin || got.MCPURL != origin+"/mcp" || got.DevicesError != "" {
+		t.Fatalf("settings = %+v", got)
+	}
+	if got.Devices == nil || got.Devices.Slots != (devices.Slots{Used: 1, Total: 8}) || got.Devices.Default == "" || len(got.Devices.Versions) == 0 {
+		t.Fatalf("devices = %+v", got.Devices)
 	}
 }
 
@@ -512,6 +536,7 @@ func TestAgentProxy(t *testing.T) {
 		{"settings", http.MethodPatch, "/v1/device", "", false, http.StatusForbidden},
 		{"traversal is redirected first", http.MethodGet, "/v1/device/../app-data/export", "", false, http.StatusTemporaryRedirect},
 		{"nested action", http.MethodPost, "/v1/device/actions/home/x", "", false, http.StatusForbidden},
+		{"volume up", http.MethodPost, "/v1/device/actions/volume-up", "", false, http.StatusNoContent},
 		{"unknown device", http.MethodGet, "/v1/state", "", false, http.StatusNotFound},
 	}
 	for _, tt := range tests {

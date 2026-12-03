@@ -1,4 +1,4 @@
-import type { Device, DeviceMode, DeviceState } from "@/api/types"
+import type { Device, DeviceInfo, DeviceMode, DeviceState } from "@/api/types"
 import type { Tone } from "@/components/kit"
 
 export function isAwake(state: DeviceState): boolean {
@@ -18,8 +18,38 @@ export const stateView: Record<DeviceState, { label: string; tone: Tone }> = {
   failed: { label: "Failed", tone: "danger" },
 }
 
+export const modeHint: Record<DeviceMode, string> = {
+  "always-on": "Runs all the time and comes back by itself after the server restarts. Holds a slot while it runs.",
+  "on-demand": "Sleeps until you open it, so it holds a slot only while you use it.",
+}
+
 export function deviceSubtitle(d: Device): string {
-  return [d.image, modeLabel[d.mode], d.server].filter(Boolean).join(" · ")
+  const version = d.image ? undefined : d.android && `Version ${d.android}`
+  return [d.image ?? version, modeLabel[d.mode], d.server].filter(Boolean).join(" · ")
+}
+
+export function transitioning(state: DeviceState): boolean {
+  return state === "starting" || state === "stopping"
+}
+
+export function listPollMs(devices: Pick<Device, "state">[] | undefined): number | false {
+  return devices?.some((d) => transitioning(d.state)) ? 1500 : false
+}
+
+export function slotsLine(info: DeviceInfo | undefined): string | undefined {
+  if (!info) return undefined
+  const { used, total } = info.slots
+  return `${used} of ${total} ${total === 1 ? "slot" : "slots"} in use`
+}
+
+export function versionLabel(version: string, info: Pick<DeviceInfo, "versions">): string {
+  return info.versions[0] === version ? `Version ${version} (newest)` : `Version ${version}`
+}
+
+export function defaultDeviceName(existing: Pick<Device, "name">[]): string {
+  const names = new Set(existing.map((d) => d.name))
+  if (!names.has("My device")) return "My device"
+  for (let n = 2; ; n++) if (!names.has(`My device ${n}`)) return `My device ${n}`
 }
 
 export function retryNote(d: Device): string | undefined {

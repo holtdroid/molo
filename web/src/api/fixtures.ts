@@ -21,6 +21,7 @@ import type {
   StorageInfo,
   SupportView,
 } from "./types"
+import { noSlotMessage } from "@/lib/errors"
 import { shortId } from "@/lib/format"
 import { emptyMemory, remember, type VariantId } from "@/lib/support-card"
 import { supportLink } from "@/lib/support-link"
@@ -363,26 +364,19 @@ const storage: StorageInfo = {
   ],
 }
 
-function settingsFor(integrations: Integrations): Settings {
+const SLOTS = 4
+const VERSIONS = ["16", "15", "14"]
+
+function settingsFor(server: ServerInfo, devices: Device[]): Settings {
   return {
-    server: "lab.example.dev",
-    devices: 2,
-    version: "0.9.4",
+    version: server.version,
+    database: server.database,
+    publicUrl: "https://lab.example.dev",
     mcpUrl: "https://lab.example.dev/mcp",
-    agentActive: true,
-    approvals: { payments: true, messages: true, installs: false },
-    notifications: [
-      { id: "p1", name: "iPhone 15", channel: "Relay · paired Nov 12" },
-      { id: "p2", name: "Pixel 8", channel: "Relay · paired Oct 30" },
-      { id: "p3", name: "This browser", channel: "Web Push · Firefox on macOS" },
-    ],
-    relay: integrations.enabled && integrations.relay ? "push.molo.example.dev" : undefined,
-    retention: {
-      daily: 7,
-      weekly: 4,
-      reserveGb: 5,
-      backup: "s3://molo-backups/lab",
-      lastUpload: "03:12 today · 2.4 GB",
+    devices: {
+      slots: { used: devices.filter((d) => d.state !== "stopped" && d.state !== "failed").length, total: SLOTS },
+      versions: VERSIONS,
+      defaultVersion: VERSIONS[0],
     },
   }
 }
@@ -667,7 +661,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
             synced: false,
           },
         ]
-  const devices = initialDevices()
+  const devices = scenario === "first-run" ? [] : initialDevices()
   let tokens: McpToken[] = [
     {
       id: "t1",
@@ -814,9 +808,49 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       await delay()
       return structuredClone(find(id))
     },
+    async createDevice(spec) {
+      await delay(300)
+      signedIn()
+      const name = spec.name.trim()
+      if (!name || name.length > 64) throw new ApiError(422, "A name has 1 to 64 characters.")
+      const mode = spec.mode ?? "always-on"
+      if (mode === "always-on" && settingsFor(server, devices).devices?.slots.used === SLOTS) {
+        throw new ApiError(409, noSlotMessage())
+      }
+      const id = Math.random().toString(16).slice(2, 14).padEnd(12, "0")
+      const d: Device = {
+        id,
+        name,
+        mode,
+        state: mode === "always-on" ? "running" : "stopped",
+        android: spec.android || VERSIONS[0],
+        agentPath: `/d/${id}/agent`,
+        createdAt: new Date().toISOString(),
+      }
+      devices.push(d)
+      return structuredClone(d)
+    },
+    async renameDevice(id, name) {
+      await delay()
+      const d = find(id)
+      if (!name.trim()) throw new ApiError(422, "A name has 1 to 64 characters.")
+      d.name = name.trim()
+      return structuredClone(d)
+    },
+    async deleteDevice(id) {
+      await delay()
+      find(id)
+      devices.splice(
+        devices.findIndex((d) => d.id === id),
+        1,
+      )
+    },
     async power(id, action) {
       await delay(300)
       const d = find(id)
+      if (action === "wake" && d.state !== "running" && settingsFor(server, devices).devices?.slots.used === SLOTS) {
+        throw new ApiError(409, noSlotMessage())
+      }
       d.state = action === "wake" ? "running" : "stopped"
       d.ramGb = action === "wake" ? 2.1 : 0
       if (action === "sleep") d.agent = undefined
@@ -929,7 +963,8 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     },
     async settings(): Promise<Settings> {
       await delay()
-      return settingsFor(integrations)
+      signedIn()
+      return settingsFor(server, devices)
     },
     async achievements() {
       await delay()

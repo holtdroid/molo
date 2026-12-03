@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import { reminderInputs, watchEvents, webAuthnOptions } from "./http"
+import { ApiError } from "./api"
+import { reachableFetch, reminderInputs, watchEvents, webAuthnOptions } from "./http"
 
 describe("webAuthnOptions", () => {
   test.each([
@@ -93,5 +94,21 @@ describe("watchEvents", () => {
     sources[1]?.emit("error")
     await tick()
     expect(sources).toHaveLength(2)
+  })
+})
+
+describe("reachableFetch", () => {
+  test("a network failure becomes a readable ApiError", async () => {
+    const f = reachableFetch(async () => {
+      throw new TypeError("Failed to fetch")
+    })
+    const err = await f(new Request("http://molo.example.dev/api/v1/auth")).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err).toMatchObject({ status: 0 })
+  })
+
+  test("responses pass through", async () => {
+    const f = reachableFetch(async () => new Response("ok", { status: 503 }))
+    expect((await f(new Request("http://molo.example.dev/x"))).status).toBe(503)
   })
 })

@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Textarea } from "@/components/ui/textarea"
 import { SwitchRow } from "@/pages/settings"
+import { errorMessage } from "@/lib/errors"
 
 function CardSection({
   id,
@@ -105,7 +106,7 @@ function RecoveryPhrase() {
           <ConfirmItsYou purpose="see the phrase" onConfirmed={() => reveal.mutate()} />
         ) : (
           <Muted role="alert" className="text-danger">
-            {reveal.error.message}
+            {errorMessage(reveal.error)}
           </Muted>
         ))}
       <div className="flex flex-wrap items-center gap-3">
@@ -191,7 +192,7 @@ function UseExisting({ locked }: { locked: boolean }) {
         )}
         {use.isError && (
           <Muted role="alert" className="text-danger">
-            {use.error.message}
+            {errorMessage(use.error)}
           </Muted>
         )}
         {use.data?.merged && (
@@ -260,7 +261,7 @@ function NeedsPersistence() {
       )}
       {generate.isError && (
         <Muted role="alert" className="text-danger">
-          {generate.error.message}
+          {errorMessage(generate.error)}
         </Muted>
       )}
     </CardSection>
@@ -303,7 +304,7 @@ function IntegrationsSection({ integrations }: { integrations: Integrations }) {
       </div>
       {update.isError && (
         <Muted role="alert" className="text-danger">
-          {update.error.message}
+          {errorMessage(update.error)}
         </Muted>
       )}
       {!on && (

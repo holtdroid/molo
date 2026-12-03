@@ -107,7 +107,10 @@ export function AppShell({ children }: { children: ReactNode }) {
       <div className="mx-auto flex min-h-screen max-w-[1440px] flex-wrap items-stretch">
         <nav
           aria-label="Main"
-          className="box-border flex max-w-[280px] flex-[1_1_220px] flex-col gap-7 border-r border-border px-4 py-7"
+          className={cn(
+            "box-border flex flex-col gap-7 border-border px-4 py-7 max-md:w-full max-md:border-b md:max-w-[280px] md:flex-[1_1_220px] md:border-r",
+            onDevice && "max-md:hidden",
+          )}
         >
           <Link to="/devices" className="flex min-h-11 items-center px-3 no-underline">
             <Wordmark />
@@ -158,7 +161,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </nav>
-        <main className="box-border flex min-w-0 flex-[999_1_560px] flex-col gap-7 px-10 pt-8 pb-12">{children}</main>
+        <main className="box-border flex min-w-0 flex-[999_1_560px] flex-col gap-7 px-4 pt-4 pb-12 md:px-10 md:pt-8">
+          {children}
+        </main>
       </div>
     </div>
   )

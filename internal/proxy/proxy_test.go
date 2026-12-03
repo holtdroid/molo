@@ -17,6 +17,8 @@ func TestAllow(t *testing.T) {
 		{http.MethodPost, "/v1/clipboard", true},
 		{http.MethodPost, "/v1/device/input", true},
 		{http.MethodPost, "/v1/device/actions/home", true},
+		{http.MethodPost, "/v1/device/actions/volume-down", true},
+		{http.MethodPost, "/v1/device/actions/rotate-left", true},
 		{http.MethodPost, "/v1/device/actions/", false},
 		{http.MethodPost, "/v1/device/actions/home/x", false},
 		{http.MethodPatch, "/v1/device", false},

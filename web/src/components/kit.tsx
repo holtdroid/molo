@@ -3,6 +3,7 @@ import { LockIcon } from "lucide-react"
 import type { ComponentProps, ReactNode } from "react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
+import { errorMessage } from "@/lib/errors"
 
 export const tap = "h-11 rounded-xl px-[18px] text-[15px] font-semibold gap-2 [&_svg:not([class*='size-'])]:size-5"
 export const icon = { strokeWidth: 1.75, "aria-hidden": true } as const
@@ -135,7 +136,7 @@ export function QueryView<T>({
   if (query.isError) {
     return (
       <Panel role="alert" className="border-danger/30 bg-danger-soft text-danger">
-        Couldn't load this: {query.error.message}
+        Couldn't load this. {errorMessage(query.error)}
       </Panel>
     )
   }

@@ -8,6 +8,7 @@ import type {
   Device,
   IntegrationsPatch,
   McpPreset,
+  NewDevice,
   PowerAction,
   ReminderAction,
 } from "./types"
@@ -37,7 +38,12 @@ export const useAuth = () => useQuery({ queryKey: keys.auth, queryFn: () => api.
 export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api.me() })
 export const useServer = () => useQuery({ queryKey: keys.server, queryFn: () => api.server() })
 export const useHost = () => useQuery({ queryKey: keys.host, queryFn: () => api.host(), retry: false })
-export const useDevices = () => useQuery({ queryKey: keys.devices, queryFn: () => api.devices() })
+export const useDevices = (refetchInterval?: (devices: Device[] | undefined) => number | false) =>
+  useQuery({
+    queryKey: keys.devices,
+    queryFn: () => api.devices(),
+    refetchInterval: (q) => refetchInterval?.(q.state.data) ?? false,
+  })
 export const useDevice = (id: string, refetchInterval?: (device: Device | undefined) => number | false) =>
   useQuery({
     queryKey: keys.device(id),
@@ -119,13 +125,44 @@ export function useDeviceActivity(id: string): ActivityEvent[] {
   return events
 }
 
-export function usePower() {
+function useDeviceChanged() {
   const qc = useQueryClient()
+  return (device: Device) => {
+    qc.setQueryData(keys.device(device.id), device)
+    void qc.invalidateQueries({ queryKey: keys.devices, exact: true })
+    void qc.invalidateQueries({ queryKey: keys.settings })
+  }
+}
+
+export function usePower() {
+  const changed = useDeviceChanged()
   return useMutation({
     mutationFn: ({ id, action }: { id: string; action: PowerAction }) => api.power(id, action),
-    onSuccess: (device) => {
-      qc.setQueryData(keys.device(device.id), device)
-      void qc.invalidateQueries({ queryKey: keys.devices })
+    onSuccess: changed,
+  })
+}
+
+export function useCreateDevice() {
+  const changed = useDeviceChanged()
+  return useMutation({ mutationFn: (spec: NewDevice) => api.createDevice(spec), onSuccess: changed })
+}
+
+export function useRenameDevice() {
+  const changed = useDeviceChanged()
+  return useMutation({
+    mutationFn: ({ id, name }: { id: string; name: string }) => api.renameDevice(id, name),
+    onSuccess: changed,
+  })
+}
+
+export function useDeleteDevice() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.deleteDevice(id),
+    onSuccess: (_, id) => {
+      qc.removeQueries({ queryKey: keys.device(id), exact: true })
+      void qc.invalidateQueries({ queryKey: keys.devices, exact: true })
+      void qc.invalidateQueries({ queryKey: keys.settings })
     },
   })
 }

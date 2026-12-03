@@ -148,3 +148,45 @@ func TestClient(t *testing.T) {
 		t.Fatalf("delete another owner's: %v", err)
 	}
 }
+
+func TestInfoVersionAndRename(t *testing.T) {
+	ctx := context.Background()
+	p := fakeProvider(t, 2)
+	c := devices.New(p, devices.Options{Android: "16"})
+
+	info, err := c.Info(ctx)
+	if err != nil || info.Slots != (devices.Slots{Used: 0, Total: 2}) || info.Default != "15" || len(info.Versions) != 3 {
+		t.Fatalf("info = %+v, %v", info, err)
+	}
+	if _, err := c.Create(ctx, devices.Spec{Name: "x", Android: "9"}); !errors.Is(err, devices.ErrInvalid) {
+		t.Fatalf("unknown version: %v", err)
+	}
+	d, err := c.Create(ctx, devices.Spec{Name: "old", Android: "13"})
+	if err != nil || d.Android != "13" {
+		t.Fatalf("create = %+v, %v", d, err)
+	}
+	waitState(t, c, d.ID, devices.StateRunning)
+	if info, err := c.Info(ctx); err != nil || info.Slots.Used != 1 {
+		t.Fatalf("info after start = %+v, %v", info, err)
+	}
+
+	tests := []struct {
+		name, id, to string
+		err          error
+	}{
+		{"rename", d.ID, "  New name ", nil},
+		{"empty", d.ID, " ", devices.ErrInvalid},
+		{"unknown", "missing", "x", devices.ErrNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := c.Rename(ctx, tt.id, tt.to)
+			if !errors.Is(err, tt.err) {
+				t.Fatalf("err = %v", err)
+			}
+			if err == nil && (got.Name != "New name" || got.Android != "13" || got.State != devices.StateRunning) {
+				t.Fatalf("renamed = %+v", got)
+			}
+		})
+	}
+}

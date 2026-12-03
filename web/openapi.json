@@ -740,6 +740,30 @@
         ],
         "type": "object"
       },
+      "Info": {
+        "additionalProperties": false,
+        "properties": {
+          "defaultVersion": {
+            "description": "what a new device runs when it names no version",
+            "type": "string"
+          },
+          "slots": {
+            "$ref": "#/components/schemas/Slots"
+          },
+          "versions": {
+            "description": "versions a new device can run, newest first; empty when the provider offers no choice",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "slots",
+          "versions"
+        ],
+        "type": "object"
+      },
       "LastBatch": {
         "additionalProperties": false,
         "properties": {
@@ -1043,6 +1067,29 @@
         ],
         "type": "object"
       },
+      "RenameDeviceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/RenameDeviceRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
       "Retry": {
         "additionalProperties": false,
         "properties": {
@@ -1174,6 +1221,55 @@
         ],
         "type": "object"
       },
+      "Settings": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Settings.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "database": {
+            "enum": [
+              "memory",
+              "sqlite"
+            ],
+            "type": "string"
+          },
+          "devices": {
+            "$ref": "#/components/schemas/Info",
+            "description": "slots and versions; missing while the provider doesn't answer"
+          },
+          "devicesError": {
+            "enum": [
+              "unreachable",
+              "unsupported"
+            ],
+            "type": "string"
+          },
+          "mcpUrl": {
+            "type": "string"
+          },
+          "publicUrl": {
+            "description": "origin of the panel, from publicUrl",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "database",
+          "publicUrl",
+          "mcpUrl"
+        ],
+        "type": "object"
+      },
       "SetupRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1203,6 +1299,24 @@
         ],
         "type": "object"
       },
+      "Slots": {
+        "additionalProperties": false,
+        "properties": {
+          "total": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "used": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "used",
+          "total"
+        ],
+        "type": "object"
+      },
       "Spec": {
         "additionalProperties": false,
         "properties": {
@@ -1213,6 +1327,10 @@
             ],
             "format": "uri",
             "readOnly": true,
+            "type": "string"
+          },
+          "android": {
+            "description": "one of the versions in GET /api/v1/settings; empty takes the server's default",
             "type": "string"
           },
           "mode": {
@@ -2298,6 +2416,59 @@
         "tags": [
           "devices"
         ]
+      },
+      "patch": {
+        "operationId": "renameDevice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenameDeviceRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "devices"
+        ]
       }
     },
     "/api/v1/devices/{id}/activity": {
@@ -3146,6 +3317,41 @@
             "description": "Error"
           }
         },
+        "tags": [
+          "server"
+        ]
+      }
+    },
+    "/api/v1/settings": {
+      "get": {
+        "operationId": "getSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settings"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
         "tags": [
           "server"
         ]

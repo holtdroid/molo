@@ -1,4 +1,4 @@
-import type { AgentNote, ErrorModel, HostStats, InboxItem, Settings, Skill, StorageInfo } from "./types"
+import type { AgentNote, ErrorModel, HostStats, InboxItem, Skill, StorageInfo } from "./types"
 
 type Json<T> = { headers: { [name: string]: unknown }; content: { "application/json": T } }
 type NoContent = { headers: { [name: string]: unknown }; content?: never }
@@ -15,5 +15,4 @@ export interface pendingPaths {
   "/api/v1/skills": { get: Op<Skill[]> }
   "/api/v1/inbox": { get: Op<InboxItem[]> }
   "/api/v1/storage": { get: Op<StorageInfo> }
-  "/api/v1/settings": { get: Op<Settings> }
 }

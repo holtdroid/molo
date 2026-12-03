@@ -54,6 +54,17 @@ func (s *Server) registerDevices(api huma.API) {
 			return s.device(ctx, func() (devices.Device, error) { return s.opts.Devices.Get(ctx, in.ID) })
 		})
 
+	huma.Register(api, huma.Operation{OperationID: "renameDevice", Method: http.MethodPatch, Path: "/api/v1/devices/{id}", Tags: tags, Security: signedIn},
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id"`
+			Body struct {
+				Name string `json:"name" minLength:"1" maxLength:"64"`
+			}
+		},
+		) (*deviceOutput, error) {
+			return s.device(ctx, func() (devices.Device, error) { return s.opts.Devices.Rename(ctx, in.ID, in.Body.Name) })
+		})
+
 	huma.Register(api, huma.Operation{OperationID: "wakeDevice", Method: http.MethodPost, Path: "/api/v1/devices/{id}/wake", Tags: tags, Security: signedIn},
 		func(ctx context.Context, in *deviceID) (*deviceOutput, error) {
 			return s.device(ctx, func() (devices.Device, error) {

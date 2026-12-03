@@ -84,6 +84,7 @@ func New(opts Options) *Server {
 	api := humago.New(mux, cfg)
 	s := &Server{opts: opts, api: api, uptime: newUptime(opts.Now()), wakes: map[string]time.Time{}}
 	s.registerServer(api)
+	s.registerSettings(api)
 	s.registerAuth(api)
 	s.registerIdentity(api)
 	s.registerIntegrations(api)
@@ -257,6 +258,36 @@ type ServerInfo struct {
 	Version      string `json:"version"`
 	Database     string `json:"database" enum:"memory,sqlite" doc:"memory loses everything on restart"`
 	Integrations string `json:"integrations" enum:"on,off"`
+}
+
+type Settings struct {
+	Version      string        `json:"version"`
+	Database     string        `json:"database" enum:"memory,sqlite"`
+	PublicURL    string        `json:"publicUrl" doc:"origin of the panel, from publicUrl"`
+	MCPURL       string        `json:"mcpUrl"`
+	Devices      *devices.Info `json:"devices,omitempty" doc:"slots and versions; missing while the provider doesn't answer"`
+	DevicesError string        `json:"devicesError,omitempty" enum:"unreachable,unsupported"`
+}
+
+func (s *Server) registerSettings(api huma.API) {
+	huma.Register(api, huma.Operation{OperationID: "getSettings", Method: http.MethodGet, Path: "/api/v1/settings", Tags: []string{"server"}, Security: signedIn},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body Settings }, error) {
+			if _, err := s.session(ctx); err != nil {
+				return nil, err
+			}
+			out := Settings{Version: s.opts.Version, Database: s.opts.Database, PublicURL: s.opts.Origin, MCPURL: s.opts.Origin + "/mcp"}
+			info, err := s.opts.Devices.Info(ctx)
+			switch {
+			case err == nil:
+				out.Devices = &info
+			case errors.Is(err, devices.ErrUnsupported):
+				out.DevicesError = "unsupported"
+			default:
+				s.opts.Logger.Warn("provider info", "err", err)
+				out.DevicesError = "unreachable"
+			}
+			return &struct{ Body Settings }{out}, nil
+		})
 }
 
 func (s *Server) registerServer(api huma.API) {
