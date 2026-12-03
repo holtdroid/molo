@@ -277,6 +277,9 @@ func (c *Client) Rename(ctx context.Context, id, name string) (Device, error) {
 	if err != nil {
 		return Device{}, err
 	}
+	if b := c.busyNow(id); b != "" {
+		return Device{}, busyError(b)
+	}
 	d, err := c.get(ctx, id)
 	if err != nil {
 		return Device{}, err

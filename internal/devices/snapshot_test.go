@@ -89,6 +89,7 @@ func TestSnapshotsHoldOffReconcile(t *testing.T) {
 		"snapshot": func() error { _, err := c.CreateSnapshot(ctx, d.ID, "", true); return err },
 		"restore":  func() error { _, err := c.RestoreSnapshot(ctx, d.ID, snap.ID, true); return err },
 		"drop":     func() error { return c.DeleteSnapshot(ctx, d.ID, snap.ID) },
+		"rename":   func() error { _, err := c.Rename(ctx, d.ID, "renamed"); return err },
 	}
 	for name, op := range busy {
 		if err := op(); !errors.Is(err, devices.ErrBusy) {
