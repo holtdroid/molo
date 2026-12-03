@@ -166,6 +166,13 @@ func (h *Hub) Subscribe(device string, since int64) ([]Event, <-chan Event, func
 	}
 }
 
+// Forget drops a deleted device's events and switch.
+func (h *Hub) Forget(device string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.devices, device)
+}
+
 func (h *Hub) Control(device string) Control {
 	h.mu.Lock()
 	defer h.mu.Unlock()

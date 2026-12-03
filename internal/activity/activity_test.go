@@ -107,3 +107,24 @@ func TestIDsSurviveRestart(t *testing.T) {
 		})
 	}
 }
+
+func TestForget(t *testing.T) {
+	h := activity.New(0, nil)
+	h.Publish(activity.Event{Device: "a", Type: activity.TypeCall})
+	h.SetControl("a", activity.Stopped, activity.Actor{Kind: activity.ActorOwner})
+	h.Publish(activity.Event{Device: "b", Type: activity.TypeCall})
+	h.Forget("a")
+	tests := []struct {
+		device  string
+		events  int
+		control activity.Control
+	}{
+		{"a", 0, activity.Running},
+		{"b", 1, activity.Running},
+	}
+	for _, tt := range tests {
+		if n := len(h.Since(tt.device, 0)); n != tt.events || h.Control(tt.device) != tt.control {
+			t.Fatalf("%s: %d events, control %s", tt.device, n, h.Control(tt.device))
+		}
+	}
+}
