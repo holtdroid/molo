@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "./index"
-import type { IntegrationsPatch, PowerAction, ReminderAction } from "./types"
+import type { Device, IntegrationsPatch, PowerAction, ReminderAction } from "./types"
 
 export const keys = {
   auth: ["auth"] as const,
@@ -26,7 +26,12 @@ export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api.me()
 export const useServer = () => useQuery({ queryKey: keys.server, queryFn: () => api.server() })
 export const useHost = () => useQuery({ queryKey: keys.host, queryFn: () => api.host(), retry: false })
 export const useDevices = () => useQuery({ queryKey: keys.devices, queryFn: () => api.devices() })
-export const useDevice = (id: string) => useQuery({ queryKey: keys.device(id), queryFn: () => api.device(id) })
+export const useDevice = (id: string, refetchInterval?: (device: Device | undefined) => number | false) =>
+  useQuery({
+    queryKey: keys.device(id),
+    queryFn: () => api.device(id),
+    refetchInterval: (q) => refetchInterval?.(q.state.data) ?? false,
+  })
 export const useActivity = () => useQuery({ queryKey: keys.activity, queryFn: () => api.activity() })
 export const useSkills = () => useQuery({ queryKey: keys.skills, queryFn: () => api.skills() })
 export const useInbox = () => useQuery({ queryKey: keys.inbox, queryFn: () => api.inbox() })

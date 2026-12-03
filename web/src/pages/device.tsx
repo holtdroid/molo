@@ -1,21 +1,11 @@
 import { Link } from "@tanstack/react-router"
-import {
-  CameraIcon,
-  ClipboardIcon,
-  HandIcon,
-  KeyboardIcon,
-  MoonIcon,
-  PauseIcon,
-  RotateCwIcon,
-  SquareIcon,
-  SunIcon,
-  Volume2Icon,
-} from "lucide-react"
-import { useState } from "react"
+import { CameraIcon, HandIcon, MoonIcon, PauseIcon, SquareIcon, SunIcon } from "lucide-react"
+import { useEffect, useEffectEvent, useState } from "react"
 import type { Device } from "@/api/types"
+import { mode } from "@/api"
 import { useDevice, usePower } from "@/api/queries"
 import { AgentFeed } from "@/components/agent-feed"
-import { DeviceScreen, type ControlMode } from "@/components/device-screen"
+import { DeviceStage, type ControlMode } from "@/components/device-screen"
 import { icon, Muted, Pill, QueryView, tap } from "@/components/kit"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -23,17 +13,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { agentRunning, deviceSubtitle, isAwake, stateView } from "@/lib/device"
+import { devicePollMs, wakesOnOpen } from "@/lib/screen"
 import { cn } from "@/lib/utils"
-
-const defaultScreen = { width: 1080, height: 2400 }
-
-const tools = [
-  { label: "Rotate", Icon: RotateCwIcon },
-  { label: "Volume", Icon: Volume2Icon },
-  { label: "Screenshot", Icon: CameraIcon },
-  { label: "Keyboard", Icon: KeyboardIcon },
-  { label: "Clipboard", Icon: ClipboardIcon },
-]
 
 function ControlToggle({ value, onChange }: { value: ControlMode; onChange: (v: ControlMode) => void }) {
   const base = "min-h-11 rounded-[9px] px-4 text-sm font-semibold"
@@ -57,54 +38,6 @@ function ControlToggle({ value, onChange }: { value: ControlMode; onChange: (v: 
         Agent
       </button>
     </div>
-  )
-}
-
-function Stage({ device, control }: { device: Device; control: ControlMode }) {
-  const active = isAwake(device.state)
-  const screen = device.screen ?? defaultScreen
-  const agent = agentRunning(device) && control === "agent" ? device.agent : undefined
-  return (
-    <section
-      aria-label="Device screen"
-      className="relative flex min-h-[640px] flex-col gap-3 rounded-3xl bg-stage p-5 text-stage-foreground"
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
-        {agent ? (
-          <span className="flex items-center gap-2 rounded-full bg-agent px-3 py-1 font-semibold text-white">
-            Agent · {agent.agent} is tapping
-          </span>
-        ) : (
-          <span className="text-stage-foreground/70">{active ? "You are in control" : "Asleep"}</span>
-        )}
-        <span className="font-mono text-stage-foreground/70">
-          {screen.width}×{screen.height}
-        </span>
-      </div>
-      <div className="flex flex-1 items-center justify-center gap-4">
-        <DeviceScreen
-          deviceId={device.id}
-          width={screen.width}
-          height={screen.height}
-          control={control}
-          active={active}
-          className={device.form === "tablet" ? "w-full max-w-[640px]" : "h-[560px]"}
-        />
-        <div role="toolbar" aria-label="Device tools" aria-orientation="vertical" className="flex flex-col gap-2">
-          {tools.map(({ label, Icon }) => (
-            <button
-              key={label}
-              type="button"
-              aria-label={label}
-              disabled={!active}
-              className="flex size-11 items-center justify-center rounded-xl bg-white/8 text-stage-foreground hover:bg-white/15 disabled:opacity-40"
-            >
-              <Icon className="size-5" {...icon} />
-            </button>
-          ))}
-        </div>
-      </div>
-    </section>
   )
 }
 
@@ -196,6 +129,13 @@ function DeviceView({ device }: { device: Device }) {
   const [control, setControl] = useState<ControlMode>(agentRunning(device) ? "agent" : "you")
   const awake = isAwake(device.state)
   const state = stateView[device.state]
+  const wake = () => power.mutate({ id: device.id, action: "wake" })
+  const wakeOnOpen = useEffectEvent(() => {
+    if (wakesOnOpen(device)) wake()
+  })
+  useEffect(() => wakeOnOpen(), [])
+  const waking = power.isPending && power.variables.action === "wake"
+  const wakeError = power.isError && power.variables.action === "wake" ? power.error.message : undefined
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -233,7 +173,14 @@ function DeviceView({ device }: { device: Device }) {
       </header>
       <div className="flex flex-wrap gap-6">
         <div className="min-w-0 flex-[999_1_520px]">
-          <Stage device={device} control={control} />
+          <DeviceStage
+            device={device}
+            control={control}
+            stream={mode === "http"}
+            wakePending={waking}
+            wakeError={wakeError}
+            onWake={wake}
+          />
         </div>
         <aside className="min-w-0 flex-[1_1_360px]">
           <Tabs defaultValue="agent" className="rounded-2xl border border-border bg-card p-5">
@@ -270,6 +217,6 @@ function DeviceView({ device }: { device: Device }) {
 }
 
 export function DevicePage({ deviceId }: { deviceId: string }) {
-  const device = useDevice(deviceId)
+  const device = useDevice(deviceId, devicePollMs)
   return <QueryView query={device}>{(d) => <DeviceView key={d.id} device={d} />}</QueryView>
 }

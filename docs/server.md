@@ -133,6 +133,14 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 
 `web/embed.go` встраивает `web/dist` (`go:embed all:dist`); `web/dist/.keep` лежит в git (и копируется из `web/public` при сборке), так что `go build` работает и без собранной панели — тогда `/` отвечает 404 «not built». `make build` сначала собирает панель. Раздача (`server.UIHandler`): файлы как есть, `assets/*` (имена с хешем) — `Cache-Control: public, max-age=31536000, immutable`, остальное — `no-cache`; любой другой путь — `index.html` для клиентских маршрутов, кроме `/api/…` (404).
 
+Страница устройства (`web/src/pages/device.tsx`, `components/device-screen.tsx`):
+
+- экран — `DeviceScreen` из `@holtdroid/device-screen` с `agentBase` = `agentPath` устройства (`/d/{id}/agent`): WebSocket `/d/{id}/agent/display/scrcpy` того же origin, авторизация — cookie `molo_session`, токена нет. Управление включено, клавиатура в режиме `text`; кнопки «назад», «домой», «недавние» идут через канал управления scrcpy, поворот — `POST /d/{id}/agent/v1/device/actions/rotate-right`, вставка — буфер обмена браузера в `paste` scrcpy; скриншот берётся с кадра на canvas. Всё это уже в allowlist «Прокси к агенту»;
+- открытие страницы будит остановленное on-demand устройство (`POST /api/v1/devices/{id}/wake`); always-on в `stopped` показывает «Asleep» с кнопкой Wake, `failed` — `reason` (или ошибку wake) и «Try again» (снова wake);
+- пока устройство `starting`/`stopping` или ждёт пробуждения, панель опрашивает `GET /api/v1/devices/{id}` раз в секунду, запущенное — раз в 10 с; экран подключается только в `running`, новый Run (`startedAt`) — новое подключение;
+- состояния поверх экрана — чистая функция `screenPhase`/`overlayFor` в `web/src/lib/screen.ts` (тесты рядом); в режиме фикстур (`VITE_MOLO_API=fixtures`, по умолчанию в `vite dev`) экран не подключается и показывает «Preview mode»;
+- `make web-dev` проксирует `/api`, `/mcp` и `/d` (с WebSocket) на `MOLO_DEV_BACKEND`.
+
 ## Деплой (`deploy/compose.yaml`, `images/Dockerfile`)
 
 - Образ: distroless `static-debian12:nonroot` по digest, пользователь 65532, один бинарь `molo` с панелью; `linux/amd64` и `linux/arm64` (CI собирает оба). `make image` — локально.
@@ -153,11 +161,11 @@ docker compose logs server | grep "setup link"
 make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignore, не коммитятся
 ```
 
-Когда изменение в holtdroid закоммичено и запушено — `go get github.com/holtdroid/holtdroid@<коммит>` здесь и новый `SessionImage`. CI (`.github/workflows/ci.yml`) гоняет `make check` с `GOWORK=off` и собирает образ для двух архитектур.
+Когда изменение в holtdroid закоммичено и запушено — `go get github.com/holtdroid/holtdroid@<коммит>` здесь, новый `SessionImage` и `make device-screen` (копия экрана в `web/vendor/device-screen`, см. [architecture.md](architecture.md) §6). CI (`.github/workflows/ci.yml`) гоняет `make check` с `GOWORK=off` и собирает образ для двух архитектур.
 
 ## Ещё не сделано
 
 - Снапшоты устройств (провайдеры holtdroid пока отвечают 501), eco/idle и расписания, кэш устройств в sqlite.
-- Экран в панели поверх прокси, маршруты агента для нативных клиентов и MCP, `molo doctor`.
+- Маршруты агента для нативных клиентов и MCP, звук экрана в панели, `molo doctor`.
 - Слияние ID в Hub (`POST /v1/merges`), удаление и экспорт данных в Hub, relay, проверка обновлений; счётчики уведомлений, экрана, MCP, навыков и снапшотов — вместе с этими функциями.
 - Litestream, autocert, pairing, MCP, публикация образа.

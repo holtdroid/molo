@@ -4,7 +4,7 @@
 
 ## 1. Решение в одном абзаце
 
-Molo — **отдельный репозиторий со своим сервером**. Он импортирует holtdroid как Go-библиотеку через **публичные пакеты** holtdroid (не `internal/`), переиспользует без изменений образы `holtdroid-session` (agent + adb + scrcpy-server + frida-server) и `holtdroid-redroid` и общается с агентом только по контракту Agent. Вся логика устройства (Device, снапшоты, режимы питания) остаётся в holtdroid, потому что командной редакции она тоже нужна; в Molo — BFF, owner-авторизация, pairing, MCP-инструменты `molo_*`, уведомления, Molo ID, достижения и своя web-панель. Перед P1 в holtdroid идёт фаза **E «Извлечение»**: публичные пакеты, политика совместимости, npm-пакет экрана.
+Molo — **отдельный репозиторий со своим сервером**. Он импортирует holtdroid как Go-библиотеку через **публичные пакеты** holtdroid (не `internal/`), переиспользует без изменений образы `holtdroid-session` (agent + adb + scrcpy-server + frida-server) и `holtdroid-redroid` и общается с агентом только по контракту Agent. Вся логика устройства (Device, снапшоты, режимы питания) остаётся в holtdroid, потому что командной редакции она тоже нужна; в Molo — BFF, owner-авторизация, pairing, MCP-инструменты `molo_*`, уведомления, Molo ID, достижения и своя web-панель. Перед P1 в holtdroid идёт фаза **E «Извлечение»**: публичные пакеты, политика совместимости, пакет экрана.
 
 Почему не редакция внутри holtdroid:
 - продукт с другим UX, сторами, своим hub-сервисом и Molo ID тянул бы в holtdroid флаги `edition`, а AGENTS.md запрещает «`if molo`» и спекулятивные абстракции;
@@ -66,6 +66,7 @@ molo/
 │  ├─ config/                 koanf: YAML + env MOLO_*
 │  └─ db/                     goose-миграции и sqlc (своя схема), Litestream через holtdroid litedb
 ├─ web/                       React 19 + Vite + TanStack, свой дизайн «Milk & Ink», embed в бинарь
+│  └─ vendor/device-screen/   @holtdroid/device-screen из Go-модуля holtdroid (make device-screen, коммитится)
 ├─ deploy/
 │  ├─ compose.yaml            molo-server + molo-provider; образы holtdroid-session/redroid по тегу из go.mod
 │  └─ install.sh              однострочный установщик для VPS (Docker, модули ядра, compose, doctor)
@@ -186,14 +187,17 @@ POST   /v1/devices/{id}/export|import       tar.zst + age, через storage
 
 Molo-панель — **отдельное React-приложение** в `molo/web`: другой дизайн (Milk & Ink), другая навигация (устройства, достижения, поддержка), нет dock, sources, записей. Брать портал целиком нельзя, а копировать плеер — значит дрейф версий Tango.
 
-**Рекомендация: npm-пакет `@holtdroid/device-screen`** из нового bun-workspace `holtdroid/packages/device-screen`:
-- состав: scrcpy-плеер и ввод (`device-screen.tsx`, `live-screen.ts`, `lib/scrcpy.ts`, `device-audio.ts`, `lib/audio.ts`, `lib/keyboard-layouts.ts`, `lib/clipboard.ts`), сгенерированные типы Agent API (`agent.d.ts`), типы событий активности; без Tailwind и shadcn — headless-компоненты и хуки, стили задаёт потребитель;
-- `@yume-chan/scrcpy`, `scrcpy-decoder-webcodecs` — точные версии в `dependencies` пакета (они закреплены под scrcpy-server в образе сессии, решение #34), `react` — peer;
-- holtdroid-портал сам потребляет пакет как `workspace:*` — один код, нет дрейфа;
-- публикуется в npm на тегах `vX.Y.Z` holtdroid (та же версия, что Go-модуль и образ сессии) из `release.yml` с provenance;
-- в Molo: точная версия в `web/package.json`, локально — `bun link` к соседнему checkout.
+**Сделано: пакет `@holtdroid/device-screen` из Go-модуля holtdroid** (holtdroid #230, коммит `35cf6158`). Пакет живёт в `holtdroid/web/packages/device-screen`: headless-хук `useDeviceScreen`, голый canvas `DeviceScreen` с императивным handle (back/home/recents, rotate, paste, snapshot), `LiveScreen`, звук и хелперы URL; исходный TypeScript без сборки, `react` и закреплённые `@yume-chan/*` — peer-зависимости. В npm его не публикуют: внешние потребители берут исходники из Go-модуля того же коммита, что в `go.mod`.
 
-Git submodule отклонён: скрытые пины, конфликт хойстинга `@yume-chan/*` в bun, сборка Molo зависела бы от структуры чужого `web/`. Копирование отклонено из-за пина Tango к scrcpy-server.
+В Molo:
+- `make device-screen` (`scripts/device-screen.sh`) берёт версию holtdroid из `go.mod` (`go list -m`), находит каталог модуля через `go mod download -json github.com/holtdroid/holtdroid@<версия>` и копирует `web/packages/device-screen` в `web/vendor/device-screen` без тестов, с файлом `HOLTDROID_VERSION`;
+- копия **коммитится**. Так образ (`images/Dockerfile`, стадия `web` на `oven/bun`) и `bun install --frozen-lockfile` не нуждаются ни в Go, ни в сети сверх npm-реестра: Dockerfile копирует `web/vendor/device-screen/package.json` до `bun install`, остальное — вместе с `web`;
+- `make check` первым шагом заново синхронизирует копию и падает, если она отличается от закоммиченной или появились неотслеживаемые файлы: версия экрана всегда равна версии Go-контрактов и образа сессии;
+- bun-workspace: корневой `package.json` — `workspaces: ["web", "web/vendor/device-screen"]`, в `web/package.json` — `"@holtdroid/device-screen": "workspace:*"` и `@yume-chan/aoa`, `pcm-player`, `scrcpy`, `scrcpy-decoder-webcodecs`, `stream-extra` точно теми версиями, что в peer-зависимостях пакета (`web/src/lib/screen.test.ts` сверяет их);
+- копию не правим и не линтим (oxlint и oxfmt смотрят только `web/src`), но `tsc` панели проверяет её как часть импорта;
+- при `make work` Go берёт соседний holtdroid, а копия экрана остаётся от `go.mod`: правки экрана сначала коммитятся в holtdroid, потом `go get` и `make device-screen` здесь.
+
+Git submodule и npm-релиз отклонены: скрытые пины и конфликт хойстинга `@yume-chan/*` в bun у первого, отдельный релизный цикл и шанс разъехаться с Go-модулем у второго.
 
 UI-компоненты (shadcn) не делим: у Molo свой стиль; shadcn-компоненты и так генерируются CLI в каждом проекте.
 
@@ -204,18 +208,18 @@ UI-компоненты (shadcn) не делим: у Molo свой стиль; s
 # рядом: ~/Developer/holtdroid и ~/Developer/molo
 make work        # создаёт go.work: use . ../holtdroid (go.work в .gitignore)
 make dev         # molo dev: server + provider/fake в процессе, owner без пароля на :8080
-make web-dev     # Vite :5173 → :8080; @holtdroid/device-screen через bun link
+make web-dev     # Vite :5173 → :8080 (/api, /mcp, /d с WebSocket); экран — из web/vendor/device-screen
 ```
 `replace` в `go.mod` не коммитим: `go.work` достаточно и не утекает в релиз. Когда изменение в holtdroid готово — коммит и тег там, затем `go get github.com/holtdroid/holtdroid@vX.Y.Z` здесь.
 
 **CI Molo:**
 - `GOWORK=off make check`: golangci-lint, `go test -race`, tsc, oxlint, oxfmt, сборка;
 - conformance holtdroid (`contract/conformance`) против `molo provider` на фейковом Docker Engine (`httptest`, как в holtdroid);
-- проверка пинов: версия holtdroid в `go.mod` = тег образа сессии в `deploy/compose.yaml` = версия `@holtdroid/device-screen`;
+- проверка пинов: версия holtdroid в `go.mod` = `provider.SessionImage` (тест) = `web/vendor/device-screen/HOLTDROID_VERSION` (`make check`);
 - ночной канареечный job: `go get github.com/holtdroid/holtdroid@main && make check` — ловит поломки до тега, не блокирует `main`;
 - образ `molo` (linux/amd64 + arm64, distroless, non-root, базовые образы по digest) на каждый тег.
 
-**CI holtdroid** (добавить в фазе E): `apidiff` + проверка сигнатур публичных пакетов; публикация npm-пакета на тегах. Holtdroid о Molo не знает и Molo не собирает.
+**CI holtdroid** (добавить в фазе E): `apidiff` + проверка сигнатур публичных пакетов; npm-релиза экрана нет (holtdroid #230). Holtdroid о Molo не знает и Molo не собирает.
 
 ## 8. Molo ID, hub и интеграции (серверная сторона)
 
@@ -238,7 +242,7 @@ make web-dev     # Vite :5173 → :8080; @holtdroid/device-screen через bun
   3. Device как опциональное расширение Provider-контракта; источник истины — провайдер; emulator/physical отвечают unsupported (развивает #207/#208);
   4. agent device mode: сессия без APK, `Resume`, без правки home;
   5. `contract.Version` и проверка версии агента/провайдера;
-  6. npm-пакет `@holtdroid/device-screen`, его версия = тег holtdroid (развивает #34);
+  6. пакет `@holtdroid/device-screen`, исходники в Go-модуле той же версии, без npm (сделано, #230);
   7. `doctor` как публичная библиотека и подкоманда holtdroid;
   8. внешние потребители (Molo) — что holtdroid обещает им и чего нет.
 - `design/contracts.md`: раздел «Public Go packages» (список, политика), Provider → Devices, Agent → device mode, notifications, IME, `ContractVersion`; путь `internal/contract` → `contract` во всей таблице.
