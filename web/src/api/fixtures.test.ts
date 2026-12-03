@@ -65,3 +65,26 @@ describe("createFixtureApi", () => {
     expect(err).toBeInstanceOf(ApiError)
   })
 })
+
+test("fixture tasks: filter, notes and compare", async () => {
+  const api = createFixtureApi()
+  const active = await api.tasks("active")
+  expect(active.map((t) => t.status)).not.toContain("done")
+  const created = await api.createTask("Notewise: export notes", "")
+  expect((await api.tasks("active")).map((t) => t.id)).toContain(created.id)
+  expect(await api.createTask(" ", "").catch((e: unknown) => e)).toBeInstanceOf(ApiError)
+  const note = await api.addTaskNote(created.id, "Export lives under Settings", true)
+  expect((await api.task(created.id)).task.pinned?.id).toBe(note.id)
+  await api.deleteTaskNote(created.id, note.id)
+  const detail = await api.task(created.id)
+  expect(detail.notes).toHaveLength(0)
+  expect(detail.cleared).toHaveLength(1)
+  await api.updateTask(created.id, { status: "done" })
+  expect((await api.tasks("done")).map((t) => t.id)).toContain(created.id)
+
+  const promos = (await api.task(active[0]?.id ?? "")).observations.filter((o) => o.label === "offers")
+  const [after, before] = promos
+  if (!after || !before) throw new Error("fixture observations missing")
+  const diff = await api.compareTaskObservations(active[0]?.id ?? "", before.id, after.id)
+  expect(diff.diff).toContain('+ [e2] txt "1 promotion left"')
+})

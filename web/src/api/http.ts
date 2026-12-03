@@ -67,6 +67,10 @@ const snapshot = (deviceId: string, snapshotId: string) => ({
   params: { path: { id: deviceId, snapshot: snapshotId } },
 })
 const app = (deviceId: string, pkg: string) => ({ params: { path: { id: deviceId, package: pkg } } })
+const note = (taskId: string, noteId: string) => ({ params: { path: { id: taskId, note: noteId } } })
+const observation = (taskId: string, observationId: string) => ({
+  params: { path: { id: taskId, observation: observationId } },
+})
 
 type EventSourceLike = {
   readyState: number
@@ -186,6 +190,26 @@ export function createHttpApi(baseUrl = ""): MoloApi {
       data(await c.PUT("/api/v1/variables/{name}", { params: { path: { name } }, body: { kind, value, script } })),
     deleteVariable: async (name, script) =>
       done(await c.DELETE("/api/v1/variables/{name}", { params: { path: { name }, query: script ? { script } : {} } })),
+    tasks: async (filter) =>
+      data(await c.GET("/api/v1/tasks", { params: { query: filter === "active" ? {} : { status: filter } } })) ?? [],
+    task: async (taskId) => data(await c.GET("/api/v1/tasks/{id}", id(taskId))),
+    createTask: async (title, goal) => data(await c.POST("/api/v1/tasks", { body: { title, goal } })),
+    updateTask: async (taskId, patch) => data(await c.PATCH("/api/v1/tasks/{id}", { ...id(taskId), body: patch })),
+    deleteTask: async (taskId) => done(await c.DELETE("/api/v1/tasks/{id}", id(taskId))),
+    addTaskNote: async (taskId, text, pinned) =>
+      data(await c.POST("/api/v1/tasks/{id}/notes", { ...id(taskId), body: { text, pinned } })),
+    updateTaskNote: async (taskId, noteId, patch) =>
+      data(await c.PATCH("/api/v1/tasks/{id}/notes/{note}", { ...note(taskId, noteId), body: patch })),
+    deleteTaskNote: async (taskId, noteId) =>
+      done(await c.DELETE("/api/v1/tasks/{id}/notes/{note}", note(taskId, noteId))),
+    taskObservation: async (taskId, observationId) =>
+      data(await c.GET("/api/v1/tasks/{id}/observations/{observation}", observation(taskId, observationId))),
+    deleteTaskObservation: async (taskId, observationId) =>
+      done(await c.DELETE("/api/v1/tasks/{id}/observations/{observation}", observation(taskId, observationId))),
+    compareTaskObservations: async (taskId, a, b) =>
+      data(await c.GET("/api/v1/tasks/{id}/compare", { params: { path: { id: taskId }, query: { a, b } } })),
+    taskObservationImageUrl: (taskId, observationId) =>
+      `${baseUrl}/api/v1/tasks/${encodeURIComponent(taskId)}/observations/${encodeURIComponent(observationId)}/image`,
     agentControl: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/agent-control", id(deviceId))).state,
     setAgentControl: async (deviceId, action) =>
       data(await c.POST("/api/v1/devices/{id}/agent-control", { ...id(deviceId), body: { action } })).state,

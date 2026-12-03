@@ -33,6 +33,16 @@ export type ActivityEvent = Schemas["Event"]
 export type DeviceApp = Schemas["App"]
 export type InstalledApp = Schemas["InstalledApp"]
 export type AppAction = "launch" | "stop" | "uninstall"
+export type Task = Schemas["Task"]
+export type TaskStatus = Task["status"]
+export type TaskFilter = TaskStatus | "active" | "all"
+export type TaskDetail = Schemas["TaskDetail"]
+export type TaskNote = Schemas["Note"]
+export type TaskObservation = Schemas["Observation"]
+export type TaskComparison = Schemas["Comparison"]
+export type TaskRun = Schemas["Run"]
+export type TaskPatch = { title?: string; goal?: string; status?: TaskStatus }
+export type TaskNotePatch = { text?: string; pinned?: boolean }
 
 export type SetupInput = { token: string; password: string }
 

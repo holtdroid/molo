@@ -93,6 +93,48 @@ type Setting struct {
 	Value string
 }
 
+type Task struct {
+	ID        string
+	Title     string
+	Goal      string
+	Status    string
+	CreatedBy string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+type TaskLink struct {
+	TaskID    string
+	Kind      string
+	Ref       string
+	CreatedAt time.Time
+}
+
+type TaskNote struct {
+	ID        string
+	TaskID    string
+	Author    string
+	Text      string
+	Pinned    bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+	DeletedAt *time.Time
+}
+
+type TaskObservation struct {
+	ID        string
+	TaskID    string
+	Label     string
+	DeviceID  string
+	Action    string
+	Author    string
+	Text      string
+	Image     []byte
+	ImageMime string
+	Bytes     int64
+	CreatedAt time.Time
+}
+
 type Variable struct {
 	Scope      string
 	Name       string

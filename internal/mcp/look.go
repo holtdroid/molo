@@ -22,6 +22,7 @@ import (
 	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/apps"
 	"github.com/holtdroid/molo/internal/codes"
+	"github.com/holtdroid/molo/internal/tokens"
 )
 
 var lookActions = []string{"devices", "ui", "screen", "codes", "images", "state", "apps", "activity"}
@@ -40,10 +41,30 @@ func (s *Server) look(ctx context.Context, c caller, in LookInput) *sdk.CallTool
 			return s.rateLimited(wait)
 		}
 	}
+	keep := strings.TrimSpace(in.Keep) != ""
+	if keep {
+		if err := s.checkKeep(ctx, c, in, action); err != nil {
+			s.audit(c, "molo_look", action, "", start, err)
+			return errorResult(err.Error())
+		}
+	}
 	res, device, err := s.lookAction(ctx, action, in)
 	s.audit(c, "molo_look", action, device, start, err)
 	if err != nil {
 		return errorResult(err.Error())
+	}
+	waking := res.Meta != nil && res.Meta["molo/waking"] == true
+	res.Meta = nil
+	switch {
+	case keep && waking:
+		res.Content = append(res.Content, &sdk.TextContent{Text: "not kept: the device is waking up; look again with keep"})
+	case keep:
+		s.keep(ctx, c, in, action, device, res)
+	}
+	if action == "devices" && s.opts.Tasks != nil && c.token.Can(tokens.CapStudioRead) {
+		if open := s.openTasks(ctx); open != "" {
+			res.Content = append(res.Content, &sdk.TextContent{Text: open})
+		}
 	}
 	return res
 }
@@ -84,7 +105,9 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 	deadline := s.opts.Now().Add(min(s.opts.WakeTimeout, s.opts.Budget))
 	a, err := s.agent(ctx, d, deadline, nil)
 	if errors.Is(err, errWaking) {
-		return s.jsonResult(false, map[string]any{"ok": false, "status": "starting", "device": d.ID, "hint": "the device is waking up; call again in a few seconds"}), d.ID, nil
+		res := s.jsonResult(false, map[string]any{"ok": false, "status": "starting", "device": d.ID, "hint": "the device is waking up; call again in a few seconds"})
+		res.Meta = sdk.Meta{"molo/waking": true}
+		return res, d.ID, nil
 	}
 	if err != nil {
 		return nil, d.ID, err

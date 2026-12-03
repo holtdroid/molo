@@ -35,6 +35,14 @@ import type {
   Skill,
   StorageInfo,
   SupportView,
+  Task,
+  TaskComparison,
+  TaskDetail,
+  TaskFilter,
+  TaskNote,
+  TaskNotePatch,
+  TaskObservation,
+  TaskPatch,
   UseIdentityResult,
   Variable,
   VariableInput,
@@ -85,6 +93,18 @@ export interface MoloApi {
   variables(): Promise<Variable[]>
   putVariable(input: VariableInput): Promise<Variable>
   deleteVariable(name: string, script?: string): Promise<void>
+  tasks(filter: TaskFilter): Promise<Task[]>
+  task(id: string): Promise<TaskDetail>
+  createTask(title: string, goal: string): Promise<Task>
+  updateTask(id: string, patch: TaskPatch): Promise<Task>
+  deleteTask(id: string): Promise<void>
+  addTaskNote(id: string, text: string, pinned: boolean): Promise<TaskNote>
+  updateTaskNote(id: string, noteId: string, patch: TaskNotePatch): Promise<TaskNote>
+  deleteTaskNote(id: string, noteId: string): Promise<void>
+  taskObservation(id: string, observationId: string): Promise<TaskObservation>
+  deleteTaskObservation(id: string, observationId: string): Promise<void>
+  compareTaskObservations(id: string, a: string, b: string): Promise<TaskComparison>
+  taskObservationImageUrl(id: string, observationId: string): string
   agentControl(deviceId: string): Promise<AgentControlState>
   setAgentControl(deviceId: string, action: AgentControlAction): Promise<AgentControlState>
   watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void, onOpen?: () => void): () => void
