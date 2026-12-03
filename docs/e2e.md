@@ -84,7 +84,7 @@ Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10
 | `molo_look screen` | JPEG 576×1024 (21,6 КБ) при экране 1080×1920 |
 | SSE активности | 55 событий |
 
-В VM у устройств нет интернета через виртуальный Wi-Fi (DNS не отвечает, `eth0` работает), поэтому Android через 20–30 с после загрузки показывает диалог «HoltdroidWifi has no internet access». Тест закрывает его так же, как это сделал бы агент, и повторяет вызов. На других хостах не проверялось.
+В этом прогоне у устройств не было интернета: на ядрах с legacy iptables (Ubuntu, Debian) netd Android ставил `tetherctrl_FORWARD -j DROP` и резал трафик внутреннего роутера, поэтому Android показывал диалог «HoltdroidWifi has no internet access», а тест закрывал его и повторял вызов. С holtdroid `81dc1385` (решение #232) агент разрешает этот трафик в `oem_fwd`.
 
 `scripts/e2e-lima.sh doctor` (`sudo molo doctor --slots 1`):
 

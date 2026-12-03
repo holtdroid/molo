@@ -36,7 +36,7 @@ sudo ufw allow 22/tcp && sudo ufw allow 80/tcp && sudo ufw allow 443/tcp
 Ubuntu:
 
 ```sh
-sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
+sudo apt update && sudo apt install -y docker.io docker-compose-v2 docker-buildx git
 ```
 
 Debian: Docker из официального репозитория Docker по инструкции docs.docker.com/engine/install/debian (пакеты `docker-ce` и `docker-compose-plugin`), плюс `sudo apt install -y git`.
