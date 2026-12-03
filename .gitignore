@@ -1,0 +1,12 @@
+/bin/
+/go.work
+/go.work.sum
+*.db
+*.db-shm
+*.db-wal
+.env
+.DS_Store
+node_modules/
+/web/dist/
+AGENTS.local.md
+CLAUDE.local.md
