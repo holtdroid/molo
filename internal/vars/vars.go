@@ -9,6 +9,7 @@ import (
 	"crypto/cipher"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/base32"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -46,12 +47,13 @@ var (
 )
 
 type Variable struct {
-	Name       string    `json:"name"`
-	Kind       Kind      `json:"kind" enum:"var,secret"`
-	Script     string    `json:"script,omitempty" doc:"script slug for a script-scoped value, which overrides the server one; empty for the server scope"`
-	Value      string    `json:"value,omitempty" doc:"plain variables only; a secret's value is never returned"`
-	UpdatedAt  time.Time `json:"updatedAt"`
-	Unreadable bool      `json:"unreadable,omitempty" doc:"sealed with another session key: set it again or run molo vars rekey"`
+	Name       string     `json:"name"`
+	Kind       Kind       `json:"kind" enum:"var,secret,login"`
+	Script     string     `json:"script,omitempty" doc:"script slug for a script-scoped value, which overrides the server one; empty for the server scope"`
+	Value      string     `json:"value,omitempty" doc:"plain variables only; a secret's value is never returned"`
+	Login      *LoginMeta `json:"login,omitempty" doc:"a login's title, username, apps and sites; its password, TOTP seed and notes are never listed"`
+	UpdatedAt  time.Time  `json:"updatedAt"`
+	Unreadable bool       `json:"unreadable,omitempty" doc:"sealed with another session key: set it again or run molo vars rekey"`
 }
 
 type Input struct {
@@ -183,12 +185,24 @@ func (s *Store) reload(ctx context.Context) error {
 	var values []string
 	unreadable := 0
 	for _, r := range rows {
-		if Kind(r.Kind) != KindSecret {
+		if Kind(r.Kind) != KindSecret && Kind(r.Kind) != KindLogin {
 			continue
 		}
 		v, err := s.decrypt(r)
 		if err != nil {
 			unreadable++
+			continue
+		}
+		if Kind(r.Kind) == KindLogin {
+			l, err := decodeLogin(v)
+			if err != nil {
+				unreadable++
+				continue
+			}
+			values = append(values, l.Password, l.TOTP)
+			if t, err := ParseTOTP(l.TOTP); err == nil && l.TOTP != "" {
+				values = append(values, strings.ToUpper(base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(t.Key)))
+			}
 			continue
 		}
 		values = append(values, v)
@@ -214,6 +228,13 @@ func (s *Store) public(r db.Variable) Variable {
 		v.Unreadable = true
 	case v.Kind == KindVar:
 		v.Value = plain
+	case v.Kind == KindLogin:
+		if l, err := decodeLogin(plain); err == nil {
+			m := l.Meta()
+			v.Login = &m
+		} else {
+			v.Unreadable = true
+		}
 	}
 	return v
 }
@@ -255,10 +276,19 @@ func (s *Store) Put(ctx context.Context, in Input) (Variable, error) {
 	if err := s.db.PutVariable(ctx, db.PutVariableParams(row)); err != nil {
 		return Variable{}, err
 	}
+	if err := s.db.FulfillVariableRequest(ctx, db.FulfillVariableRequestParams{Scope: sc, Name: in.Name}); err != nil {
+		return Variable{}, err
+	}
 	if err := s.reload(ctx); err != nil {
 		return Variable{}, err
 	}
 	return s.public(row), nil
+}
+
+func randomID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 func (s *Store) Delete(ctx context.Context, script, name string) error {

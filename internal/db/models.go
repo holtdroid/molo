@@ -101,3 +101,15 @@ type Variable struct {
 	KeyID      string
 	UpdatedAt  time.Time
 }
+
+type VariableRequest struct {
+	ID          string
+	Scope       string
+	Name        string
+	Kind        string
+	Why         string
+	Apps        string
+	Sites       string
+	RequestedBy string
+	CreatedAt   time.Time
+}

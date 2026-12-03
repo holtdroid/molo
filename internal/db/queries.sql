@@ -138,6 +138,23 @@ ON CONFLICT (scope, name) DO UPDATE SET kind = excluded.kind, ciphertext = exclu
 -- name: DeleteVariable :execrows
 DELETE FROM variables WHERE scope = ? AND name = ?;
 
+-- name: PutVariableRequest :exec
+INSERT INTO variable_requests (id, scope, name, kind, why, apps, sites, requested_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (scope, name) DO UPDATE SET kind = excluded.kind, why = excluded.why, apps = excluded.apps, sites = excluded.sites,
+    requested_by = excluded.requested_by, created_at = excluded.created_at;
+
+-- name: ListVariableRequests :many
+SELECT * FROM variable_requests ORDER BY created_at, scope, name;
+
+-- name: CountVariableRequests :one
+SELECT COUNT(*) FROM variable_requests;
+
+-- name: DeleteVariableRequest :execrows
+DELETE FROM variable_requests WHERE id = ?;
+
+-- name: FulfillVariableRequest :exec
+DELETE FROM variable_requests WHERE scope = ? AND name = ?;
+
 -- name: CreateScriptRun :exec
 INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?);
 
