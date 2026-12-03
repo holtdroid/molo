@@ -4,6 +4,7 @@ package server
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/http"
@@ -28,6 +29,7 @@ type Options struct {
 	Identity     *identity.Service
 	Integrations *integrations.Service
 	Devices      devices.Provider
+	UI           fs.FS
 	Limiter      *owner.Limiter
 	Logger       *slog.Logger
 	Now          func() time.Time
@@ -65,6 +67,7 @@ func New(opts Options) *Server {
 	s.registerIdentity(api)
 	s.registerIntegrations(api)
 	s.registerDevices(api)
+	s.registerUI(mux)
 	s.handler = s.withRequest(mux)
 	return s
 }

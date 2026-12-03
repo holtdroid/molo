@@ -5,6 +5,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"time"
 
@@ -28,6 +29,7 @@ type AppOptions struct {
 	Logger  *slog.Logger
 	Now     func() time.Time
 	Devices devices.Provider
+	UI      fs.FS
 }
 
 func SessionKey(ctx context.Context, cfg config.Config, logger *slog.Logger) ([]byte, error) {
@@ -100,7 +102,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	}
 	srv := New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
-		Integrations: integrations.New(d, cfg.IntegrationsOff()), Devices: opts.Devices, Logger: opts.Logger, Now: opts.Now,
+		Integrations: integrations.New(d, cfg.IntegrationsOff()), Devices: opts.Devices, UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	return &App{Server: srv, DB: d, Owner: own}, nil
 }

@@ -7,6 +7,10 @@
 .env
 .DS_Store
 node_modules/
-/web/dist/
+/web/dist/*
+!/web/dist/.keep
 AGENTS.local.md
 CLAUDE.local.md
+/deploy/session_key
+/deploy/molo_identity
+/deploy/.env
