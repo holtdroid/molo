@@ -36,6 +36,21 @@ describe("createFixtureApi", () => {
     expect((await api.power("pixel-ish", "wake")).state).toBe("running")
   })
 
+  test("first run starts empty, creates a device and runs out of slots", async () => {
+    const api = createFixtureApi("first-run")
+    await api.setup({ token: "t", password: "a long enough password" })
+    expect(await api.devices()).toEqual([])
+    const d = await api.createDevice({ name: " Phone ", mode: "on-demand", android: "15" })
+    expect(d).toMatchObject({ name: "Phone", state: "stopped", android: "15" })
+    expect((await api.renameDevice(d.id, "Work")).name).toBe("Work")
+    for (let i = 0; i < 4; i++) await api.createDevice({ name: `d${i}` })
+    expect((await api.settings()).devices?.slots).toEqual({ used: 4, total: 4 })
+    const full = await api.createDevice({ name: "one more" }).catch((e: unknown) => e)
+    expect(full).toMatchObject({ status: 409 })
+    await api.deleteDevice(d.id)
+    expect((await api.devices()).map((x) => x.name)).not.toContain("Work")
+  })
+
   test("integrations off can't be changed from the panel", async () => {
     const api = createFixtureApi("integrations-off")
     const err = await api.updateIntegrations({ achievements: true }).catch((e: unknown) => e)

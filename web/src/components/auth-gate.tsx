@@ -2,6 +2,7 @@ import { Navigate } from "@tanstack/react-router"
 import type { ReactNode } from "react"
 import { useAuth } from "@/api/queries"
 import { MoloMark } from "@/components/molo"
+import { errorMessage } from "@/lib/errors"
 
 export function AuthGate({ children }: { children: ReactNode }) {
   const auth = useAuth()
@@ -15,7 +16,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   if (auth.isError) {
     return (
       <div role="alert" className="flex min-h-screen items-center justify-center p-6 text-danger">
-        Couldn't reach the Molo server: {auth.error.message}
+        Couldn't reach the Molo server. {errorMessage(auth.error)}
       </div>
     )
   }

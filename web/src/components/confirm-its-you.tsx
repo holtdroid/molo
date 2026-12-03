@@ -8,6 +8,7 @@ import { icon, Muted, tap } from "@/components/kit"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { errorMessage } from "@/lib/errors"
 
 export const needsRecentSignIn = (error: Error) =>
   error instanceof ApiError && (error.status === 401 || error.status === 403)
@@ -55,7 +56,7 @@ export function ConfirmItsYou({ purpose, onConfirmed }: { purpose: string; onCon
       </div>
       {error && (
         <Muted role="alert" className="text-danger">
-          {error.message}
+          {errorMessage(error)}
         </Muted>
       )}
     </div>

@@ -102,3 +102,19 @@ export function screenshotName(deviceName: string, at: Date): string {
     .replace(/[:T]/g, "-")
   return `${slug}-${stamp}.png`
 }
+
+export type DeviceAction = "volume-up" | "volume-down" | "rotate-left" | "rotate-right"
+
+type Fetch = (input: string, init?: RequestInit) => Promise<Response>
+
+export async function deviceAction(base: string, action: DeviceAction, f: Fetch = fetch): Promise<void> {
+  const res = await f(`${base}/v1/device/actions/${action}`, { method: "POST", credentials: "same-origin" })
+  if (!res.ok) throw new Error(`${action} failed: ${res.status}`)
+}
+
+export async function deviceClipboard(base: string, f: Fetch = fetch): Promise<string> {
+  const res = await f(`${base}/v1/clipboard`, { credentials: "same-origin" })
+  if (!res.ok) throw new Error(`clipboard failed: ${res.status}`)
+  const body = (await res.json()) as { text?: unknown }
+  return typeof body.text === "string" ? body.text : ""
+}

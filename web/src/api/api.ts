@@ -18,6 +18,7 @@ import type {
   McpPreset,
   McpToken,
   Me,
+  NewDevice,
   PowerAction,
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
@@ -58,6 +59,9 @@ export interface MoloApi {
   devices(): Promise<Device[]>
   device(id: string): Promise<Device>
   power(id: string, action: PowerAction): Promise<Device>
+  createDevice(spec: NewDevice): Promise<Device>
+  renameDevice(id: string, name: string): Promise<Device>
+  deleteDevice(id: string): Promise<void>
 
   mcpTokens(): Promise<McpToken[]>
   createMcpToken(name: string, preset: McpPreset): Promise<CreatedMcpToken>

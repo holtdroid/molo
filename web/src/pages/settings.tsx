@@ -1,19 +1,20 @@
 import { Link } from "@tanstack/react-router"
-import { ChevronRightIcon, FingerprintIcon, KeyRoundIcon, PlusIcon } from "lucide-react"
+import {
+  BookOpenIcon,
+  ChevronRightIcon,
+  CopyIcon,
+  FileJsonIcon,
+  FingerprintIcon,
+  KeyRoundIcon,
+  PlusIcon,
+} from "lucide-react"
+import { toast } from "sonner"
 import { useId, useState, type ReactNode } from "react"
 import type { McpPreset, Settings } from "@/api/types"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/api"
 import { addPasskey, passkeysSupported } from "@/api/passkeys"
-import {
-  keys,
-  useCreateMcpToken,
-  useIntegrations,
-  useMcpTokens,
-  useMe,
-  useRevokeMcpToken,
-  useSettings,
-} from "@/api/queries"
+import { keys, useCreateMcpToken, useMcpTokens, useMe, useRevokeMcpToken, useSettings } from "@/api/queries"
 import { ConfirmItsYou, needsRecentSignIn } from "@/components/confirm-its-you"
 import { icon, Muted, PageHeader, Panel, Pill, QueryView, tap } from "@/components/kit"
 import { Button } from "@/components/ui/button"
@@ -22,15 +23,16 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { slotsLine } from "@/lib/device"
+import { errorMessage } from "@/lib/errors"
 import { formatDate } from "@/lib/format"
+import { mcpClientConfigs, tokenPlaceholder } from "@/lib/mcp"
 import { defaultPasskeyName } from "@/lib/passkey-name"
 import { passwordProblem } from "@/lib/password"
 
 const sections = [
+  { id: "server", label: "Server" },
   { id: "mcp", label: "MCP access" },
-  { id: "approvals", label: "Approvals" },
-  { id: "notifications", label: "Notifications" },
-  { id: "storage", label: "Storage" },
   { id: "signin", label: "Sign-in" },
 ]
 
@@ -87,39 +89,77 @@ function Row({ title, meta, actions }: { title: ReactNode; meta: ReactNode; acti
   )
 }
 
-const clientConfigs = (url: string) => ({
-  "claude-desktop": JSON.stringify(
-    { mcpServers: { molo: { url, headers: { Authorization: "Bearer ${MOLO_TOKEN}" } } } },
-    null,
-    2,
-  ),
-  "claude-code": `claude mcp add --transport http molo ${url} \\\n  --header "Authorization: Bearer $MOLO_TOKEN"`,
-  other: `URL:    ${url}\nHeader: Authorization: Bearer <token>\nTransport: streamable HTTP`,
-})
-
 const presets: { value: McpPreset; label: string; hint: string }[] = [
   { value: "assistant", label: "Assistant", hint: "sees screens and acts: taps, types, launches apps" },
   { value: "viewer", label: "Viewer", hint: "sees screens only" },
 ]
 
-function NewToken({ onDone }: { onDone: () => void }) {
+function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [copied, setCopied] = useState(false)
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      className={tap}
+      onClick={() => {
+        navigator.clipboard.writeText(text).then(
+          () => setCopied(true),
+          () => toast.error("The browser blocked the clipboard. Select the text and copy it."),
+        )
+      }}
+    >
+      <CopyIcon {...icon} />
+      {copied ? "Copied" : label}
+    </Button>
+  )
+}
+
+function ClientSetup({ url }: { url: string }) {
+  const configs = mcpClientConfigs(url)
+  return (
+    <Tabs defaultValue={configs[0]?.id}>
+      <TabsList aria-label="Client" className="flex h-auto w-full flex-wrap justify-start">
+        {configs.map((c) => (
+          <TabsTrigger key={c.id} value={c.id} className="min-h-9 flex-none px-3">
+            {c.label}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      {configs.map((c) => (
+        <TabsContent key={c.id} value={c.id} className="flex flex-col gap-2">
+          <pre className="m-0 overflow-x-auto rounded-xl bg-stage p-4 font-mono text-[13px] text-stage-foreground">
+            {c.text}
+          </pre>
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyButton text={c.text} />
+            <Muted>
+              Replace <span className="font-mono">{tokenPlaceholder}</span> with your token.
+            </Muted>
+          </div>
+        </TabsContent>
+      ))}
+    </Tabs>
+  )
+}
+
+function NewToken({ url, onDone }: { url: string; onDone: () => void }) {
   const create = useCreateMcpToken()
   const [name, setName] = useState("")
   const [preset, setPreset] = useState<McpPreset>("assistant")
   const secret = create.data?.secret
   if (secret) {
     return (
-      <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-4">
+      <div className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
         <span className="font-semibold">Copy the token now: it is shown only once.</span>
-        <Input readOnly value={secret} aria-label="New token" className="h-11 rounded-xl font-mono" />
-        <div className="flex gap-2">
-          <Button className={tap} onClick={() => void navigator.clipboard.writeText(secret)}>
-            Copy
-          </Button>
-          <Button variant="outline" className={tap} onClick={onDone}>
-            Done
-          </Button>
+        <div className="flex flex-wrap gap-2">
+          <Input readOnly value={secret} aria-label="New token" className="h-11 min-w-0 flex-1 rounded-xl font-mono" />
+          <CopyButton text={secret} label="Copy token" />
         </div>
+        <span className="font-semibold">Add it to your client</span>
+        <ClientSetup url={url} />
+        <Button className={`${tap} self-start`} onClick={onDone}>
+          Done
+        </Button>
       </div>
     )
   }
@@ -162,7 +202,7 @@ function NewToken({ onDone }: { onDone: () => void }) {
         (needsRecentSignIn(create.error) ? (
           <ConfirmItsYou purpose="create a token" onConfirmed={() => create.mutate({ name, preset })} />
         ) : (
-          <Muted className="text-destructive">{create.error.message}</Muted>
+          <Muted className="text-destructive">{errorMessage(create.error)}</Muted>
         ))}
       <div className="flex gap-2">
         <Button type="submit" className={tap} disabled={create.isPending}>
@@ -176,7 +216,7 @@ function NewToken({ onDone }: { onDone: () => void }) {
   )
 }
 
-function TokensPanel() {
+function TokensPanel({ url }: { url: string }) {
   const tokens = useMcpTokens()
   const revoke = useRevokeMcpToken()
   const [creating, setCreating] = useState(false)
@@ -191,7 +231,7 @@ function TokensPanel() {
           </Button>
         )}
       </div>
-      {creating && <NewToken onDone={() => setCreating(false)} />}
+      {creating && <NewToken url={url} onDone={() => setCreating(false)} />}
       <QueryView query={tokens}>
         {(list) =>
           list.length === 0 ? (
@@ -240,51 +280,23 @@ function TokensPanel() {
 }
 
 function McpSection({ s }: { s: Settings }) {
-  const [copied, setCopied] = useState(false)
-  const configs = clientConfigs(s.mcpUrl)
   return (
     <Section
       id="mcp"
       title="MCP access"
-      intro="Let AI agents see screens, tap by selector or gesture, drive in-app browsers and run their own skills. Every action an agent takes shows up live with its note."
+      intro="Let AI agents see the screen of a device and tap, type and open apps on it. Every action an agent takes shows up live on the device's Agent tab."
     >
-      {s.agentActive && (
-        <Pill tone="agent" dot className="self-start">
-          Agent active now
-        </Pill>
-      )}
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="mcp-url">Endpoint</Label>
-        <div className="flex gap-2">
-          <Input id="mcp-url" readOnly value={s.mcpUrl} className="h-11 rounded-xl font-mono" />
-          <Button
-            variant="outline"
-            className={tap}
-            onClick={() => {
-              void navigator.clipboard.writeText(s.mcpUrl).then(() => setCopied(true))
-            }}
-          >
-            {copied ? "Copied" : "Copy"}
-          </Button>
+        <div className="flex flex-wrap gap-2">
+          <Input id="mcp-url" readOnly value={s.mcpUrl} className="h-11 min-w-0 flex-1 rounded-xl font-mono" />
+          <CopyButton text={s.mcpUrl} />
         </div>
       </div>
-      <TokensPanel />
+      <TokensPanel url={s.mcpUrl} />
       <div className="flex flex-col gap-2">
         <span className="font-semibold">Client setup</span>
-        <Tabs defaultValue="claude-desktop">
-          <TabsList aria-label="Client">
-            <TabsTrigger value="claude-desktop">Claude Desktop</TabsTrigger>
-            <TabsTrigger value="claude-code">Claude Code</TabsTrigger>
-            <TabsTrigger value="other">Other</TabsTrigger>
-          </TabsList>
-          {Object.entries(configs).map(([key, text]) => (
-            <TabsContent key={key} value={key}>
-              <pre className="m-0 overflow-x-auto rounded-xl bg-stage p-4 font-mono text-[13px] text-stage-foreground">
-                {text}
-              </pre>
-            </TabsContent>
-          ))}
-        </Tabs>
+        <ClientSetup url={s.mcpUrl} />
         <Muted>
           Tools: molo_look, molo_do, molo_help. Each call takes an optional note shown to you while the agent works;
           pause or stop it from the device&apos;s Agent tab.
@@ -294,94 +306,48 @@ function McpSection({ s }: { s: Settings }) {
   )
 }
 
-function SettingsView({ s }: { s: Settings }) {
-  const integrations = useIntegrations().data
-  const [approvals, setApprovals] = useState(s.approvals)
-  const relayOff = integrations !== undefined && (!integrations.enabled || !integrations.relay)
+function ServerSection({ s }: { s: Settings }) {
+  const info = s.devices
   return (
-    <div className="flex flex-col gap-10">
-      <McpSection s={s} />
-      <Section
-        id="approvals"
-        title="Approvals"
-        intro="The agent pauses and waits for a tap on your phone before these actions. Unanswered requests expire after 5 minutes."
-      >
-        <Panel className="py-1">
-          <SwitchRow
-            title="Ask on my phone before payments"
-            hint="Checkout buttons, card forms and in-app purchases"
-            checked={approvals.payments}
-            onChange={(v) => setApprovals({ ...approvals, payments: v })}
-          />
-          <SwitchRow
-            title="Ask before sending messages"
-            hint="Chatterly, email and anything with a Send button"
-            checked={approvals.messages}
-            onChange={(v) => setApprovals({ ...approvals, messages: v })}
-          />
-          <SwitchRow
-            title="Ask before installing apps"
-            hint="New builds and updates pushed by an agent or a skill"
-            checked={approvals.installs}
-            onChange={(v) => setApprovals({ ...approvals, installs: v })}
-          />
-        </Panel>
-      </Section>
-      <Section
-        id="notifications"
-        title="Notifications"
-        intro="Device notifications and approval requests go to these paired phones and browsers."
-      >
-        <Panel className="py-1">
-          {s.notifications.map((n) => (
-            <Row
-              key={n.id}
-              title={n.name}
-              meta={n.channel}
-              actions={
-                <Button variant="ghost" className="h-11 rounded-xl">
-                  Remove
-                </Button>
-              }
-            />
-          ))}
-        </Panel>
-        {relayOff ? (
-          <Muted>Instant push to the Molo apps needs Molo Relay. Web Push and UnifiedPush still work.</Muted>
-        ) : (
-          s.relay && (
-            <Muted>
-              Relay: <span className="font-mono">{s.relay}</span> · payloads are end-to-end encrypted
-            </Muted>
-          )
-        )}
-      </Section>
-      <Section
-        id="storage"
-        title="Storage"
-        intro="Snapshot retention for every device. Pinned snapshots are never removed."
-      >
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(180px,100%),1fr))] gap-4">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="ret-daily">Keep daily</Label>
-            <Input id="ret-daily" type="number" defaultValue={s.retention.daily} className="h-11 rounded-xl" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="ret-weekly">Keep weekly</Label>
-            <Input id="ret-weekly" type="number" defaultValue={s.retention.weekly} className="h-11 rounded-xl" />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="reserve">Reserve, GB</Label>
-            <Input id="reserve" type="number" defaultValue={s.retention.reserveGb} className="h-11 rounded-xl" />
-          </div>
+    <Section id="server" title="Server" intro="What this server runs and how much room it has for devices.">
+      <Panel className="flex flex-col gap-1 p-4">
+        <Row title="Version" meta={s.version} />
+        <Row title="Address" meta={s.publicUrl} />
+        <Row
+          title="Device slots"
+          meta={
+            info
+              ? `${slotsLine(info)} · raise MOLO_SLOTS to run more devices at once`
+              : s.devicesError === "unsupported"
+                ? "The device provider can't keep devices"
+                : "The device provider doesn't answer right now"
+          }
+        />
+        {info && info.versions.length > 0 && <Row title="System versions" meta={info.versions.join(", ")} />}
+        <Row
+          title="Database"
+          meta={
+            s.database === "memory"
+              ? "In memory: sign-in, tokens and settings are gone after a restart. Set MOLO_DATABASE__TYPE=sqlite to keep them."
+              : "SQLite on disk"
+          }
+        />
+        <div className="flex flex-wrap gap-2 pt-3">
+          <Button asChild variant="outline" className={tap}>
+            <a href="/api/docs" target="_blank" rel="noreferrer">
+              <BookOpenIcon {...icon} />
+              API reference
+            </a>
+          </Button>
+          <Button asChild variant="outline" className={tap}>
+            <a href="/api/openapi.json" target="_blank" rel="noreferrer">
+              <FileJsonIcon {...icon} />
+              OpenAPI
+            </a>
+          </Button>
         </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="backup">External backup (S3 bucket)</Label>
-          <Input id="backup" defaultValue={s.retention.backup} className="h-11 rounded-xl font-mono" />
-          {s.retention.lastUpload && <Muted>Last upload {s.retention.lastUpload}</Muted>}
-        </div>
-      </Section>
-    </div>
+      </Panel>
+    </Section>
   )
 }
 
@@ -391,13 +357,10 @@ export function SettingsPage() {
     <>
       <PageHeader
         title="Settings"
-        subtitle={
-          settings.data &&
-          `Server ${settings.data.server} · ${settings.data.devices} devices · Molo ${settings.data.version}`
-        }
+        subtitle={settings.data && `Molo ${settings.data.version} · ${settings.data.publicUrl}`}
       />
       <div className="flex flex-wrap items-start gap-8">
-        <nav aria-label="Settings sections" className="sticky top-8 flex flex-[1_1_200px] flex-col gap-1">
+        <nav aria-label="Settings sections" className="flex flex-[1_1_200px] flex-col gap-1 md:sticky md:top-8">
           {sections.map((s) => (
             <a
               key={s.id}
@@ -417,7 +380,14 @@ export function SettingsPage() {
         </nav>
         <div className="min-w-0 flex-[999_1_560px]">
           <div className="flex flex-col gap-10">
-            <QueryView query={settings}>{(s) => <SettingsView s={s} />}</QueryView>
+            <QueryView query={settings}>
+              {(s) => (
+                <>
+                  <ServerSection s={s} />
+                  <McpSection s={s} />
+                </>
+              )}
+            </QueryView>
             <SignInSection />
           </div>
         </div>
@@ -473,7 +443,7 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
       {password !== "" && problem && <Muted>{problem}</Muted>}
       {save.isError && (
         <Muted role="alert" className="text-danger">
-          {save.error.message}
+          {errorMessage(save.error)}
         </Muted>
       )}
       <div className="flex gap-2">
@@ -553,7 +523,7 @@ function SignInSection() {
               {editing && <PasswordForm onDone={() => setEditing(false)} />}
               {error && (
                 <Muted role="alert" className="text-danger">
-                  {error.message}
+                  {errorMessage(error)}
                 </Muted>
               )}
               <Muted>Changing sign-in needs a sign-in within the last few minutes.</Muted>

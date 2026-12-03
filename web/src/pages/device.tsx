@@ -3,7 +3,7 @@ import { CameraIcon, HandIcon, MoonIcon, PauseIcon, PlayIcon, SquareIcon, SunIco
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { Device } from "@/api/types"
 import { mode } from "@/api"
-import { useAgentControl, useDevice, useDeviceActivity, usePower, useSetAgentControl } from "@/api/queries"
+import { useAgentControl, useDevice, useDeviceActivity, usePower, useSetAgentControl, useSettings } from "@/api/queries"
 import { AgentFeed } from "@/components/agent-feed"
 import { DeviceStage, type ControlMode } from "@/components/device-screen"
 import { icon, Muted, Pill, QueryView, tap } from "@/components/kit"
@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { currentTask, feedNotes } from "@/lib/activity"
 import { agentRunning, deviceSubtitle, isAwake, stateView } from "@/lib/device"
+import { errorMessage } from "@/lib/errors"
 import { devicePollMs, wakesOnOpen } from "@/lib/screen"
 import { cn } from "@/lib/utils"
 
@@ -173,7 +174,9 @@ function DeviceView({ device }: { device: Device }) {
   })
   useEffect(() => wakeOnOpen(), [])
   const waking = (power.isPending && power.variables.action === "wake") || (openWake && power.isIdle)
-  const wakeError = power.isError && power.variables.action === "wake" ? power.error.message : undefined
+  const slots = useSettings().data?.devices?.slots.total
+  const wakeError = power.isError && power.variables.action === "wake" ? errorMessage(power.error, slots) : undefined
+  const sleepError = power.isError && power.variables.action === "sleep" ? errorMessage(power.error) : undefined
   return (
     <>
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -191,12 +194,19 @@ function DeviceView({ device }: { device: Device }) {
             </Pill>
           </h1>
           <Muted>{deviceSubtitle(device)}</Muted>
+          {sleepError && (
+            <Muted role="alert" className="text-danger">
+              {sleepError}
+            </Muted>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
-          <Button variant="outline" className={tap} disabled={!awake}>
-            <CameraIcon {...icon} />
-            Snapshot
-          </Button>
+          {mode === "fixtures" && (
+            <Button variant="outline" className={tap} disabled={!awake}>
+              <CameraIcon {...icon} />
+              Snapshot
+            </Button>
+          )}
           <Button
             variant="outline"
             className={tap}
@@ -223,11 +233,13 @@ function DeviceView({ device }: { device: Device }) {
         <aside className="min-w-0 flex-[1_1_360px]">
           <Tabs defaultValue="agent" className="rounded-2xl border border-border bg-card p-5">
             <TabsList aria-label="Device panel" className="flex h-auto w-full flex-wrap justify-start">
-              {["Agent", "Location", "Sensors", "Files", "DevTools", "Frida"].map((t) => (
-                <TabsTrigger key={t} value={t.toLowerCase()} className="min-h-9 flex-none px-3">
-                  {t}
-                </TabsTrigger>
-              ))}
+              {(mode === "fixtures" ? ["Agent", "Location", "Sensors", "Files", "DevTools", "Frida"] : ["Agent"]).map(
+                (t) => (
+                  <TabsTrigger key={t} value={t.toLowerCase()} className="min-h-9 flex-none px-3">
+                    {t}
+                  </TabsTrigger>
+                ),
+              )}
             </TabsList>
             <TabsContent value="agent" className="pt-4">
               <AgentTab device={device} />

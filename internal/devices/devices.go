@@ -62,15 +62,25 @@ type Device struct {
 }
 
 type Spec struct {
-	Name string `json:"name" minLength:"1" maxLength:"64"`
-	Mode Mode   `json:"mode,omitempty" enum:"always-on,on-demand" doc:"defaults to always-on"`
+	Name    string `json:"name" minLength:"1" maxLength:"64"`
+	Mode    Mode   `json:"mode,omitempty" enum:"always-on,on-demand" doc:"defaults to always-on"`
+	Android string `json:"android,omitempty" doc:"one of the versions in GET /api/v1/settings; empty takes the server's default"`
+}
+
+func normalizeName(name string) (string, error) {
+	name = strings.TrimSpace(name)
+	if name == "" || utf8.RuneCountInString(name) > MaxNameLen {
+		return name, fmt.Errorf("%w: a name has 1 to %d characters", ErrInvalid, MaxNameLen)
+	}
+	return name, nil
 }
 
 func (s Spec) Normalize() (Spec, error) {
-	s.Name = strings.TrimSpace(s.Name)
-	if s.Name == "" || utf8.RuneCountInString(s.Name) > MaxNameLen {
-		return s, fmt.Errorf("%w: a name has 1 to %d characters", ErrInvalid, MaxNameLen)
+	var err error
+	if s.Name, err = normalizeName(s.Name); err != nil {
+		return s, err
 	}
+	s.Android = strings.TrimSpace(s.Android)
 	switch s.Mode {
 	case "":
 		s.Mode = ModeAlwaysOn
@@ -141,7 +151,7 @@ func (c *Client) Create(ctx context.Context, spec Spec) (Device, error) {
 	if err != nil {
 		return Device{}, err
 	}
-	android, err := c.android(ctx)
+	android, err := c.android(ctx, spec.Android)
 	if err != nil {
 		return Device{}, err
 	}
@@ -161,6 +171,65 @@ func (c *Client) Create(ctx context.Context, spec Spec) (Device, error) {
 		}
 	}
 	return view(d), nil
+}
+
+// Rename changes the device's name and keeps the rest of its spec.
+func (c *Client) Rename(ctx context.Context, id, name string) (Device, error) {
+	name, err := normalizeName(name)
+	if err != nil {
+		return Device{}, err
+	}
+	d, err := c.get(ctx, id)
+	if err != nil {
+		return Device{}, err
+	}
+	spec := d.DeviceSpec
+	spec.Name = name
+	d, err = c.p.PutDevice(ctx, id, spec)
+	if err != nil {
+		return Device{}, providerError(err)
+	}
+	return view(d), nil
+}
+
+type Slots struct {
+	Used  int `json:"used"`
+	Total int `json:"total"`
+}
+
+// Info is what a new device can be: the provider's slots and versions.
+type Info struct {
+	Slots    Slots    `json:"slots"`
+	Versions []string `json:"versions" doc:"versions a new device can run, newest first; empty when the provider offers no choice"`
+	Default  string   `json:"defaultVersion,omitempty" doc:"what a new device runs when it names no version"`
+}
+
+func (c *Client) Info(ctx context.Context) (Info, error) {
+	caps, err := c.p.Capabilities(ctx)
+	if err != nil {
+		return Info{}, providerError(err)
+	}
+	if !caps.Devices {
+		return Info{}, ErrUnsupported
+	}
+	capacity, err := c.p.Capacity(ctx)
+	if err != nil {
+		return Info{}, providerError(err)
+	}
+	info := Info{Versions: caps.Versions, Slots: Slots{Total: len(capacity.Slots)}}
+	if info.Versions == nil {
+		info.Versions = []string{}
+	}
+	for _, s := range capacity.Slots {
+		if s.State == contract.SlotBusy {
+			info.Slots.Used++
+		}
+	}
+	info.Default = c.opts.Android
+	if len(caps.Versions) > 0 && !slices.Contains(caps.Versions, info.Default) {
+		info.Default = caps.Versions[0]
+	}
+	return info, nil
 }
 
 func (c *Client) Start(ctx context.Context, id string) (Device, error) {
@@ -237,13 +306,19 @@ func (c *Client) get(ctx context.Context, id string) (contract.Device, error) {
 	return d, nil
 }
 
-func (c *Client) android(ctx context.Context) (string, error) {
+func (c *Client) android(ctx context.Context, asked string) (string, error) {
 	caps, err := c.p.Capabilities(ctx)
 	if err != nil {
 		return "", providerError(err)
 	}
 	if !caps.Devices {
 		return "", ErrUnsupported
+	}
+	if asked != "" {
+		if !slices.Contains(caps.Versions, asked) {
+			return "", fmt.Errorf("%w: version %q is not offered", ErrInvalid, asked)
+		}
+		return asked, nil
 	}
 	want := c.opts.Android
 	if want == "" || len(caps.Versions) == 0 || slices.Contains(caps.Versions, want) {

@@ -1,11 +1,28 @@
 import { Link } from "@tanstack/react-router"
-import { BotIcon, MoonIcon, PlusIcon, SmartphoneNfcIcon } from "lucide-react"
+import { BotIcon, EllipsisIcon, MoonIcon, PencilIcon, PlusIcon, SmartphoneNfcIcon, Trash2Icon } from "lucide-react"
+import { useState } from "react"
+import { mode } from "@/api"
 import type { Device, HostStats } from "@/api/types"
-import { useActivity, useDevices, useHost, usePower, useServer } from "@/api/queries"
-import { icon, Meter, Mono, PageHeader, Pill, QueryView, SectionLabel, tap } from "@/components/kit"
+import {
+  useActivity,
+  useDeleteDevice,
+  useDevices,
+  useHost,
+  usePower,
+  useRenameDevice,
+  useServer,
+  useSettings,
+} from "@/api/queries"
+import { icon, Meter, Mono, Muted, PageHeader, Panel, Pill, QueryView, SectionLabel, tap } from "@/components/kit"
+import { Molo } from "@/components/molo"
+import { NewDeviceForm } from "@/components/new-device"
 import { SupportCardSlot } from "@/components/support-card"
 import { Button } from "@/components/ui/button"
-import { agentRunning, deviceSubtitle, isAwake, stateView } from "@/lib/device"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { agentRunning, deviceSubtitle, isAwake, listPollMs, slotsLine, stateView, transitioning } from "@/lib/device"
+import { errorMessage } from "@/lib/errors"
 import { formatUptime, percent } from "@/lib/format"
 import { idle } from "@/lib/support-card"
 import { cn } from "@/lib/utils"
@@ -70,9 +87,85 @@ function Thumb({ form }: { form?: Device["form"] }) {
   )
 }
 
-export function DeviceCard({ device }: { device: Device }) {
+function RenameForm({ device, onDone }: { device: Device; onDone: () => void }) {
+  const rename = useRenameDevice()
+  const [name, setName] = useState(device.name)
+  return (
+    <form
+      className="flex flex-col gap-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        rename.mutate({ id: device.id, name: name.trim() }, { onSuccess: onDone })
+      }}
+    >
+      <Label htmlFor={`rename-${device.id}`}>New name</Label>
+      <Input
+        id={`rename-${device.id}`}
+        autoFocus
+        required
+        maxLength={64}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        className="h-11 rounded-xl"
+      />
+      {rename.isError && (
+        <Muted role="alert" className="text-danger">
+          {errorMessage(rename.error)}
+        </Muted>
+      )}
+      <div className="flex gap-2">
+        <Button type="submit" className={tap} disabled={rename.isPending || !name.trim()}>
+          Save
+        </Button>
+        <Button type="button" variant="outline" className={tap} onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function DeleteConfirm({ device, onDone }: { device: Device; onDone: () => void }) {
+  const remove = useDeleteDevice()
+  return (
+    <div
+      role="alertdialog"
+      aria-labelledby={`delete-${device.id}`}
+      className="flex flex-col gap-2 rounded-xl bg-danger-soft p-3.5"
+    >
+      <span id={`delete-${device.id}`} className="font-semibold text-danger">
+        Delete {device.name}?
+      </span>
+      <Muted className="text-[15px] text-foreground">
+        Its apps, accounts and files go away with it. This can&apos;t be undone.
+      </Muted>
+      {remove.isError && (
+        <Muted role="alert" className="text-danger">
+          {errorMessage(remove.error)}
+        </Muted>
+      )}
+      <div className="flex gap-2">
+        <Button
+          variant="destructive"
+          className={tap}
+          disabled={remove.isPending}
+          onClick={() => remove.mutate(device.id, { onSuccess: onDone })}
+        >
+          {remove.isPending ? "Deleting…" : "Delete"}
+        </Button>
+        <Button variant="outline" className={tap} onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function DeviceCard({ device, slots }: { device: Device; slots?: number }) {
   const power = usePower()
+  const [editing, setEditing] = useState<"rename" | "delete" | null>(null)
   const awake = isAwake(device.state)
+  const busy = transitioning(device.state) || power.isPending
   const unread = device.unread ?? 0
   const state = stateView[device.state]
   const agent = agentRunning(device) ? device.agent : undefined
@@ -89,11 +182,35 @@ export function DeviceCard({ device }: { device: Device }) {
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <h3 className="m-0 truncate text-lg font-semibold">{device.name}</h3>
-            {unread > 0 && <Pill tone="ink">{unread} unread</Pill>}
+            <div className="flex items-center gap-1">
+              {unread > 0 && <Pill tone="ink">{unread} unread</Pill>}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-11 rounded-xl"
+                    aria-label={`More for ${device.name}`}
+                  >
+                    <EllipsisIcon className="size-5" {...icon} />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onSelect={() => setEditing("rename")}>
+                    <PencilIcon {...icon} />
+                    Rename
+                  </DropdownMenuItem>
+                  <DropdownMenuItem variant="destructive" onSelect={() => setEditing("delete")}>
+                    <Trash2Icon {...icon} />
+                    Delete
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
           <span className="text-[13px] text-muted-foreground">{deviceSubtitle({ ...device, server: undefined })}</span>
           <div className="flex flex-wrap gap-1.5">
-            <Pill tone={state.tone}>
+            <Pill tone={state.tone} dot={transitioning(device.state)}>
               {device.state === "stopped" && <MoonIcon className="size-3.5" {...icon} />}
               {state.label}
             </Pill>
@@ -103,13 +220,12 @@ export function DeviceCard({ device }: { device: Device }) {
               </Pill>
             )}
           </div>
-          <span className="text-[13px] text-muted-foreground">
-            {device.ramGb !== undefined && `RAM ${device.ramGb} GB · `}
-            {awake ? "encoder on while watched" : "starts in about 10 s"}
-          </span>
+          {device.state === "failed" && device.reason && (
+            <span className="text-[13px] text-danger">{device.reason}</span>
+          )}
         </div>
       </div>
-      {agent && last ? (
+      {agent && last && (
         <div className="flex flex-col gap-1.5 rounded-xl bg-agent-soft px-3.5 py-3">
           <div className="flex items-center justify-between gap-2 text-[13px] font-semibold text-agent">
             <span className="flex items-center gap-1.5">
@@ -121,11 +237,13 @@ export function DeviceCard({ device }: { device: Device }) {
           <p className="m-0 text-[15px]">{last.note}</p>
           <code className="font-mono text-[13px] text-agent">{last.action}</code>
         </div>
-      ) : (
-        <p className="m-0 text-[13px] text-muted-foreground">
-          {device.lastUsedAt ? `Last used ${device.lastUsedAt}` : "Idle"} ·{" "}
-          {unread > 0 ? `${unread} unread notifications` : "No unread notifications"}
-        </p>
+      )}
+      {editing === "rename" && <RenameForm device={device} onDone={() => setEditing(null)} />}
+      {editing === "delete" && <DeleteConfirm device={device} onDone={() => setEditing(null)} />}
+      {power.isError && (
+        <Muted role="alert" className="text-danger">
+          {errorMessage(power.error, slots)}
+        </Muted>
       )}
       <div className="flex gap-2">
         <Button asChild className={cn(tap, "flex-1")}>
@@ -133,22 +251,25 @@ export function DeviceCard({ device }: { device: Device }) {
             Open
           </Link>
         </Button>
-        <Button
-          variant="outline"
-          className={cn(tap, "flex-1 font-medium")}
-          disabled={awake || power.isPending}
-          onClick={() => power.mutate({ id: device.id, action: "wake" })}
-        >
-          Wake
-        </Button>
-        <Button
-          variant="outline"
-          className={cn(tap, "flex-1 font-medium")}
-          disabled={!awake || power.isPending}
-          onClick={() => power.mutate({ id: device.id, action: "sleep" })}
-        >
-          Sleep
-        </Button>
+        {awake ? (
+          <Button
+            variant="outline"
+            className={cn(tap, "flex-1 font-medium")}
+            disabled={busy}
+            onClick={() => power.mutate({ id: device.id, action: "sleep" })}
+          >
+            Sleep
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            className={cn(tap, "flex-1 font-medium")}
+            disabled={busy}
+            onClick={() => power.mutate({ id: device.id, action: "wake" })}
+          >
+            {device.state === "failed" ? "Try again" : "Wake"}
+          </Button>
+        )}
       </div>
     </article>
   )
@@ -190,11 +311,33 @@ export function ActivityTable({ limit }: { limit?: number }) {
   )
 }
 
+function FirstDevice() {
+  return (
+    <Panel className="flex flex-wrap items-start gap-8 p-6 sm:p-8">
+      <div className="flex max-w-[40ch] flex-[1_1_260px] flex-col gap-3">
+        <Molo pose="wave" size={96} />
+        <h2 className="m-0 text-xl font-bold">Create your first device</h2>
+        <p className="m-0 text-[15px] text-muted-foreground">
+          A device is a phone that lives on this server. It keeps its apps, accounts and files between visits. Use it
+          from any browser, or let an AI agent work on it while you watch.
+        </p>
+      </div>
+      <div className="min-w-0 flex-[1_1_320px]">
+        <NewDeviceForm submitLabel="Create and open" />
+      </div>
+    </Panel>
+  )
+}
+
 export function DevicesPage() {
   const host = useHost()
   const server = useServer()
-  const devices = useDevices()
+  const settings = useSettings().data
+  const devices = useDevices(listPollMs)
+  const [creating, setCreating] = useState(false)
   const list = devices.data ?? []
+  const fixtures = mode === "fixtures"
+  const slots = settings?.devices?.slots.total
   const busy = {
     ...idle,
     agentRunning: list.some(agentRunning),
@@ -202,6 +345,7 @@ export function DevicesPage() {
     onboarding: devices.isSuccess && list.length === 0,
     error: devices.isError,
   }
+  const empty = devices.isSuccess && list.length === 0
   return (
     <>
       <PageHeader
@@ -210,60 +354,62 @@ export function DevicesPage() {
           server.data && (
             <>
               {list.length} {list.length === 1 ? "device" : "devices"} on <Mono>{server.data.name}</Mono>
+              {settings?.devices && ` · ${slotsLine(settings.devices)}`}
               {host.data && ` · ${host.data.plan}, ${host.data.arch}`}
             </>
           )
         }
         actions={
-          <>
-            <Button variant="outline" className={tap}>
-              <SmartphoneNfcIcon {...icon} />
-              Pair a phone
-            </Button>
-            <Button className={tap}>
-              <PlusIcon {...icon} />
-              New device
-            </Button>
-          </>
+          !empty && (
+            <>
+              {fixtures && (
+                <Button variant="outline" className={tap}>
+                  <SmartphoneNfcIcon {...icon} />
+                  Pair a phone
+                </Button>
+              )}
+              <Button className={tap} onClick={() => setCreating(true)} disabled={creating}>
+                <PlusIcon {...icon} />
+                New device
+              </Button>
+            </>
+          )
         }
       />
       {host.data && <HostStrip host={host.data} />}
+      {creating && !empty && (
+        <Panel aria-label="New device" className="max-w-[560px]">
+          <NewDeviceForm onCancel={() => setCreating(false)} />
+        </Panel>
+      )}
       <section aria-labelledby="devices-label" className="flex flex-col gap-3">
         <SectionLabel id="devices-label">On this server</SectionLabel>
         <QueryView query={devices}>
-          {(items) => (
-            <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-4">
-              {items.map((d) => (
-                <DeviceCard key={d.id} device={d} />
-              ))}
-              <button
-                type="button"
-                className="flex min-h-48 flex-col items-center justify-center gap-2 rounded-2xl border-[1.5px] border-dashed border-border bg-transparent p-5 text-foreground hover:bg-card"
-              >
-                <span className="flex size-11 items-center justify-center rounded-xl bg-primary-soft text-primary">
-                  <PlusIcon className="size-5" {...icon} />
-                </span>
-                <span className="font-semibold">New device</span>
-                {host.data && (
-                  <span className="text-[13px] text-muted-foreground">
-                    Room for about {host.data.roomForDevices} more at 2 GB each
-                  </span>
-                )}
-              </button>
-            </div>
-          )}
+          {(items) =>
+            items.length === 0 ? (
+              <FirstDevice />
+            ) : (
+              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-4">
+                {items.map((d) => (
+                  <DeviceCard key={d.id} device={d} slots={slots} />
+                ))}
+              </div>
+            )
+          }
         </QueryView>
         <SupportCardSlot page="devices" busy={busy} />
       </section>
-      <section aria-labelledby="activity-label" className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <SectionLabel id="activity-label">Recent agent activity</SectionLabel>
-          <Link to="/activity" className="text-[15px] font-medium">
-            View all
-          </Link>
-        </div>
-        <ActivityTable limit={5} />
-      </section>
+      {fixtures && (
+        <section aria-labelledby="activity-label" className="flex flex-col gap-3">
+          <div className="flex items-center justify-between">
+            <SectionLabel id="activity-label">Recent agent activity</SectionLabel>
+            <Link to="/activity" className="text-[15px] font-medium">
+              View all
+            </Link>
+          </div>
+          <ActivityTable limit={5} />
+        </section>
+      )}
     </>
   )
 }

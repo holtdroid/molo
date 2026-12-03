@@ -140,19 +140,9 @@ export type StorageInfo = {
   snapshots: Snapshot[]
 }
 
-export type NotificationTarget = { id: string; name: string; channel: string }
-
-export type Settings = {
-  server: string
-  devices: number
-  version: string
-  mcpUrl: string
-  agentActive: boolean
-  approvals: { payments: boolean; messages: boolean; installs: boolean }
-  notifications: NotificationTarget[]
-  relay?: string
-  retention: { daily: number; weekly: number; reserveGb: number; backup: string; lastUpload?: string }
-}
+export type Settings = Schemas["Settings"]
+export type DeviceInfo = Schemas["Info"]
+export type NewDevice = Schemas["Spec"]
 
 export type IntegrationsPatch = Schemas["SetIntegrationsRequest"]
 

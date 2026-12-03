@@ -72,6 +72,7 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | Метод и путь | Доступ | Что делает |
 |---|---|---|
 | `GET /api/v1/server` | все | Имя, версия, тип базы, `integrations` |
+| `GET /api/v1/settings` | владелец | Версия, тип базы, `publicUrl`, `mcpUrl`; `devices` — слоты провайдера (`used`/`total`, занятые — `busy`), версии системы для нового устройства (`versions`, новейшая первой) и `defaultVersion`. Провайдер не отвечает — `devices` нет, `devicesError: unreachable`; без расширения Devices — `unsupported` |
 | `GET /api/v1/auth` | все | `setupRequired`, `passwordSet`, `passkeys`, `signedIn` |
 | `POST /api/v1/auth/setup` | токен ссылки | Пароль по ссылке setup или recover, вход |
 | `POST /api/v1/auth/login` | все | Вход паролем |
@@ -87,8 +88,9 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `POST /api/v1/identity/generate` | владелец | Новая фраза для `MOLO_IDENTITY`, сервер её не хранит |
 | `GET /api/v1/integrations` | владелец | Состояние интеграций |
 | `PUT /api/v1/integrations` | владелец | `{achievements}`; 403 при `MOLO_INTEGRATIONS=off` |
-| `GET /api/v1/devices`, `POST /api/v1/devices` | владелец | Список; создать `{name, mode: always-on \| on-demand}` (always-on сразу запускается; не запустился — устройство удаляется, 409 при нехватке слотов) |
+| `GET /api/v1/devices`, `POST /api/v1/devices` | владелец | Список; создать `{name, mode: always-on \| on-demand, android?}` (`android` — одна из `versions` из `/api/v1/settings`, иначе 422; без него — версия по умолчанию; always-on сразу запускается; не запустился — устройство удаляется, 409 при нехватке слотов) |
 | `GET /api/v1/devices/{id}`, `DELETE /api/v1/devices/{id}` | владелец | Устройство; удалить вместе с данными |
+| `PATCH /api/v1/devices/{id}` | владелец | Переименовать `{name}`; остальная спека у провайдера не меняется (`PUT /v1/devices/{id}` с той же спекой и новым именем) |
 | `POST /api/v1/devices/{id}/wake`, `…/sleep` | владелец | Запустить (ответ обычно `starting`), остановить с сохранением данных |
 | `GET /api/v1/mcp/tokens` | владелец | Токены MCP |
 | `POST /api/v1/mcp/tokens` | недавний | Создать `{name, preset: assistant \| viewer}` → `{token, secret}`, секрет только в этом ответе. Токен переживает выход, смену пароля и recovery, поэтому старой cookie его не выпустить |
@@ -109,7 +111,8 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 `devices.Client` ходит в расширение Devices контракта Provider holtdroid (`/v1/devices`, `contract.ProviderClient`). **Источник истины — провайдер**: у сервера нет своего списка устройств, каждый запрос UI API идёт к провайдеру, поэтому всё работает и с `database.type: memory`.
 
 - id устройства — 12 hex-символов (подходит под `^[a-z0-9][a-z0-9-]{0,62}$` контракта); владелец в спеке — `owner`. Устройства других владельцев на том же провайдере сервер не видит (404).
-- Создание — `PUT /v1/devices/{id}` со спекой `{name, owner: "owner", mode, android, screen}`; always-on сразу получает `POST …/start`. Провайдер без `Capabilities.devices` — 501.
+- Создание — `PUT /v1/devices/{id}` со спекой `{name, owner: "owner", mode, android, screen}`; always-on сразу получает `POST …/start`. Провайдер без `Capabilities.devices` — 501. `android` — версия из запроса, если провайдер её предлагает (`Capabilities.versions`), иначе `devices.android` конфигурации или новейшая у провайдера.
+- Слоты для панели — `GET /v1/capacity` провайдера: всего — число слотов, занято — слоты в `busy`.
 - wake — `POST /v1/devices/{id}/start`, sleep — `…/stop` (данные `/data` остаются), удаление — `DELETE /v1/devices/{id}` вместе с данными.
 - Ответ UI API: `{id, name, mode, state, reason?, android?, screenId?, agentPath, createdAt, startedAt?}`. `state` — `stopped|starting|running|stopping|failed` из `contract.RunState` текущего Run; `startedAt` — начало Run; `mode` `scheduled` чужих клиентов показывается как `on-demand`; `agentPath` — `/d/{id}/agent`.
 - Нет места у провайдера — 409; провайдер недоступен — 500.
@@ -152,13 +155,27 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 
 `web/embed.go` встраивает `web/dist` (`go:embed all:dist`); `web/dist/.keep` лежит в git (и копируется из `web/public` при сборке), так что `go build` работает и без собранной панели — тогда `/` отвечает 404 «not built». `make build` сначала собирает панель. Раздача (`server.UIHandler`): файлы как есть, `assets/*` (имена с хешем) — `Cache-Control: public, max-age=31536000, immutable`, остальное — `no-cache`; любой другой путь — `index.html` для клиентских маршрутов, кроме `/api/…` (404).
 
+Первый запуск: ссылка setup → `/setup` (passkey и/или пароль) → `/devices`. Пока устройств нет, там вместо списка — объяснение, что такое устройство, и форма создания (`components/new-device.tsx`): имя (по умолчанию «My device»), «Always on» или «On demand» (по умолчанию on-demand), версия системы — только если `GET /api/v1/settings` предлагает больше одной. После создания открывается страница устройства, и она будит on-demand устройство (always-on уже запускается при создании).
+
+Ошибки API нигде не показываются сырыми: `web/src/lib/errors.ts` превращает статус и тело ответа (`detail`, первая ошибка валидации; HTML, JSON-текст и «internal server error» отбрасываются) в фразу. 409 «no free slot» — «All N slots are busy — put a device to sleep or raise MOLO_SLOTS.» (N — из `/api/v1/settings`, где он известен), 501 — провайдер без устройств, 500 — «проверьте molo provider и логи», 502–504 и обрыв сети — свои фразы; отказ passkey (`NotAllowedError`) — тоже.
+
+Список устройств (`pages/devices.tsx`): плашка состояния, Wake/Sleep (у `failed` — «Try again»), меню «⋯» с Rename (`PATCH`) и Delete с подтверждением в карточке. Список опрашивается раз в 1,5 с, только пока какое-то устройство в `starting`/`stopping`. В подзаголовке — слоты (`1 of 4 slots in use`). Плитки хоста, «Pair a phone» и последняя активность агентов показываются только в режиме фикстур: их API ещё нет.
+
 Страница устройства (`web/src/pages/device.tsx`, `components/device-screen.tsx`):
 
-- экран — `DeviceScreen` из `@holtdroid/device-screen` с `agentBase` = `agentPath` устройства (`/d/{id}/agent`): WebSocket `/d/{id}/agent/display/scrcpy` того же origin, авторизация — cookie `molo_session`, токена нет. Управление включено, клавиатура в режиме `text`; кнопки «назад», «домой», «недавние» идут через канал управления scrcpy, поворот — `POST /d/{id}/agent/v1/device/actions/rotate-right`, вставка — буфер обмена браузера в `paste` scrcpy; скриншот берётся с кадра на canvas. Всё это уже в allowlist «Прокси к агенту»;
-- открытие страницы один раз будит остановленное on-demand устройство (`POST /api/v1/devices/{id}/wake`; ref не даёт StrictMode вызвать его дважды); устройство, усыплённое на этой же странице, и always-on в `stopped` показывают «Asleep» с кнопкой Wake, `failed` — `reason` (или ошибку wake) и «Try again» (снова wake);
+- экран — `DeviceScreen` из `@holtdroid/device-screen` с `agentBase` = `agentPath` устройства (`/d/{id}/agent`): WebSocket `/d/{id}/agent/display/scrcpy` того же origin, авторизация — cookie `molo_session`, токена нет. Всё ниже уже в allowlist «Прокси к агенту»;
+- панель кнопок: «назад», «домой», «недавние» и кнопка питания (`AndroidKeyCode.Power`) — через канал управления scrcpy; громкость — `POST …/v1/device/actions/volume-up|volume-down`, поворот влево и вправо — `…/rotate-left|rotate-right`; режим клавиатуры `text` (символы вводятся текстом, любая раскладка) или `uhid` (виртуальная USB-клавиатура, раскладка устройства) — выбор помнится в `localStorage` (`molo.keyboard`); «Copy from the device» — `GET …/v1/clipboard` в буфер браузера, «Paste to the device» — буфер браузера в `paste` scrcpy; скриншот — кадр с canvas; полный экран;
+- звук — `useAudioStream` по `/d/{id}/agent/display/audio`, по умолчанию выключен, выбор помнится для каждого устройства (`localStorage` `molo.audio.<id>`). Включение кнопкой — жест пользователя, звук стартует сразу. Если звук был включён раньше, а браузер не разрешает autoplay (`audioAutoplayAllowed`), поток ждёт первого касания или клавиши на странице, и в статусе написано «tap to hear sound». Браузер без WebCodecs-аудио кнопку не видит; устройство, которое не отдаёт звук, — сообщение и выключение;
+- на телефоне (уже `md`) боковое меню на странице устройства скрыто, экран занимает всю высоту окна (`100dvh`) с отступами `safe-area-inset-*` (`viewport-fit=cover`), панель кнопок — внизу: «назад», «домой», «недавние», звук и «⋯» с остальным. Касания идут как pointer-события (`touch-action: none` на canvas);
+- открытие страницы один раз будит остановленное on-demand устройство (`POST /api/v1/devices/{id}/wake`; ref не даёт StrictMode вызвать его дважды); устройство, усыплённое на этой же странице, и always-on в `stopped` показывают «Asleep» с кнопкой Wake, `failed` — `reason` (или ошибку wake, например про занятые слоты) и «Try again» (снова wake);
 - пока устройство `starting`/`stopping`, панель опрашивает `GET /api/v1/devices/{id}` раз в секунду, запущенное — раз в 10 с, остановленное и упавшее не опрашивает; экран подключается только в `running`, новый Run (`startedAt`) — новое подключение, и статус прошлого подключения к нему не относится;
-- вкладка Agent читает SSE активности; закрытый поток (ответ не 200, например 502 во время рестарта) переподключается сам с паузой 1 → 30 с и `?since=<последний id>`. Состояние паузы — `GET …/agent-control`: события `control` обновляют его, а каждое (пере)подключение потока перечитывает, так что после рестарта сервера панель не показывает старую паузу;
-- состояния поверх экрана — чистая функция `screenPhase`/`overlayFor` в `web/src/lib/screen.ts` (тесты рядом); в режиме фикстур (`VITE_MOLO_API=fixtures`, по умолчанию в `vite dev`) экран не подключается и показывает «Preview mode»;
+- вкладка Agent читает SSE активности; закрытый поток (ответ не 200, например 502 во время рестарта) переподключается сам с паузой 1 → 30 с и `?since=<последний id>`. Состояние паузы — `GET …/agent-control`: события `control` обновляют его, а каждое (пере)подключение потока перечитывает, так что после рестарта сервера панель не показывает старую паузу. Остальные вкладки (Location, Sensors, Files, DevTools, Frida) и кнопка Snapshot — только в режиме фикстур;
+- состояния поверх экрана — чистая функция `screenPhase`/`overlayFor` в `web/src/lib/screen.ts` (тесты рядом); в режиме фикстур (`VITE_MOLO_API=fixtures`, по умолчанию в `vite dev`) экран не подключается и показывает «Preview mode»; сценарий `first-run` начинается без устройств.
+
+Настройки (`pages/settings.tsx`) читают `GET /api/v1/settings`: раздел Server (версия, адрес, слоты и подсказка про `MOLO_SLOTS`, версии системы, тип базы с предупреждением для `memory`, ссылки на `/api/docs` и `/api/openapi.json`), MCP (адрес `mcpUrl`, токены, готовые конфиги для Claude Desktop через `mcp-remote`, Cursor, VS Code, Claude Code и прочих клиентов — `web/src/lib/mcp.ts`, с заглушкой `<your token>` в заголовке `Authorization`; после создания токена секрет и эти конфиги показываются вместе, у каждого — кнопка Copy) и Sign-in. Макетные разделы Approvals, Notifications и Storage убраны до появления их API.
+
+Строки интерфейса не называют платформу, формат пакетов и эмулятор (позиционирование в сторах, [plan.md](plan.md) §6): `web/src/lib/store-words.test.ts` проверяет все исходники `web/src` (кроме тестов и сгенерированных типов).
+
 - `make web-dev` проксирует `/api`, `/mcp` и `/d` (с WebSocket) на `MOLO_DEV_BACKEND`.
 
 ## Деплой (`deploy/compose.yaml`, `images/Dockerfile`)
@@ -211,7 +228,8 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 ## Ещё не сделано
 
 - Снапшоты устройств (провайдеры holtdroid пока отвечают 501), eco/idle и расписания, кэш устройств в sqlite.
-- Маршруты агента для нативных клиентов, звук экрана в панели.
+- Маршруты агента для нативных клиентов.
+- В панели: смена режима устройства, снапшоты, вкладки Location/Sensors/Files/DevTools, хост-метрики и общая лента активности (их API ещё нет).
 - `doctor` как публичная библиотека holtdroid (сейчас — `internal/doctor` в molo), проверка autocert, reflink и systemd-юнит, запускающий `doctor` при загрузке.
 - MCP за пределами MVP: `molo_skill`, подтверждения, список запрета, веб/CDP, capabilities кроме `screen` и `input`, журнал активности в sqlite, stdio-мост.
 - Слияние ID в Hub (`POST /v1/merges`), удаление и экспорт данных в Hub, relay, проверка обновлений; счётчики уведомлений, экрана, MCP, навыков и снапшотов — вместе с этими функциями.

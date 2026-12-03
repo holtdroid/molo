@@ -4,6 +4,8 @@ import screenPackage from "../../vendor/device-screen/package.json"
 import type { DeviceMode, DeviceState } from "@/api/types"
 import {
   agentBase,
+  deviceAction,
+  deviceClipboard,
   devicePollMs,
   overlayFor,
   type PhaseInput,
@@ -113,4 +115,38 @@ describe("device-screen peers", () => {
     "%s is pinned to %s",
     (name, version) => expect(deps[name]).toBe(version),
   )
+})
+
+describe("agent calls", () => {
+  const calls: { url: string; method?: string }[] = []
+  const reply = (status: number, body?: unknown) => async (url: string, init?: RequestInit) => {
+    calls.push({ url, method: init?.method })
+    return new Response(body === undefined ? null : JSON.stringify(body), { status })
+  }
+
+  test.each([
+    ["volume-up", 204, true],
+    ["rotate-left", 204, true],
+    ["volume-down", 403, false],
+  ] as const)("%s → %d", async (action, status, ok) => {
+    calls.length = 0
+    const got = deviceAction("/d/x/agent", action, reply(status)).then(
+      () => true,
+      () => false,
+    )
+    expect(await got).toBe(ok)
+    expect(calls).toEqual([{ url: `/d/x/agent/v1/device/actions/${action}`, method: "POST" }])
+  })
+
+  test.each([
+    [200, { text: "hello" }, "hello"],
+    [200, { text: 3 }, ""],
+    [200, {}, ""],
+  ])("clipboard %d %o", async (status, body, want) => {
+    expect(await deviceClipboard("/d/x/agent", reply(status, body))).toBe(want)
+  })
+
+  test("clipboard error", async () => {
+    expect(await deviceClipboard("/d/x/agent", reply(409)).catch(() => "failed")).toBe("failed")
+  })
 })

@@ -15,6 +15,7 @@ import { linkToken } from "@/lib/link-token"
 import { defaultPasskeyName } from "@/lib/passkey-name"
 import { passwordProblem } from "@/lib/password"
 import { cn } from "@/lib/utils"
+import { errorMessage } from "@/lib/errors"
 
 export type LinkKind = "setup" | "recover"
 
@@ -52,7 +53,7 @@ function PasskeyStep() {
       </Button>
       {add.isError && (
         <Muted role="alert" className="text-center text-danger">
-          {add.error.message}
+          {errorMessage(add.error)}
         </Muted>
       )}
     </AuthLayout>
@@ -147,7 +148,7 @@ export function SetupPage({ kind }: { kind: LinkKind }) {
       </form>
       {error && (
         <Muted role="alert" className="text-center text-danger">
-          {error.message}
+          {errorMessage(error)}
         </Muted>
       )}
     </AuthLayout>

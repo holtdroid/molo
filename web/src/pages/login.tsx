@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { cn } from "@/lib/utils"
+import { errorMessage } from "@/lib/errors"
 
 export function LoginPage() {
   const auth = useAuth()
@@ -67,7 +68,7 @@ export function LoginPage() {
       </form>
       {error && (
         <Muted role="alert" className="text-center text-danger">
-          {error.message}
+          {errorMessage(error)}
         </Muted>
       )}
       <Muted className="text-center">Locked out? Run molo owner recover on the server.</Muted>

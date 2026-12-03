@@ -1,4 +1,5 @@
 import createClient from "openapi-fetch"
+import { apiMessage } from "@/lib/errors"
 import type { VariantId } from "@/lib/support-card"
 import { ApiError, type MoloApi, type ReminderInputs } from "./api"
 import type { pendingPaths } from "./pending"
@@ -11,13 +12,26 @@ import type {
   Reminders,
 } from "./types"
 
-type Result<T> = { data?: T; error?: ErrorModel; response: Response }
+type Result<T> = { data?: T; error?: ErrorModel | string; response: Response }
 
 function done({ error, response }: Result<unknown>): void {
   if (error !== undefined || !response.ok) {
-    throw new ApiError(response.status, error?.detail ?? error?.title ?? response.statusText)
+    throw new ApiError(response.status, apiMessage(response.status, error))
   }
 }
+
+type RequestFetch = (input: Request) => Promise<Response>
+
+export const reachableFetch =
+  (inner: RequestFetch = (r) => globalThis.fetch(r)): RequestFetch =>
+  async (input) => {
+    try {
+      return await inner(input)
+    } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") throw e
+      throw new ApiError(0, apiMessage(0))
+    }
+  }
 
 function data<T>(result: Result<T>): T {
   done(result)
@@ -93,8 +107,9 @@ export function watchEvents(
 }
 
 export function createHttpApi(baseUrl = ""): MoloApi {
-  const c = createClient<paths>({ baseUrl, credentials: "same-origin" })
-  const p = createClient<pendingPaths>({ baseUrl, credentials: "same-origin" })
+  const fetch = reachableFetch()
+  const c = createClient<paths>({ baseUrl, credentials: "same-origin", fetch })
+  const p = createClient<pendingPaths>({ baseUrl, credentials: "same-origin", fetch })
 
   return {
     auth: async () => data(await c.GET("/api/v1/auth")),
@@ -120,6 +135,11 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     server: async () => data(await c.GET("/api/v1/server")),
     devices: async () => data(await c.GET("/api/v1/devices")) ?? [],
     device: async (deviceId) => data(await c.GET("/api/v1/devices/{id}", id(deviceId))),
+    settings: async () => data(await c.GET("/api/v1/settings")),
+    createDevice: async (spec) => data(await c.POST("/api/v1/devices", { body: spec })),
+    renameDevice: async (deviceId, name) =>
+      data(await c.PATCH("/api/v1/devices/{id}", { ...id(deviceId), body: { name } })),
+    deleteDevice: async (deviceId) => done(await c.DELETE("/api/v1/devices/{id}", id(deviceId))),
     power: async (deviceId, action) =>
       data(
         action === "wake"
@@ -148,7 +168,6 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     skills: async () => data(await p.GET("/api/v1/skills")),
     inbox: async () => data(await p.GET("/api/v1/inbox")),
     storage: async () => data(await p.GET("/api/v1/storage")),
-    settings: async () => data(await p.GET("/api/v1/settings")),
     achievements: async () => data(await c.GET("/api/v1/achievements")),
     syncAchievements: async () => data(await c.POST("/api/v1/achievements/sync")),
     lastBatch: async () => data(await c.GET("/api/v1/achievements/last-batch")),

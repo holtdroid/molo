@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { Device } from "@/api/types"
-import { deviceSubtitle, isAwake } from "./device"
+import { defaultDeviceName, deviceSubtitle, isAwake, listPollMs, slotsLine, versionLabel } from "./device"
 
 describe("isAwake", () => {
   test.each([
@@ -29,5 +29,41 @@ describe("deviceSubtitle", () => {
       "Device image 16 · Always on · lab.example.dev",
     ],
     ["on demand", { ...base, mode: "on-demand" as const }, "On demand"],
+    ["with a version", { ...base, android: "15" }, "Version 15 · Always on"],
   ])("%s", (_, d, want) => expect(deviceSubtitle(d)).toBe(want))
+})
+
+describe("listPollMs", () => {
+  test.each([
+    [undefined, false],
+    [[], false],
+    [[{ state: "running" }, { state: "stopped" }], false],
+    [[{ state: "running" }, { state: "starting" }], 1500],
+    [[{ state: "stopping" }], 1500],
+    [[{ state: "failed" }], false],
+  ] as const)("%o", (list, want) => expect(listPollMs(list as never)).toBe(want))
+})
+
+describe("slotsLine", () => {
+  test.each([
+    [undefined, undefined],
+    [{ slots: { used: 1, total: 4 }, versions: [] }, "1 of 4 slots in use"],
+    [{ slots: { used: 0, total: 1 }, versions: [] }, "0 of 1 slot in use"],
+  ])("%o", (info, want) => expect(slotsLine(info)).toBe(want))
+})
+
+describe("versionLabel", () => {
+  test.each([
+    ["16", "Version 16 (newest)"],
+    ["14", "Version 14"],
+  ])("%s", (v, want) => expect(versionLabel(v, { versions: ["16", "15", "14"] })).toBe(want))
+})
+
+describe("defaultDeviceName", () => {
+  test.each([
+    [[], "My device"],
+    [[{ name: "Work" }], "My device"],
+    [[{ name: "My device" }], "My device 2"],
+    [[{ name: "My device" }, { name: "My device 2" }], "My device 3"],
+  ])("%o", (list, want) => expect(defaultDeviceName(list)).toBe(want))
 })

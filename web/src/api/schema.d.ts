@@ -251,7 +251,7 @@ export interface paths {
         delete: operations["deleteDevice"];
         options?: never;
         head?: never;
-        patch?: never;
+        patch: operations["renameDevice"];
         trace?: never;
     };
     "/api/v1/devices/{id}/activity": {
@@ -501,6 +501,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getServer"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getSettings"];
         put?: never;
         post?: never;
         delete?: never;
@@ -815,6 +831,13 @@ export interface components {
             id: string;
             phrase: string;
         };
+        Info: {
+            /** @description what a new device runs when it names no version */
+            defaultVersion?: string;
+            slots: components["schemas"]["Slots"];
+            /** @description versions a new device can run, newest first; empty when the provider offers no choice */
+            versions: string[];
+        };
         LastBatch: {
             /**
              * Format: uri
@@ -936,6 +959,15 @@ export interface components {
             now: number;
             support: components["schemas"]["Support"];
         };
+        RenameDeviceRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/RenameDeviceRequest.json
+             */
+            readonly $schema?: string;
+            name: string;
+        };
         ServerInfo: {
             /**
              * Format: uri
@@ -971,6 +1003,24 @@ export interface components {
             readonly $schema?: string;
             password: string;
         };
+        Settings: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Settings.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            database: "memory" | "sqlite";
+            /** @description slots and versions; missing while the provider doesn't answer */
+            devices?: components["schemas"]["Info"];
+            /** @enum {string} */
+            devicesError?: "unreachable" | "unsupported";
+            mcpUrl: string;
+            /** @description origin of the panel, from publicUrl */
+            publicUrl: string;
+            version: string;
+        };
         SetupRequest: {
             /**
              * Format: uri
@@ -982,6 +1032,12 @@ export interface components {
             /** @description the token from the link's #token= fragment */
             token: string;
         };
+        Slots: {
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            used: number;
+        };
         Spec: {
             /**
              * Format: uri
@@ -989,6 +1045,8 @@ export interface components {
              * @example https://example.com/api/schemas/Spec.json
              */
             readonly $schema?: string;
+            /** @description one of the versions in GET /api/v1/settings; empty takes the server's default */
+            android?: string;
             /**
              * @description defaults to always-on
              * @enum {string}
@@ -1665,6 +1723,41 @@ export interface operations {
             };
         };
     };
+    renameDevice: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenameDeviceRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     deviceActivity: {
         parameters: {
             query?: {
@@ -2218,6 +2311,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Settings"];
                 };
             };
             /** @description Error */
