@@ -8,7 +8,9 @@ import {
   reminderVariants,
   type ReminderContext,
   type ReminderMemory,
+  type VariantId,
 } from "./support-card"
+import sharedCasesJson from "./support-card.cases.json"
 
 const DAY = 24 * 60 * 60 * 1000
 const firstRunAt = Date.UTC(2026, 0, 1)
@@ -163,5 +165,55 @@ describe("reminderVariants", () => {
 
   test.each(reminderVariants.map((v) => [v.id, v] as const))("variant %i text fits 140 characters", (_, v) => {
     expect(v.text.replace("{device}", "Pixel-ish 6.1″").length).toBeLessThanOrEqual(140)
+  })
+})
+
+type SharedCase = {
+  name: string
+  integrations?: "on" | "off"
+  achievements?: boolean
+  firstRunAt?: number
+  support?: { oneTimeAt?: number; subscription: "active" | "inactive" | null }
+  busy?: boolean
+  milestones?: { variant: number; at: number }[]
+  memory?: Partial<Omit<ReminderMemory, "variantShownAt">> & { variantShownAt?: Record<string, number> }
+  want: { show: boolean; reason?: string; variant?: number }
+}
+
+describe("cases shared with internal/reminders", () => {
+  const days = (n: number | undefined) => (n === undefined ? undefined : n * DAY)
+  const sharedCases = sharedCasesJson as SharedCase[]
+  test.each(sharedCases.map((c) => [c.name, c] as const))("%s", (_, c) => {
+    const m = c.memory ?? {}
+    const ctx: ReminderContext = {
+      ...base,
+      now: 100 * DAY,
+      firstRunAt: days(c.firstRunAt ?? 0) ?? 0,
+      integrations: c.integrations ?? "on",
+      achievements: c.achievements ?? true,
+      support: c.support
+        ? { subscription: c.support.subscription, oneTimeAt: days(c.support.oneTimeAt) }
+        : { subscription: null },
+      busy: { ...idle, agentRunning: c.busy ?? false },
+      milestones: (c.milestones ?? [{ variant: 4, at: 99 }]).map((x) => ({
+        variant: x.variant as VariantId,
+        at: x.at * DAY,
+      })),
+      memory: {
+        ...emptyMemory,
+        ...m,
+        lastShownAt: days(m.lastShownAt),
+        snoozedUntil: days(m.snoozedUntil),
+        variantShownAt: Object.fromEntries(
+          Object.entries(m.variantShownAt ?? {}).map(([k, v]) => [k, v * DAY]),
+        ) as ReminderMemory["variantShownAt"],
+      },
+    }
+    const d = decideReminder(ctx)
+    if (c.want.show) {
+      expect(d.show && d.variant.id).toBe(c.want.variant as never)
+    } else {
+      expect(d).toEqual({ show: false, reason: c.want.reason } as never)
+    }
   })
 })
