@@ -36,7 +36,7 @@ const (
 
 const instructions = `Molo MCP drives the owner's Android devices.
 - molo_help: catalog, exact action and step schemas, selector syntax. Call it when unsure.
-- molo_look: read-only: devices, ui (element tree with eN refs), screen (screenshot), state, apps, activity.
+- molo_look: read-only: devices, ui (element tree with eN refs), screen (screenshot), codes (QR and barcodes decoded), images, state, apps, activity.
 - molo_do: a batch of steps on one device (tap, type, swipe, keys, launch, wait_for) with observe=diff.
 
 Rules:
@@ -66,6 +66,7 @@ type Options struct {
 	WakeTimeout time.Duration
 	Budget      time.Duration
 	Poll        time.Duration
+	CodeBudget  time.Duration
 	OnWake      func(ctx context.Context, before, after devices.Device)
 	Version     string
 }
@@ -155,12 +156,13 @@ type HelpInput struct {
 
 type LookInput struct {
 	Common
-	Action   string `json:"action" jsonschema:"devices | ui | screen | state | apps | activity"`
+	Action   string `json:"action" jsonschema:"devices | ui | screen | codes | images | state | apps | activity"`
 	Find     string `json:"find,omitempty" jsonschema:"ui: keep nodes whose text, description, id or class contains this; apps: package names containing this"`
 	MaxNodes int    `json:"maxNodes,omitempty" jsonschema:"ui: node limit, default 150"`
 	MaxSize  int    `json:"maxSize,omitempty" jsonschema:"screen: longest side in pixels, default 1024, at most 1568"`
 	Format   string `json:"format,omitempty" jsonschema:"screen: jpeg (default) or png"`
 	Limit    int    `json:"limit,omitempty" jsonschema:"activity: events, default 30"`
+	Region   string `json:"region,omitempty" jsonschema:"codes: read only here: a selector (e12, id=qr) or x,y,w,h in device pixels"`
 }
 
 type DoInput struct {
@@ -191,7 +193,7 @@ func (s *Server) server(c caller) *sdk.Server {
 		sdk.AddTool(srv, &sdk.Tool{
 			Name:        "molo_look",
 			Title:       "Look at Molo devices",
-			Description: "Read-only: devices, ui tree with eN refs, screen (screenshot), state, installed apps, activity. Call molo_help look for parameters." + untrustedNote,
+			Description: "Read-only: devices, ui tree with eN refs, screen (screenshot), codes (QR codes and barcodes decoded from the screen), images (image nodes), state, installed apps, activity. Call molo_help look for parameters." + untrustedNote,
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &falseHint},
 		}, func(ctx context.Context, _ *sdk.CallToolRequest, in LookInput) (*sdk.CallToolResult, any, error) {
 			return s.look(ctx, c, in), nil, nil
