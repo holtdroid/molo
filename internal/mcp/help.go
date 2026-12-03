@@ -19,10 +19,15 @@ var topics = []topic{
   devices                         → [{id, name, state, mode}]
   ui      {find?, maxNodes?=150}  → element tree, one line per node: [eN] class id=… "text" desc=… (flags)
   screen  {maxSize?=1024 (≤1568), format?=jpeg|png} → one image plus {scale}; device px = image px / scale
+  codes   {region?}               → {codes: [{format, text, bytesB64?, ecLevel?, version?, bounds{x,y,w,h}, node?}], partial?}
+                                    QR, DataMatrix, Aztec, EAN-8/13, UPC-A/E, Code 39/93/128, ITF, Codabar; several per screen.
+                                    region: a selector (e12, id=qr) or "x,y,w,h" in device pixels. DataMatrix and Aztec are
+                                    read only inside an image node or a region; PDF417 is not read. Rate-limited like screen
+  images                          → {images: [{ref?, class, id?, desc?, bounds}]}: ImageView-like nodes and large empty leaves, largest first
   state                           → screen size and rotation, dark mode, battery, wifi, volume, control (running|paused|stopped)
   apps    {find?}                 → {apps: [{package, versionCode}]}: apps the owner installed, no system apps
   activity {limit?=30}            → what agents and the owner did on the device recently
-device is an id or a name; omit it when there is one device. ui, screen, state and apps wake a sleeping device first (up to ~45 s).`},
+device is an id or a name; omit it when there is one device. ui, screen, codes, images, state and apps wake a sleeping device first (up to ~45 s).`},
 	{"steps", tokens.CapInput, `molo_do {device?, task?, note?, steps: [...], observe?=diff|tree|none, timeoutMs?=30000 (≤50000)}
 Each step has one verb key plus options; every step takes note?, optional? (a failure does not stop the batch), timeoutMs?.
   {"tap": T, "count"?: 1..3, "holdMs"?: ms|true}

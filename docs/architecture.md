@@ -63,7 +63,7 @@ molo/
 │  ├─ lease/                  lease и очередь на устройство, вытеснение
 │  ├─ scheduler/              cron и refresh с одобрением по sha коммита
 │  ├─ widgets/                схема блоков, SVG-санитайзер, HTML- и PNG-рендереры, Wallet
-│  ├─ codes/                  чтение (gozxing) и генерация (boombuler) кодов, картинки из UI-дерева
+│  ├─ codes/                  чтение кодов (gozxing) и картинки из UI-дерева для molo_look codes/images (есть); генерация (boombuler) — позже, с виджетами
 │  ├─ ai/                     адаптеры OpenAI-совместимый и Anthropic, бюджеты
 │  ├─ oauth/                  OAuth 2.1 authorization server для удалённых MCP-клиентов
 │  ├─ link/                   mesh: клиент сокета molo-link, http.RoundTripper, roster

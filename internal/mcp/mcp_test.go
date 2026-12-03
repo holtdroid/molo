@@ -372,3 +372,39 @@ func TestLookStateAfterWake(t *testing.T) {
 		t.Fatalf("state of a woken device: %s", text)
 	}
 }
+
+func TestLookCodesAndImagesOnFake(t *testing.T) {
+	e := newEnv(t)
+	e.device(devices.ModeAlwaysOn)
+	cs := e.connect(e.token(tokens.PresetViewer))
+	tests := []struct {
+		name  string
+		args  map[string]any
+		isErr bool
+		want  []string
+	}{
+		{"codes", map[string]any{"action": "codes"}, false, []string{`<untrusted source="screen">`, `"codes":[]`, "DataMatrix"}},
+		{"codes in an element", map[string]any{"action": "codes", "region": "id=sign_in"}, false, []string{`"codes":[]`}},
+		{"codes in a rectangle", map[string]any{"action": "codes", "region": "0,0,360,400"}, false, []string{`"codes":[]`}},
+		{"region that matches nothing", map[string]any{"action": "codes", "region": "text=Missing"}, true, []string{"no element matches"}},
+		{"empty rectangle", map[string]any{"action": "codes", "region": "0,0,0,10"}, true, []string{"positive width"}},
+		{"images", map[string]any{"action": "images"}, false, []string{`"images":[]`, "Compose"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			text, isErr, _ := call(t, cs, "molo_look", tt.args)
+			if isErr != tt.isErr {
+				t.Fatalf("isError = %v: %s", isErr, text)
+			}
+			for _, w := range tt.want {
+				if !strings.Contains(text, w) {
+					t.Fatalf("lacks %q: %s", w, text)
+				}
+			}
+		})
+	}
+	text, _, _ := call(t, cs, "molo_help", map[string]any{"topic": "codes"})
+	if !strings.Contains(text, "ecLevel") {
+		t.Fatalf("help codes: %s", text)
+	}
+}
