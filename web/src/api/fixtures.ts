@@ -1,0 +1,857 @@
+import type { MoloApi, ReminderInputs } from "./api"
+import { ApiError } from "./api"
+import type {
+  Achievement,
+  AchievementsView,
+  AgentNote,
+  AuthStatus,
+  Device,
+  HostStats,
+  IdentityStatus,
+  InboxItem,
+  Integrations,
+  Me,
+  Passkey,
+  ServerInfo,
+  Settings,
+  Skill,
+  StorageInfo,
+  SupportView,
+} from "./types"
+import { shortId } from "@/lib/format"
+import { emptyMemory, remember, type VariantId } from "@/lib/support-card"
+
+export const fixtureScenarios = [
+  "default",
+  "signed-out",
+  "first-run",
+  "env-identity",
+  "integrations-off",
+  "achievements-paused",
+  "memory",
+  "supporter",
+  "hub-down",
+  "reminder",
+] as const
+
+export type FixtureScenario = (typeof fixtureScenarios)[number]
+
+export function isFixtureScenario(value: string | null | undefined): value is FixtureScenario {
+  return fixtureScenarios.some((s) => s === value)
+}
+
+const MOLO_ID = "molo1qx7w9k3t5m2r8vjd0n4e6lqh2yfz9pc3s8ua5"
+const DAY = 24 * 60 * 60 * 1000
+
+const notes: AgentNote[] = [
+  {
+    at: "14:02:11",
+    agent: "Claude via MCP",
+    device: "Pixel-ish 6.1″",
+    note: "Opening Greenleaf Market",
+    action: 'app.open id="greenleaf.market"',
+  },
+  {
+    at: "14:02:19",
+    agent: "Claude via MCP",
+    device: "Pixel-ish 6.1″",
+    note: "Found 7 promotions on Offers tab",
+    action: 'tap text="Offers" · ui.tree',
+  },
+  {
+    at: "14:02:34",
+    agent: "Claude via MCP",
+    device: "Pixel-ish 6.1″",
+    note: "Activating 'Double points on dairy'",
+    action: 'tap text="Activate" near="Double points on dairy"',
+  },
+  {
+    at: "14:03:41",
+    agent: "Claude via MCP",
+    device: "Pixel-ish 6.1″",
+    note: "6 of 7 activated, 1 needs a coupon code",
+    action: 'tap text="Activate" ×5 · skipped 1',
+  },
+  {
+    at: "14:03:52",
+    agent: "Claude via MCP",
+    device: "Pixel-ish 6.1″",
+    note: "Opening loyalty card to read the barcode",
+    action: 'tap text="Card"',
+  },
+]
+
+function initialDevices(): Device[] {
+  return [
+    {
+      id: "pixel-ish",
+      name: "Pixel-ish 6.1″",
+      server: "lab.example.dev",
+      image: "Device image 16.2",
+      form: "phone",
+      mode: "always-on",
+      state: "running",
+      createdAt: "2026-10-02T09:00:00Z",
+      startedAt: "2026-11-10T08:00:00Z",
+      streaming: false,
+      unread: 2,
+      ramGb: 2.4,
+      screen: { width: 1080, height: 2280 },
+      agent: {
+        agent: "Claude via MCP",
+        skill: "Greenleaf: activate promos",
+        startedAt: "14:02",
+        step: 5,
+        steps: 6,
+        status: "running",
+        notes,
+      },
+    },
+    {
+      id: "tablet",
+      name: "Tablet 11″",
+      server: "lab.example.dev",
+      image: "Device image 16",
+      form: "tablet",
+      mode: "on-demand",
+      state: "stopped",
+      createdAt: "2026-10-04T09:00:00Z",
+      streaming: false,
+      unread: 0,
+      ramGb: 0,
+      screen: { width: 2560, height: 1600 },
+      lastUsedAt: "yesterday, 18:42",
+    },
+  ]
+}
+
+const host: HostStats = {
+  plan: "Hetzner CAX21",
+  arch: "arm64",
+  cpu: { used: 2.1, total: 4 },
+  ramGb: { used: 3.2, total: 8 },
+  diskGb: { free: 61, total: 80 },
+  uptimeSeconds: 23 * 86400 + 4 * 3600,
+  healthy: true,
+  roomForDevices: 2,
+}
+
+const skills: Skill[] = [
+  {
+    id: "greenleaf-activate-promos",
+    name: "Greenleaf: activate promos",
+    version: 3,
+    trigger: "Daily, 08:00",
+    author: "Claude via MCP",
+    editedAt: "2 days ago",
+    file: "greenleaf-activate-promos.js",
+    source: `export const meta = {
+  name: "Greenleaf: activate promos",
+  app: "Greenleaf Market",
+  needs: ["screen", "input", "notify"],
+  params: { minDiscount: { type: "number", default: 10 } },
+};
+
+export default async function run({ device, output, note, params }) {
+  await device.open("Greenleaf Market");
+  await device.tap({ text: "Offers" });
+  const offers = await device.findAll({ id: "offer_card" });
+  note(\`Found \${offers.length} promotions on Offers tab\`);
+  const done = [];
+  for (const offer of offers) {
+    if (offer.discount < params.minDiscount) continue;
+    await offer.tap({ text: "Activate" });
+    done.push(offer.title);
+  }
+  const summary = \`\${done.length} of \${offers.length} activated\`;
+  await output.text(summary);
+  await device.tap({ text: "Loyalty card" });
+  await output.barcode(await device.readBarcode({ id: "loyalty_card" }));
+}`,
+    capabilities: [
+      { name: "screen", required: true, risky: false },
+      { name: "input", required: true, risky: false },
+      { name: "notify", required: true, risky: false },
+      { name: "location", required: false, risky: true },
+      { name: "frida", required: false, risky: true },
+    ],
+    params: [
+      {
+        name: "device",
+        label: "Device",
+        type: "device",
+        value: "daily",
+        hint: "Always on, Greenleaf Market installed",
+      },
+      {
+        name: "minDiscount",
+        label: "Min discount %",
+        type: "number",
+        value: "10",
+        hint: "Skip offers below this discount",
+      },
+    ],
+    lastRun: { at: "Today, 08:00", trigger: "Schedule", status: "ok", tookSeconds: 42, summary: "Last run ok, 42 s" },
+    output: {
+      title: "6 of 7 activated",
+      at: "Today, 08:00",
+      items: [
+        "Double points on dairy",
+        "-25% on seasonal fruit",
+        "2 for 1 sourdough loaves",
+        "-15% on frozen vegetables, and 2 more",
+        "Coffee beans -30% needs a coupon code",
+      ],
+      barcode: "4 006381 333931",
+    },
+    runs: [
+      { at: "Today, 08:00", trigger: "Schedule", status: "ok", tookSeconds: 42 },
+      { at: "Yesterday, 19:12", trigger: "Claude via MCP", status: "ok", tookSeconds: 51 },
+      { at: "Yesterday, 08:00", trigger: "Schedule", status: "partial", tookSeconds: 68 },
+      { at: "Dec 1, 14:30", trigger: "Dry run", status: "dry", tookSeconds: 37 },
+      { at: "Dec 1, 08:00", trigger: "Schedule", status: "failed", tookSeconds: 12 },
+    ],
+    note: "Dec 1 failed on v2: the Offers tab moved. Claude rewrote the selector in v3.",
+  },
+  {
+    id: "parcelo-track",
+    name: "Parcelo: track today's parcels",
+    version: 1,
+    trigger: "On request",
+    author: "Claude via MCP",
+    editedAt: "5 days ago",
+    file: "parcelo-track.js",
+    source: `export const meta = { name: "Parcelo: track today's parcels", app: "Parcelo", needs: ["screen", "input"] };
+
+export default async function run({ device, output }) {
+  await device.open("Parcelo");
+  const parcels = await device.findAll({ id: "parcel_row" });
+  await output.text(\`\${parcels.length} parcels today\`);
+}`,
+    capabilities: [
+      { name: "screen", required: true, risky: false },
+      { name: "input", required: true, risky: false },
+    ],
+    params: [{ name: "device", label: "Device", type: "device", value: "daily", hint: "Parcelo installed" }],
+    lastRun: {
+      at: "Yesterday, 17:40",
+      trigger: "Claude via MCP",
+      status: "ok",
+      tookSeconds: 18,
+      summary: "Last run yesterday",
+    },
+    runs: [{ at: "Yesterday, 17:40", trigger: "Claude via MCP", status: "ok", tookSeconds: 18 }],
+  },
+  {
+    id: "test-shop-smoke",
+    name: "Test Shop: checkout smoke test",
+    version: 7,
+    trigger: "On new build",
+    author: "Claude via MCP",
+    editedAt: "today",
+    file: "test-shop-smoke.js",
+    source: `export const meta = { name: "Test Shop: checkout smoke test", app: "Test Shop", needs: ["screen", "input", "install"] };
+
+export default async function run({ device }) {
+  await device.open("Test Shop");
+  await device.tap({ text: "Add to basket" });
+  await device.tap({ text: "Checkout" });
+  await device.waitFor({ text: "Order placed" });
+}`,
+    capabilities: [
+      { name: "screen", required: true, risky: false },
+      { name: "input", required: true, risky: false },
+      { name: "install", required: true, risky: false },
+    ],
+    params: [{ name: "device", label: "Device", type: "device", value: "pixel-ish", hint: "Fresh build installed" }],
+    lastRun: {
+      at: "Today, 11:02",
+      trigger: "New build",
+      status: "failed",
+      tookSeconds: 22,
+      summary: "Failed at step 4",
+    },
+    runs: [
+      { at: "Today, 11:02", trigger: "New build", status: "failed", tookSeconds: 22 },
+      { at: "Yesterday, 16:20", trigger: "New build", status: "ok", tookSeconds: 31 },
+    ],
+  },
+]
+
+const inbox: InboxItem[] = [
+  {
+    id: "n1",
+    device: "Pixel-ish 6.1″",
+    app: "Parcelo",
+    title: "Your parcel is out for delivery",
+    body: "Courier arrives between 14:00 and 16:00.",
+    at: "13:48",
+    unread: true,
+  },
+  {
+    id: "n2",
+    device: "Pixel-ish 6.1″",
+    app: "Greenleaf Market",
+    title: "Double points on dairy",
+    body: "Your offer is active until Sunday.",
+    at: "14:02",
+    unread: true,
+  },
+  {
+    id: "n3",
+    device: "Daily",
+    app: "Chatterly",
+    title: "Sam",
+    body: "Are we still on for Friday?",
+    at: "Yesterday",
+    unread: false,
+  },
+  {
+    id: "n4",
+    device: "Daily",
+    app: "Notewise",
+    title: "Reminder",
+    body: "Water the plants",
+    at: "Yesterday",
+    unread: false,
+  },
+]
+
+const storage: StorageInfo = {
+  diskGb: { free: 61, total: 80 },
+  reserveGb: 5,
+  devices: [
+    { id: "pixel-ish", name: "Pixel-ish 6.1″", usedGb: 18.4, totalGb: 32 },
+    { id: "tablet", name: "Tablet 11″", usedGb: 9.1, totalGb: 32 },
+  ],
+  snapshots: [
+    {
+      id: "s1",
+      device: "Pixel-ish 6.1″",
+      name: "Before update to image 16.2",
+      at: "Nov 28",
+      sizeGb: 3.1,
+      pinned: true,
+      kind: "manual",
+    },
+    {
+      id: "s2",
+      device: "Pixel-ish 6.1″",
+      name: "Daily",
+      at: "Today, 03:00",
+      sizeGb: 0.42,
+      pinned: false,
+      kind: "daily",
+    },
+    {
+      id: "s3",
+      device: "Pixel-ish 6.1″",
+      name: "Daily",
+      at: "Yesterday, 03:00",
+      sizeGb: 0.31,
+      pinned: false,
+      kind: "daily",
+    },
+    { id: "s4", device: "Tablet 11″", name: "Weekly", at: "Nov 30", sizeGb: 0.68, pinned: false, kind: "weekly" },
+  ],
+}
+
+function settingsFor(integrations: Integrations): Settings {
+  return {
+    server: "lab.example.dev",
+    devices: 2,
+    version: "0.9.4",
+    mcpUrl: "https://lab.example.dev/mcp",
+    agentActive: true,
+    tokens: [
+      {
+        id: "t1",
+        name: "Claude Desktop",
+        hint: "molo_tk_7f3a…c21e",
+        devices: "all",
+        lastUsed: "2 min ago",
+        scopes: [
+          { name: "screen", risky: false },
+          { name: "input", risky: false },
+          { name: "web", risky: false },
+          { name: "skills.write", risky: false },
+          { name: "location", risky: true },
+          { name: "frida", risky: true },
+        ],
+      },
+      {
+        id: "t2",
+        name: "CI · test-shop pipeline",
+        hint: "molo_tk_19b0…4d7a",
+        devices: "Pixel-ish 6.1″",
+        lastUsed: "yesterday",
+        scopes: [
+          { name: "screen", risky: false },
+          { name: "input", risky: false },
+          { name: "install", risky: false },
+        ],
+      },
+    ],
+    approvals: { payments: true, messages: true, installs: false },
+    notifications: [
+      { id: "p1", name: "iPhone 15", channel: "Relay · paired Nov 12" },
+      { id: "p2", name: "Pixel 8", channel: "Relay · paired Oct 30" },
+      { id: "p3", name: "This browser", channel: "Web Push · Firefox on macOS" },
+    ],
+    relay: integrations.enabled && integrations.relay ? "push.molo.example.dev" : undefined,
+    retention: {
+      daily: 7,
+      weekly: 4,
+      reserveGb: 5,
+      backup: "s3://molo-backups/lab",
+      lastUpload: "03:12 today · 2.4 GB",
+    },
+  }
+}
+
+const unlocked = (
+  id: string,
+  category: Achievement["category"],
+  title: string,
+  description: string,
+  rarity: number,
+  unlockedAt: string,
+): Achievement => ({
+  id,
+  category,
+  title,
+  description,
+  rarity,
+  hidden: false,
+  unlockedAt,
+})
+
+const progress = (
+  id: string,
+  category: Achievement["category"],
+  title: string,
+  description: string,
+  rarity: number,
+  label: string,
+  current: number,
+  target: number,
+): Achievement => ({ id, category, title, description, rarity, hidden: false, progress: { label, current, target } })
+
+const hidden = (id: string, description: string, rarity: number): Achievement => ({
+  id,
+  category: "hidden",
+  title: "???",
+  description,
+  rarity,
+  hidden: true,
+})
+
+const achievementItems: Achievement[] = [
+  unlocked("first-drop", "getting-started", "First drop", "Created your own Molo server.", 96.1, "2 Oct 2026"),
+  unlocked("two-of-a-kind", "devices", "Two of a kind", "Ran two devices at the same time.", 41.2, "4 Oct 2026"),
+  progress(
+    "never-sleeps",
+    "uptime",
+    "Never sleeps",
+    "Kept one device online for 30 days in a row.",
+    12.4,
+    "Days online",
+    23,
+    30,
+  ),
+  progress(
+    "night-owl",
+    "uptime",
+    "Night owl",
+    "A device stayed online through 30 nights, 2 to 5 a.m.",
+    8.9,
+    "Nights online",
+    7,
+    30,
+  ),
+  progress(
+    "thousand-pings",
+    "notifications",
+    "Thousand pings",
+    "Forwarded 1,000 notifications to your phone.",
+    22.6,
+    "Notifications",
+    812,
+    1000,
+  ),
+  unlocked(
+    "inbox-zero",
+    "notifications",
+    "Inbox zero hero",
+    "Cleared 100 notifications and left nothing unread.",
+    18.7,
+    "19 Nov 2026",
+  ),
+  unlocked("robot-friend", "agents", "Robot friend", "An agent finished 10 tasks on your devices.", 9.3, "28 Nov 2026"),
+  progress(
+    "skill-crafter",
+    "agents",
+    "Skill crafter",
+    "An agent wrote 5 skills of its own.",
+    4.7,
+    "Skills written",
+    3,
+    5,
+  ),
+  unlocked("hello-mcp", "developer", "Hello, MCP", "Connected your first MCP client.", 31.5, "12 Oct 2026"),
+  unlocked("time-traveller", "snapshots", "Time traveller", "Restored a device from a snapshot.", 6.8, "25 Nov 2026"),
+  progress(
+    "pinned-memories",
+    "snapshots",
+    "Pinned memories",
+    "Pinned 3 snapshots so they never expire.",
+    11.2,
+    "Pinned snapshots",
+    1,
+    3,
+  ),
+  unlocked("early-bird", "community", "Early bird", "Started a server in Molo's first year.", 14.0, "2 Oct 2026"),
+  unlocked(
+    "glass-of-milk",
+    "community",
+    "Glass of milk",
+    "Supported Molo once. We noticed, and we are beaming.",
+    2.1,
+    "2 Dec 2026",
+  ),
+  progress(
+    "dairy-3",
+    "community",
+    "Dairy subscription · 3 months",
+    "Supported Molo monthly for 3 months.",
+    0.9,
+    "Months",
+    1,
+    3,
+  ),
+  hidden("h1", "Hidden achievement. Something unusual has to happen first.", 0.4),
+  hidden("h2", "Hidden achievement. Some say it involves a very long night.", 1.8),
+  hidden("h3", "Hidden achievement. Not even the agent knows.", 0.2),
+  hidden("h4", "Hidden achievement. It rewards patience.", 3.6),
+]
+
+function achievementsFor(state: AchievementsView["state"]): AchievementsView {
+  return {
+    state,
+    id: state === "on" ? MOLO_ID : undefined,
+    total: 146,
+    unlocked: 23,
+    lastSyncedAt: "4 min ago",
+    servers: 2,
+    thisWeek: 3,
+    rarest: { title: "Glass of milk", rarity: 2.1 },
+    closest: { title: "Thousand pings", left: "188 notifications to go" },
+    moloSays: "7 more days and Pixel-ish 6.1″ officially never sleeps. Neither do I.",
+    categories: [
+      { id: "all", label: "All", count: 146 },
+      { id: "getting-started", label: "Getting started", count: 8 },
+      { id: "devices", label: "Devices", count: 21 },
+      { id: "uptime", label: "Uptime", count: 18 },
+      { id: "notifications", label: "Notifications", count: 17 },
+      { id: "agents", label: "Agents & skills", count: 24 },
+      { id: "snapshots", label: "Snapshots", count: 12 },
+      { id: "developer", label: "Developer", count: 19 },
+      { id: "community", label: "Community", count: 9 },
+      { id: "hidden", label: "Hidden", count: 18 },
+    ],
+    recent: [
+      {
+        ...unlocked(
+          "glass-of-milk",
+          "community",
+          "Glass of milk",
+          "Supported Molo once. Everything stays free; this one is just a very warm thank you.",
+          2.1,
+          "1 day ago",
+        ),
+      },
+      unlocked(
+        "robot-friend",
+        "agents",
+        "Robot friend",
+        "Claude via MCP finished its tenth task. Last one: Greenleaf: activate promos.",
+        9.3,
+        "5 days ago",
+      ),
+      unlocked(
+        "time-traveller",
+        "snapshots",
+        "Time traveller",
+        "Rolled Pixel-ish 6.1″ back to “Before update to image 16.2”.",
+        6.8,
+        "8 days ago",
+      ),
+    ],
+    items: achievementItems,
+  }
+}
+
+const delay = (ms = 120) => new Promise<void>((resolve) => setTimeout(resolve, ms))
+
+const PHRASE = "maple orbit candle river pocket silent amber fossil cradle velvet harbor tunnel"
+
+export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi {
+  let auth: AuthStatus = {
+    setupRequired: scenario === "first-run",
+    signedIn: scenario !== "signed-out" && scenario !== "first-run",
+    passwordSet: scenario !== "first-run",
+    passkeys: scenario !== "first-run",
+  }
+  let passkeys: Passkey[] =
+    scenario === "first-run"
+      ? []
+      : [
+          {
+            id: "k1",
+            name: "iCloud Keychain",
+            createdAt: "2026-10-02T09:00:00Z",
+            lastUsedAt: new Date().toISOString(),
+            synced: true,
+          },
+          {
+            id: "k2",
+            name: "YubiKey 5C",
+            createdAt: "2026-10-02T09:05:00Z",
+            lastUsedAt: "2026-11-28T18:00:00Z",
+            synced: false,
+          },
+        ]
+  const devices = initialDevices()
+  if (scenario === "reminder") for (const d of devices) d.agent = undefined
+  const off = scenario === "integrations-off"
+  let integrations: Integrations = {
+    enabled: !off,
+    locked: off,
+    achievements: !off && scenario !== "achievements-paused",
+    relay: !off,
+    updateCheck: !off,
+  }
+  let identity: IdentityStatus = off
+    ? { mode: "off", locked: false }
+    : scenario === "env-identity"
+      ? { mode: "env", locked: true, id: MOLO_ID, short: shortId(MOLO_ID) }
+      : scenario === "memory"
+        ? { mode: "none", locked: false }
+        : { mode: "stored", locked: false, id: MOLO_ID, short: shortId(MOLO_ID) }
+  const server: ServerInfo = {
+    name: "lab.example.dev",
+    version: "0.9.4",
+    database: scenario === "memory" ? "memory" : "sqlite",
+    integrations: off ? "off" : "on",
+  }
+  const now = Date.now()
+  const reminder: ReminderInputs = {
+    now,
+    firstRunAt: now - 62 * DAY,
+    support: scenario === "supporter" ? { oneTimeAt: now - 10 * DAY, subscription: "active" } : { subscription: null },
+    milestones: [{ variant: 4, at: now - DAY }],
+    memory: emptyMemory,
+  }
+
+  const find = (id: string) => {
+    const d = devices.find((x) => x.id === id)
+    if (!d) throw new ApiError(404, `device ${id} not found`)
+    return d
+  }
+  const signedIn = () => {
+    if (!auth.signedIn) throw new ApiError(401, "Sign in first")
+  }
+
+  return {
+    async auth() {
+      await delay(40)
+      return auth
+    },
+    async me(): Promise<Me> {
+      await delay()
+      signedIn()
+      const t = new Date()
+      return {
+        authTime: t.toISOString(),
+        recentUntil: new Date(t.getTime() + 5 * 60 * 1000).toISOString(),
+        expires: new Date(t.getTime() + 30 * DAY).toISOString(),
+        passwordSet: auth.passwordSet,
+        passkeys,
+      }
+    },
+    async signInPassword(password) {
+      await delay()
+      if (password.length === 0) throw new ApiError(401, "Wrong password")
+      auth = { ...auth, signedIn: true }
+    },
+    async passkeySignInOptions() {
+      await delay()
+      return { challenge: "Zml4dHVyZS1jaGFsbGVuZ2U", rpId: location.hostname, userVerification: "preferred" }
+    },
+    async signInPasskey() {
+      await delay()
+      auth = { ...auth, signedIn: true }
+    },
+    async signOut() {
+      await delay()
+      auth = { ...auth, signedIn: false }
+    },
+    async setup({ password }) {
+      await delay()
+      if (password.length < 12) throw new ApiError(422, "Use at least 12 characters")
+      auth = { ...auth, setupRequired: false, signedIn: true, passwordSet: true }
+    },
+    async passkeyRegisterOptions() {
+      await delay()
+      return {
+        challenge: "Zml4dHVyZS1jaGFsbGVuZ2U",
+        rp: { name: "molo", id: location.hostname },
+        user: { id: "b3duZXI", name: "owner", displayName: "Owner" },
+        pubKeyCredParams: [
+          { type: "public-key", alg: -7 },
+          { type: "public-key", alg: -257 },
+        ],
+        authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
+      }
+    },
+    async registerPasskey(name) {
+      await delay()
+      passkeys = [
+        ...passkeys,
+        { id: `k${passkeys.length + 1}`, name: name || "Passkey", createdAt: new Date().toISOString(), synced: true },
+      ]
+      auth = { ...auth, setupRequired: false, signedIn: true, passkeys: true }
+    },
+    async deletePasskey(id) {
+      await delay()
+      signedIn()
+      passkeys = passkeys.filter((k) => k.id !== id)
+      auth = { ...auth, passkeys: passkeys.length > 0 }
+    },
+    async setPassword(password) {
+      await delay()
+      signedIn()
+      if (password.length < 12) throw new ApiError(422, "Use at least 12 characters")
+      auth = { ...auth, passwordSet: true }
+    },
+    async server() {
+      await delay(40)
+      return server
+    },
+    async devices() {
+      await delay()
+      return structuredClone(devices)
+    },
+    async device(id) {
+      await delay()
+      return structuredClone(find(id))
+    },
+    async power(id, action) {
+      await delay(300)
+      const d = find(id)
+      d.state = action === "wake" ? "running" : "stopped"
+      d.ramGb = action === "wake" ? 2.1 : 0
+      if (action === "sleep") d.agent = undefined
+      return structuredClone(d)
+    },
+    async integrations() {
+      await delay()
+      return integrations
+    },
+    async updateIntegrations(patch) {
+      await delay()
+      if (!integrations.enabled) throw new ApiError(409, "Integrations are off")
+      integrations = { ...integrations, achievements: patch.achievements }
+      return integrations
+    },
+    async identity() {
+      await delay()
+      return identity
+    },
+    async revealPhrase() {
+      await delay()
+      if (identity.mode !== "stored") throw new ApiError(409, "The phrase isn't stored on this server")
+      return PHRASE.split(" ")
+    },
+    async adoptIdentity(phrase, merge) {
+      await delay()
+      if (identity.locked) throw new ApiError(409, "Set by environment")
+      if (phrase.trim().split(/\s+/).length !== 12) throw new ApiError(422, "A recovery phrase has 12 words")
+      const next = "molo1zk3v8t2w5n9r4xq6m0dlc8e7j4pyh2s6f7hq2"
+      const merged = merge ? identity.id : undefined
+      identity = { ...identity, mode: "stored", id: next, short: shortId(next) }
+      return { ...identity, merged }
+    },
+    async generateIdentity() {
+      await delay()
+      return {
+        phrase: PHRASE,
+        id: MOLO_ID,
+        env: `MOLO_IDENTITY="${PHRASE}"`,
+      }
+    },
+    async host(): Promise<HostStats> {
+      await delay()
+      return host
+    },
+    async activity() {
+      await delay()
+      return notes.toReversed()
+    },
+    async skills() {
+      await delay()
+      return skills
+    },
+    async inbox() {
+      await delay()
+      return inbox
+    },
+    async storage() {
+      await delay()
+      return storage
+    },
+    async settings(): Promise<Settings> {
+      await delay()
+      return settingsFor(integrations)
+    },
+    async achievements() {
+      await delay()
+      if (!integrations.enabled) return achievementsFor("off")
+      if (!integrations.achievements) return achievementsFor("paused")
+      if (identity.mode === "none") return achievementsFor("needs-persistence")
+      return achievementsFor("on")
+    },
+    async support(): Promise<SupportView> {
+      await delay()
+      const common = {
+        siteUrl: "https://molo.example.dev/support",
+        sponsorsUrl: "https://github.com/sponsors/molo-example",
+        tips: [3, 5, 15],
+        monthly: [3, 5, 10],
+      }
+      if (!integrations.enabled) return { ...common, mode: "abstract", reason: "integrations-off" }
+      if (!integrations.achievements) return { ...common, mode: "abstract", reason: "achievements-paused" }
+      if (scenario === "hub-down") return { ...common, mode: "abstract", reason: "hub-unreachable" }
+      return {
+        ...common,
+        mode: "full",
+        id: identity.id,
+        status:
+          scenario === "supporter"
+            ? { oneTimeAt: "3 Dec 2026", subscription: "active", months: 7 }
+            : { subscription: null, months: 0 },
+      }
+    },
+    async reminder() {
+      await delay(40)
+      return { ...reminder, now: Date.now() }
+    },
+    async reminderAction(action, variant) {
+      await delay(40)
+      reminder.memory = remember(reminder.memory, action, Date.now(), variant as VariantId | undefined)
+      if (action === "shown" && variant !== undefined) {
+        reminder.milestones = reminder.milestones.filter((m) => m.variant !== variant)
+      }
+    },
+  }
+}

@@ -1,0 +1,82 @@
+import type {
+  AchievementsView,
+  AgentNote,
+  AuthenticationResponseJSON,
+  AuthStatus,
+  Device,
+  GeneratedPhrase,
+  HostStats,
+  IdentityStatus,
+  InboxItem,
+  Integrations,
+  IntegrationsPatch,
+  Me,
+  PowerAction,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
+  ReminderAction,
+  ServerInfo,
+  SetupInput,
+  Settings,
+  Skill,
+  StorageInfo,
+  SupportView,
+  UseIdentityResult,
+} from "./types"
+import type { Milestone, ReminderMemory } from "@/lib/support-card"
+
+export type ReminderInputs = {
+  now: number
+  firstRunAt: number
+  support: { oneTimeAt?: number; subscription: "active" | "inactive" | null }
+  milestones: Milestone[]
+  memory: ReminderMemory
+}
+
+export interface MoloApi {
+  auth(): Promise<AuthStatus>
+  me(): Promise<Me>
+  signInPassword(password: string): Promise<void>
+  passkeySignInOptions(): Promise<PublicKeyCredentialRequestOptionsJSON>
+  signInPasskey(credential: AuthenticationResponseJSON): Promise<void>
+  signOut(): Promise<void>
+  setup(input: SetupInput): Promise<void>
+  passkeyRegisterOptions(token?: string): Promise<PublicKeyCredentialCreationOptionsJSON>
+  registerPasskey(name: string, credential: RegistrationResponseJSON, token?: string): Promise<void>
+  deletePasskey(id: string): Promise<void>
+  setPassword(password: string): Promise<void>
+
+  server(): Promise<ServerInfo>
+  devices(): Promise<Device[]>
+  device(id: string): Promise<Device>
+  power(id: string, action: PowerAction): Promise<Device>
+
+  integrations(): Promise<Integrations>
+  updateIntegrations(patch: IntegrationsPatch): Promise<Integrations>
+  identity(): Promise<IdentityStatus>
+  revealPhrase(): Promise<string[]>
+  adoptIdentity(phrase: string, merge: boolean): Promise<UseIdentityResult>
+  generateIdentity(): Promise<GeneratedPhrase>
+
+  host(): Promise<HostStats>
+  activity(): Promise<AgentNote[]>
+  skills(): Promise<Skill[]>
+  inbox(): Promise<InboxItem[]>
+  storage(): Promise<StorageInfo>
+  settings(): Promise<Settings>
+  achievements(): Promise<AchievementsView>
+  support(): Promise<SupportView>
+  reminder(): Promise<ReminderInputs>
+  reminderAction(action: ReminderAction, variant?: number): Promise<void>
+}
+
+export class ApiError extends Error {
+  readonly status: number
+
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = "ApiError"
+    this.status = status
+  }
+}

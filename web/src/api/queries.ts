@@ -1,0 +1,80 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { api } from "./index"
+import type { IntegrationsPatch, PowerAction, ReminderAction } from "./types"
+
+export const keys = {
+  auth: ["auth"] as const,
+  me: ["me"] as const,
+  server: ["server"] as const,
+  host: ["host"] as const,
+  devices: ["devices"] as const,
+  device: (id: string) => ["devices", id] as const,
+  activity: ["activity"] as const,
+  skills: ["skills"] as const,
+  inbox: ["inbox"] as const,
+  storage: ["storage"] as const,
+  settings: ["settings"] as const,
+  integrations: ["integrations"] as const,
+  identity: ["identity"] as const,
+  achievements: ["achievements"] as const,
+  support: ["support"] as const,
+  reminder: ["reminder"] as const,
+}
+
+export const useAuth = () => useQuery({ queryKey: keys.auth, queryFn: () => api.auth() })
+export const useMe = () => useQuery({ queryKey: keys.me, queryFn: () => api.me() })
+export const useServer = () => useQuery({ queryKey: keys.server, queryFn: () => api.server() })
+export const useHost = () => useQuery({ queryKey: keys.host, queryFn: () => api.host(), retry: false })
+export const useDevices = () => useQuery({ queryKey: keys.devices, queryFn: () => api.devices() })
+export const useDevice = (id: string) => useQuery({ queryKey: keys.device(id), queryFn: () => api.device(id) })
+export const useActivity = () => useQuery({ queryKey: keys.activity, queryFn: () => api.activity() })
+export const useSkills = () => useQuery({ queryKey: keys.skills, queryFn: () => api.skills() })
+export const useInbox = () => useQuery({ queryKey: keys.inbox, queryFn: () => api.inbox() })
+export const useStorage = () => useQuery({ queryKey: keys.storage, queryFn: () => api.storage() })
+export const useSettings = () => useQuery({ queryKey: keys.settings, queryFn: () => api.settings() })
+export const useIntegrations = () => useQuery({ queryKey: keys.integrations, queryFn: () => api.integrations() })
+export const useIdentity = () => useQuery({ queryKey: keys.identity, queryFn: () => api.identity() })
+export const useAchievements = () => useQuery({ queryKey: keys.achievements, queryFn: () => api.achievements() })
+export const useSupport = () => useQuery({ queryKey: keys.support, queryFn: () => api.support() })
+export const useReminder = () => useQuery({ queryKey: keys.reminder, queryFn: () => api.reminder(), retry: false })
+
+export function usePower() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, action }: { id: string; action: PowerAction }) => api.power(id, action),
+    onSuccess: (device) => {
+      qc.setQueryData(keys.device(device.id), device)
+      void qc.invalidateQueries({ queryKey: keys.devices })
+    },
+  })
+}
+
+export function useUpdateIntegrations() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (patch: IntegrationsPatch) => api.updateIntegrations(patch),
+    onSuccess: (value) => {
+      qc.setQueryData(keys.integrations, value)
+      for (const key of [keys.identity, keys.achievements, keys.support, keys.settings, keys.reminder]) {
+        void qc.invalidateQueries({ queryKey: key })
+      }
+    },
+  })
+}
+
+export function useReminderAction() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ action, variant }: { action: ReminderAction; variant?: number }) =>
+      api.reminderAction(action, variant),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.reminder }),
+  })
+}
+
+export function useSignOut() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.signOut(),
+    onSuccess: () => qc.clear(),
+  })
+}
