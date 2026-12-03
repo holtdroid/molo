@@ -54,16 +54,16 @@ scripts/e2e-lima.sh down     # удалить контейнеры устрой�
 4. Метка: `docker exec` в контейнер Android устройства (`holtdroid.device={id}`, `holtdroid.role=android`) пишет случайное значение в `/data/local/tmp/molo-e2e-marker`.
 5. `POST …/sleep` → `stopped`; `wake` → `starting` → `running`; то же `id`, имя и `createdAt`, устройство одно в списке; метка на месте.
 6. `DELETE` → дальше `GET` даёт 404.
-7. `POST /api/v1/devices` `{mode: always-on}` → `starting` → `running`; `sleep` → `stopped`; `docker restart molo-e2e-server-1`; сервер поднимается, reconcile запускает устройство, опрос до `running`.
+7. `POST /api/v1/devices` `{mode: always-on}` → `starting` → `running`; `sleep` → `stopped`; `docker restart molo-e2e-server-1`; сервер поднимается, а устройство остаётся `stopped` с `asleep: true` (намерение владельца). `wake` → `running`; `docker kill` контейнера Android устройства; периодический reconcile снова приводит его в `running`.
 8. `t.Cleanup` удаляет оставшиеся устройства (404 — не ошибка).
 
 ## Последний прогон (2026-12-03)
 
-Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10, holtdroid `2beeaba2cc67`, `MOLO_SLOTS=1`.
+Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10, holtdroid `2beeaba2cc67`, `MOLO_SLOTS=1`, molo с reconcile по намерению, TLS-обвязкой и доработанной панелью.
 
-`scripts/e2e-lima.sh all` — 3 мин 7 с вместе со сборкой образа и pull образов сессии и redroid в пустую VM; `go test` — 97 с.
+`scripts/e2e-lima.sh all` — 3 мин 46 с вместе со сборкой образа и pull образов сессии и redroid в пустую VM; `go test` — 126 с.
 
-`TestSmoke` — `PASS` за 31,2 с:
+`TestSmoke` — `PASS` за 60,3 с:
 
 | Шаг | Время |
 |---|---|
@@ -72,9 +72,10 @@ Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10
 | sleep → wake → `running`, метка в `/data` цела | 7,1 с |
 | always-on: создание → `running` | 7,1 с |
 | рестарт сервера: `/api/v1/server` отвечает | 0,5 с после `docker restart` |
-| reconcile: always-on снова `running` | 7,6 с после рестарта |
+| always-on, усыплённое владельцем, после рестарта сервера | остаётся `stopped`, `asleep: true` |
+| reconcile после `docker kill` контейнера Android | снова `running` через 23,6 с |
 
-`TestMCP` — `PASS` за 65,9 с:
+`TestMCP` — `PASS` за 65,6 с:
 
 | Шаг | Время |
 |---|---|

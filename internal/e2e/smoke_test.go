@@ -33,6 +33,7 @@ type device struct {
 	Reason    string    `json:"reason"`
 	AgentPath string    `json:"agentPath"`
 	CreatedAt time.Time `json:"createdAt"`
+	Asleep    bool      `json:"asleep"`
 }
 
 type client struct {
@@ -123,6 +124,13 @@ func (c *client) power(ctx context.Context, id, op string, want ...string) devic
 	if !slices.Contains(want, d.State) {
 		c.t.Fatalf("%s %s answered %s, want one of %v", op, id, d.State, want)
 	}
+	return d
+}
+
+func (c *client) get(ctx context.Context, id string) device {
+	c.t.Helper()
+	var d device
+	c.do(ctx, http.MethodGet, "/api/v1/devices/"+id, nil, &d)
 	return d
 }
 
@@ -372,6 +380,26 @@ func TestSmoke(t *testing.T) {
 	if code, _, _ := c.call(ctx, http.MethodGet, "/api/v1/devices", nil); code == http.StatusUnauthorized {
 		c.signIn(ctx)
 	}
+	time.Sleep(5 * time.Second)
+	if got := c.get(ctx, a.ID); got.State != "stopped" || !got.Asleep {
+		t.Fatalf("always-on device the owner put to sleep is %s (asleep %v) after a server restart, want stopped and asleep", got.State, got.Asleep)
+	}
+	t.Log("always-on device the owner put to sleep stays asleep after a server restart")
+	c.power(ctx, a.ID, "wake", "starting", "running")
 	c.waitState(ctx, a.ID, "running")
-	t.Logf("always-on running again %s after the server restart", time.Since(restarted).Round(100*time.Millisecond))
+	ids, err := c.dockerCmd(ctx, "ps", "-q", "--filter", "label=holtdroid.device="+a.ID, "--filter", "label=holtdroid.role=android")
+	if err != nil || ids == "" {
+		t.Fatalf("android container of %s: %q %v", a.ID, ids, err)
+	}
+	if _, err := c.dockerCmd(ctx, "kill", ids); err != nil {
+		t.Fatal(err)
+	}
+	killed := time.Now()
+	for d := c.get(ctx, a.ID); d.State != "running"; d = c.get(ctx, a.ID) {
+		if time.Since(killed) > c.timeout {
+			t.Fatalf("always-on device is %s (%s) %s after its android container was killed, want running", d.State, d.Reason, c.timeout)
+		}
+		time.Sleep(time.Second)
+	}
+	t.Logf("always-on running again %s after its android container was killed", time.Since(killed).Round(100*time.Millisecond))
 }
