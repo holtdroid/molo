@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { ActivityEvent } from "@/api/types"
-import { appendEvent, controlState, currentTask, feedNotes, maxEvents } from "./activity"
+import { appendEvent, controlOf, currentTask, feedNotes, maxEvents } from "./activity"
 
 const agent = { kind: "agent" as const, name: "Claude · laptop", token: "t1" }
 const owner = { kind: "owner" as const, name: "owner" }
@@ -39,22 +39,15 @@ describe("feedNotes", () => {
   })
 })
 
-describe("controlState", () => {
-  const cases: [string, ActivityEvent[], string | undefined][] = [
-    ["no control yet", run, undefined],
-    ["paused", [...run, ev(7, { type: "control", actor: owner, status: "paused" })], "paused"],
-    ["stopped", [ev(7, { type: "control", actor: owner, status: "stopped" })], "stopped"],
-    [
-      "resumed",
-      [
-        ev(7, { type: "control", actor: owner, status: "paused" }),
-        ev(8, { type: "control", actor: owner, status: "running" }),
-      ],
-      "running",
-    ],
+describe("controlOf", () => {
+  const cases: [string, ActivityEvent, string | undefined][] = [
+    ["a step", run[1]!, undefined],
+    ["paused", ev(7, { type: "control", actor: owner, status: "paused" }), "paused"],
+    ["stopped", ev(7, { type: "control", actor: owner, status: "stopped" }), "stopped"],
+    ["resumed", ev(8, { type: "control", actor: owner, status: "running" }), "running"],
   ]
-  test.each(cases)("%s", (_, events, want) => {
-    expect(controlState(events)).toBe(want as never)
+  test.each(cases)("%s", (_, e, want) => {
+    expect(controlOf(e)).toBe(want as never)
   })
 })
 

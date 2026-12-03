@@ -37,15 +37,10 @@ export function feedNotes(events: ActivityEvent[]): AgentNote[] {
   return out
 }
 
-export function controlState(events: ActivityEvent[]): AgentControlState | undefined {
-  for (let i = events.length - 1; i >= 0; i--) {
-    const e = events[i]
-    if (e?.type !== "control") continue
-    if (e.status === "paused") return "paused"
-    if (e.status === "stopped") return "stopped"
-    return "running"
-  }
-  return undefined
+export function controlOf(e: ActivityEvent): AgentControlState | undefined {
+  if (e.type !== "control") return undefined
+  if (e.status === "paused" || e.status === "stopped") return e.status
+  return "running"
 }
 
 export function currentTask(events: ActivityEvent[]): string | undefined {

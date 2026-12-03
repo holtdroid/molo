@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router"
 import { CameraIcon, HandIcon, MoonIcon, PauseIcon, PlayIcon, SquareIcon, SunIcon } from "lucide-react"
-import { useEffect, useEffectEvent, useState } from "react"
+import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { Device } from "@/api/types"
 import { mode } from "@/api"
 import { useAgentControl, useDevice, useDeviceActivity, usePower, useSetAgentControl } from "@/api/queries"
@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { controlState, currentTask, feedNotes } from "@/lib/activity"
+import { currentTask, feedNotes } from "@/lib/activity"
 import { agentRunning, deviceSubtitle, isAwake, stateView } from "@/lib/device"
 import { devicePollMs, wakesOnOpen } from "@/lib/screen"
 import { cn } from "@/lib/utils"
@@ -46,7 +46,7 @@ function AgentTab({ device }: { device: Device }) {
   const events = useDeviceActivity(device.id)
   const stored = useAgentControl(device.id)
   const setControl = useSetAgentControl(device.id)
-  const state = controlState(events) ?? stored.data ?? "running"
+  const state = stored.data ?? "running"
   const notes = feedNotes(events)
   const task = currentTask(events)
   const agent = notes.at(-1)?.agent
@@ -164,11 +164,15 @@ function DeviceView({ device }: { device: Device }) {
   const awake = isAwake(device.state)
   const state = stateView[device.state]
   const wake = () => power.mutate({ id: device.id, action: "wake" })
+  const [openWake] = useState(() => wakesOnOpen(device))
+  const opened = useRef(false)
   const wakeOnOpen = useEffectEvent(() => {
-    if (wakesOnOpen(device)) wake()
+    if (opened.current || !openWake) return
+    opened.current = true
+    wake()
   })
   useEffect(() => wakeOnOpen(), [])
-  const waking = power.isPending && power.variables.action === "wake"
+  const waking = (power.isPending && power.variables.action === "wake") || (openWake && power.isIdle)
   const wakeError = power.isError && power.variables.action === "wake" ? power.error.message : undefined
   return (
     <>

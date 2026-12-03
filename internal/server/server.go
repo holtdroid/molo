@@ -52,6 +52,7 @@ type Options struct {
 
 type Server struct {
 	opts    Options
+	uptime  *uptime
 	api     huma.API
 	handler http.Handler
 }
@@ -76,7 +77,7 @@ func New(opts Options) *Server {
 		"session": {Type: "apiKey", In: "cookie", Name: owner.CookieName},
 	}
 	api := humago.New(mux, cfg)
-	s := &Server{opts: opts, api: api}
+	s := &Server{opts: opts, api: api, uptime: newUptime(opts.Now())}
 	s.registerServer(api)
 	s.registerAuth(api)
 	s.registerIdentity(api)

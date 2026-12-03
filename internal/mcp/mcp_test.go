@@ -358,3 +358,13 @@ func TestDoWakesTheScreen(t *testing.T) {
 		})
 	}
 }
+
+func TestLookStateAfterWake(t *testing.T) {
+	e := newEnv(t)
+	e.device(devices.ModeOnDemand)
+	cs := e.connect(e.token(tokens.PresetViewer))
+	text, isErr, _ := call(t, cs, "molo_look", map[string]any{"action": "state"})
+	if isErr || !strings.Contains(text, `"power":"running"`) {
+		t.Fatalf("state of a woken device: %s", text)
+	}
+}

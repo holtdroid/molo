@@ -64,7 +64,7 @@ export interface MoloApi {
   revokeMcpToken(id: string): Promise<void>
   agentControl(deviceId: string): Promise<AgentControlState>
   setAgentControl(deviceId: string, action: AgentControlAction): Promise<AgentControlState>
-  watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void): () => void
+  watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void, onOpen?: () => void): () => void
 
   integrations(): Promise<Integrations>
   updateIntegrations(patch: IntegrationsPatch): Promise<Integrations>

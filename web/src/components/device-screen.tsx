@@ -116,7 +116,9 @@ function StageOverlay({ view, onWake }: { view: PhaseView; onWake: () => void })
 export function DeviceStage({ device, control, stream, wakePending, wakeError, onWake }: DeviceStageProps) {
   const screen = useRef<DeviceScreenHandle>(null)
   const [frame, setFrame] = useState<HTMLElement | null>(null)
-  const [status, setStatus] = useState<ScreenStatus | null>(null)
+  const run = device.startedAt ?? "idle"
+  const [screenState, setScreenState] = useState<{ run: string; status: ScreenStatus } | null>(null)
+  const status = screenState?.run === run ? screenState.status : null
   const [rate, setRate] = useState<StreamRate | null>(null)
   const [size, setSize] = useState<VideoSize | null>(null)
   const fullscreen = useSyncExternalStore(
@@ -195,7 +197,7 @@ export function DeviceStage({ device, control, stream, wakePending, wakeError, o
         )}
       >
         <DeviceScreen
-          key={device.startedAt ?? "idle"}
+          key={run}
           ref={screen}
           agentBase={agentBase(device)}
           enabled={stream && running}
@@ -204,7 +206,7 @@ export function DeviceStage({ device, control, stream, wakePending, wakeError, o
           label={`${device.name} screen`}
           unsupported={unsupported}
           onUnsupportedCodec={() => toast.error("This browser can't decode the screen stream")}
-          onState={(s) => setStatus(s.status)}
+          onState={(s) => setScreenState({ run, status: s.status })}
           onStats={setRate}
           onVideoSize={setSize}
         />

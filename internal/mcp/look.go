@@ -75,7 +75,7 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 		return textResult(formatActivity(events)), d.ID, nil
 	}
 	deadline := s.opts.Now().Add(min(s.opts.WakeTimeout, s.opts.Budget))
-	a, err := s.agent(ctx, d, deadline)
+	a, err := s.agent(ctx, d, deadline, nil)
 	if errors.Is(err, errWaking) {
 		return jsonResult(false, map[string]any{"ok": false, "status": "starting", "device": d.ID, "hint": "the device is waking up; call again in a few seconds"}), d.ID, nil
 	}
@@ -108,6 +108,9 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 		st, err := a.Device(ctx)
 		if err != nil {
 			return nil, d.ID, err
+		}
+		if cur, err := s.opts.Devices.Get(ctx, d.ID); err == nil {
+			d = cur
 		}
 		return jsonResult(false, map[string]any{
 			"device": d.ID, "name": d.Name, "power": d.State,

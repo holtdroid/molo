@@ -77,8 +77,8 @@ func (s *Server) registerDevices(api huma.API) {
 					return before, err
 				}
 				d, err := s.opts.Devices.Stop(ctx, in.ID)
-				if err == nil && before.StartedAt != nil {
-					s.count(ctx, "devices.online_minutes", int64(s.opts.Now().Sub(*before.StartedAt)/time.Minute))
+				if err == nil {
+					s.countOnline(ctx, before)
 				}
 				return d, err
 			})
@@ -92,9 +92,15 @@ func (s *Server) registerDevices(api huma.API) {
 			if _, err := s.session(ctx); err != nil {
 				return nil, err
 			}
+			before, err := s.opts.Devices.Get(ctx, in.ID)
+			if err != nil {
+				return nil, deviceError(err)
+			}
 			if err := s.opts.Devices.Delete(ctx, in.ID); err != nil {
 				return nil, deviceError(err)
 			}
+			s.countOnline(ctx, before)
+			s.opts.Activity.Forget(in.ID)
 			s.count(ctx, "devices.deleted", 1)
 			s.RecordGauges(ctx)
 			return nil, nil
@@ -128,6 +134,14 @@ func (s *Server) count(ctx context.Context, key string, n int64) {
 	}
 }
 
+func (s *Server) countOnline(ctx context.Context, d devices.Device) {
+	if n := s.uptime.take(d.ID, d.StartedAt, s.opts.Now()); n > 0 {
+		s.count(ctx, "devices.online_minutes", n)
+	}
+}
+
+// RecordGauges counts the online minutes of running devices and records the
+// device gauges.
 func (s *Server) RecordGauges(ctx context.Context) {
 	list, err := s.opts.Devices.List(ctx)
 	if err != nil {
@@ -136,11 +150,15 @@ func (s *Server) RecordGauges(ctx context.Context) {
 	}
 	now := s.opts.Now()
 	longest := int64(0)
+	ids := map[string]bool{}
 	for _, d := range list {
+		ids[d.ID] = true
+		s.countOnline(ctx, d)
 		if d.StartedAt != nil {
 			longest = max(longest, int64(now.Sub(*d.StartedAt)/(24*time.Hour)))
 		}
 	}
+	s.uptime.keep(ids)
 	for key, v := range map[string]int64{"devices.count": int64(len(list)), "uptime.longest_device_days": longest} {
 		if err := s.opts.Counters.Gauge(ctx, key, v); err != nil {
 			s.opts.Logger.Warn("counter", "key", key, "err", err)

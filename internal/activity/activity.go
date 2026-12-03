@@ -98,7 +98,7 @@ func New(size int, now func() time.Time) *Hub {
 	if now == nil {
 		now = time.Now
 	}
-	return &Hub{size: size, now: now, devices: map[string]*device{}}
+	return &Hub{size: size, now: now, next: now().UnixMicro(), devices: map[string]*device{}}
 }
 
 func (h *Hub) dev(id string) *device {
@@ -164,6 +164,13 @@ func (h *Hub) Subscribe(device string, since int64) ([]Event, <-chan Event, func
 		delete(d.subs, ch)
 		h.mu.Unlock()
 	}
+}
+
+// Forget drops a deleted device's events and switch.
+func (h *Hub) Forget(device string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.devices, device)
 }
 
 func (h *Hub) Control(device string) Control {

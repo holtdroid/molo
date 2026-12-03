@@ -293,36 +293,45 @@ func names(list []devices.Device) string {
 var errWaking = errors.New("the device is still starting")
 
 // agent returns a client for the device's agent, starting the device first
-// and waiting for it until deadline.
-func (s *Server) agent(ctx context.Context, d devices.Device, deadline time.Time) (*contract.AgentClient, error) {
-	woke := false
+// and waiting for it until deadline; check, when set, can end the wait.
+func (s *Server) agent(ctx context.Context, d devices.Device, deadline time.Time, check func() error) (*contract.AgentClient, error) {
+	waited, started := false, false
 	for {
 		raw, err := s.opts.Devices.AgentURL(ctx, d.ID)
-		if err == nil {
+		switch {
+		case err == nil:
 			a := contract.NewAgentClient(raw, s.opts.HTTP)
-			if !woke {
+			if !waited {
 				return a, nil
 			}
 			if _, err := a.Status(ctx); err == nil {
 				return a, nil
 			}
-		} else if !errors.Is(err, devices.ErrNotRunning) {
+		case !errors.Is(err, devices.ErrNotRunning):
 			return nil, err
-		}
-		if !woke {
+		default:
+			waited = true
 			cur, err := s.opts.Devices.Get(ctx, d.ID)
 			if err != nil {
 				return nil, err
 			}
-			if cur.State == devices.StateStopped || cur.State == devices.StateFailed {
+			switch {
+			case cur.State == devices.StateFailed && started:
+				return nil, fmt.Errorf("the device failed to start: %s", cmp.Or(cur.Reason, "no reason given"))
+			case !started && (cur.State == devices.StateStopped || cur.State == devices.StateFailed):
 				if _, err := s.opts.Devices.Start(ctx, d.ID); err != nil {
 					return nil, fmt.Errorf("waking the device: %w", err)
 				}
+				started = true
 				if s.opts.OnWake != nil {
 					s.opts.OnWake(ctx, cur)
 				}
 			}
-			woke = true
+		}
+		if check != nil {
+			if err := check(); err != nil {
+				return nil, err
+			}
 		}
 		if s.opts.Now().Add(s.opts.Poll).After(deadline) {
 			return nil, errWaking

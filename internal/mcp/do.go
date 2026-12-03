@@ -341,6 +341,13 @@ func (r *run) halted() *halt {
 	return nil
 }
 
+func (r *run) haltErr() error {
+	if h := r.halted(); h != nil {
+		return h
+	}
+	return nil
+}
+
 func (r *run) ui(ctx context.Context) (contract.UIHierarchy, error) {
 	if r.tree != nil {
 		return *r.tree, nil
@@ -613,6 +620,13 @@ func (s *Server) do(ctx context.Context, c caller, in DoInput) *sdk.CallToolResu
 func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInput, steps []step, observe string, start time.Time) (*sdk.CallToolResult, error) {
 	r := &run{s: s, c: c, dev: d, task: clip(in.Task, maxTask)}
 	budget := start.Add(s.opts.Budget)
+	stepsEnd := budget
+	if observe != "none" {
+		stepsEnd = budget.Add(-s.opts.Budget / 10)
+	}
+	parent := ctx
+	ctx, cancel := context.WithDeadline(ctx, budget)
+	defer cancel()
 	actor := c.actor()
 	note := clip(in.Note, maxNote)
 	call := s.opts.Activity.Publish(activity.Event{
@@ -634,7 +648,12 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 		out["status"], out["hint"] = h.status, h.hint
 		return finish(statusOf(h), h.status, "")
 	}
-	a, err := s.agent(ctx, d, earliest(budget, start.Add(s.opts.WakeTimeout)))
+	a, err := s.agent(ctx, d, earliest(stepsEnd, start.Add(s.opts.WakeTimeout)), r.haltErr)
+	var h *halt
+	if errors.As(err, &h) {
+		out["status"], out["hint"] = h.status, h.hint
+		return finish(statusOf(h), h.status, "")
+	}
 	if errors.Is(err, errWaking) {
 		out["status"], out["hint"] = "starting", "the device is waking up; call again in a few seconds"
 		return finish(activity.StatusFailed, "device starting", "")
@@ -648,9 +667,9 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 	if in.TimeoutMS > 0 {
 		timeout = time.Duration(in.TimeoutMS) * time.Millisecond
 	}
-	r.deadline = earliest(s.opts.Now().Add(timeout), budget)
-	ctx, cancel := context.WithDeadline(ctx, r.deadline.Add(2*time.Second))
-	defer cancel()
+	r.deadline = earliest(s.opts.Now().Add(timeout), stepsEnd)
+	ctx, cancelSteps := context.WithDeadline(ctx, r.deadline.Add(2*time.Second))
+	defer cancelSteps()
 	if err := a.DeviceAction(ctx, contract.DeviceUnlock); err != nil {
 		out["error"] = "waking the screen: " + err.Error()
 		return finish(activity.StatusFailed, "waking the screen failed", "")
@@ -695,7 +714,6 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 		}
 		out["completed"] = out["completed"].(int) + 1
 	}
-	var h *halt
 	switch {
 	case errors.As(failure, &h):
 		out["status"], out["hint"] = h.status, h.hint
@@ -710,7 +728,7 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 	observed := ""
 	if observe != "none" {
 		r.tree = nil
-		octx, ocancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		octx, ocancel := context.WithDeadline(context.WithoutCancel(parent), earliest(s.opts.Now().Add(10*time.Second), budget))
 		after, err := r.ui(octx)
 		ocancel()
 		if err == nil {
