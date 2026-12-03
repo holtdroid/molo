@@ -9,3 +9,4 @@ go.work.sum
 .env
 deploy/session_key
 deploy/.env
+.e2e

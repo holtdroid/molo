@@ -127,6 +127,8 @@ DOCKER_GID=$(stat -c %g /var/run/docker.sock) MOLO_DEVICE_APK_URL=… MOLO_DEVIC
 docker compose logs server | grep "setup link"
 ```
 
+`deploy/compose.e2e.yaml` — оверлей для `scripts/e2e-lima.sh`, см. [e2e.md](e2e.md).
+
 ## Doctor (`internal/doctor`)
 
 `molo doctor` проверяет, что на этом хосте запустятся устройства, и печатает таблицу `CHECK / STATUS / DETAIL` со строками `fix:` под каждой проблемой; `--json` — то же JSON-объектом `{ok, results: [{check, status, detail, fix}]}`. Запускать на самом хосте (не в контейнере) от root: иначе тестовое монтирование binderfs и проверка портов 80/443 пропускаются. `--slots` (или `MOLO_SLOTS`, по умолчанию 2) — сколько устройств будет работать одновременно, для рекомендаций по памяти и диску. Не на Linux печатается только строка `arch`.

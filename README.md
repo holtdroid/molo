@@ -4,7 +4,8 @@
 
 ## Документы
 
-- [docs/server.md](docs/server.md) — что уже есть в сервере: команды, конфигурация, вход владельца, Molo ID, маршруты `/api/v1`, заглушки.
+- [docs/server.md](docs/server.md) — что уже есть в сервере: команды, конфигурация, вход владельца, Molo ID, маршруты `/api/v1`, `molo doctor`, заглушки.
+- [docs/e2e.md](docs/e2e.md) — Molo end to end в Lima-VM: сборка, compose, smoke-тест устройства, последний прогон `molo doctor`.
 - [docs/plan.md](docs/plan.md) — план разработки: решения, архитектура, фазы, оценки, ограничения.
 - [docs/architecture.md](docs/architecture.md) — Molo как отдельный репозиторий поверх holtdroid: публичные пакеты, извлечение, раскладка, CI, версии.
 - [docs/achievements.md](docs/achievements.md) — Molo ID (фраза BIP39 → `molo1…`), протокол Molo Hub, достижения, `MOLO_IDENTITY` и `MOLO_INTEGRATIONS`.
@@ -28,6 +29,8 @@ make web-dev  # Vite на :5173 с прокси /api на :8080
 make check    # openapi, sqlc, golangci-lint, tsc, oxlint, oxfmt, тесты, сборка
 make work     # go.work с ../holtdroid, чтобы править оба репозитория сразу (не коммитится)
 ```
+
+Перед деплоем — `molo doctor` на хосте (от root): виртуализация, binder, loop, cgroup v2, память, диск, Docker, порты, DNS, с подсказками, как починить. Прогон всего стека на Mac — `scripts/e2e-lima.sh` ([docs/e2e.md](docs/e2e.md)).
 
 Деплой на свой сервер — `deploy/compose.yaml` (сервер и провайдер, `docker.sock` только у провайдера), подробно в [docs/server.md](docs/server.md).
 
