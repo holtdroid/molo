@@ -140,8 +140,8 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     device: async (deviceId) => data(await c.GET("/api/v1/devices/{id}", id(deviceId))),
     settings: async () => data(await c.GET("/api/v1/settings")),
     createDevice: async (spec) => data(await c.POST("/api/v1/devices", { body: spec })),
-    renameDevice: async (deviceId, name) =>
-      data(await c.PATCH("/api/v1/devices/{id}", { ...id(deviceId), body: { name } })),
+    updateDevice: async (deviceId, patch) =>
+      data(await c.PATCH("/api/v1/devices/{id}", { ...id(deviceId), body: patch })),
     deleteDevice: async (deviceId) => done(await c.DELETE("/api/v1/devices/{id}", id(deviceId))),
     power: async (deviceId, action) =>
       data(

@@ -66,3 +66,23 @@ export function retryNote(d: Device): string | undefined {
 export function agentRunning(d: Device): boolean {
   return d.agent?.status === "running"
 }
+
+export const idleChoices = [0, 300, 900, 1800, 3600, 7200]
+
+export function idleLabel(seconds: number): string {
+  if (seconds === 0) return "Never"
+  const minutes = Math.round(seconds / 60)
+  if (minutes % 60 === 0) return minutes === 60 ? "1 hour" : `${minutes / 60} hours`
+  return `${minutes} min`
+}
+
+export function idleNote(d: Pick<Device, "mode" | "idleTimeout">): string | undefined {
+  if (d.mode !== "on-demand" || d.idleTimeout === undefined) return undefined
+  if (d.idleTimeout === 0) return "Stays on until you put it to sleep"
+  return `Sleeps after ${idleLabel(d.idleTimeout)} idle`
+}
+
+export function idleOptions(current: number | undefined): number[] {
+  if (current === undefined || idleChoices.includes(current)) return idleChoices
+  return [...idleChoices, current].toSorted((a, b) => a - b)
+}

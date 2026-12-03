@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -37,8 +38,21 @@ type harness struct {
 	t    *testing.T
 	app  *App
 	hub  *hubtest.Hub
+	mu   sync.Mutex
 	now  time.Time
 	logs *bytes.Buffer
+}
+
+func (h *harness) clock() time.Time {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.now
+}
+
+func (h *harness) setClock(t time.Time) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.now = t
 }
 
 func newHarness(t *testing.T, mutate func(*config.Config)) *harness {
@@ -60,11 +74,11 @@ func newHarness(t *testing.T, mutate func(*config.Config)) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, now: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC), logs: &bytes.Buffer{}}
-	h.hub = hubtest.New(func() time.Time { return h.now })
+	h.hub = hubtest.New(h.clock)
 	t.Cleanup(h.hub.Close)
 	cfg.Hub.URL = h.hub.URL
 	app, err := OpenApp(context.Background(), cfg, AppOptions{
-		Version: "test", Logger: slog.New(slog.NewTextHandler(h.logs, nil)), Now: func() time.Time { return h.now },
+		Version: "test", Logger: slog.New(slog.NewTextHandler(h.logs, nil)), Now: h.clock,
 	})
 	if err != nil {
 		t.Fatal(err)

@@ -41,7 +41,7 @@ func TestLoad(t *testing.T) {
 	}{
 		{"defaults", "", nil, func(t *testing.T, c Config) {
 			if c.Database.Type != DatabaseMemory || c.Integrations != IntegrationsOn || c.Listen != ":8080" || c.SessionTTL != 720*time.Hour ||
-				c.Devices.Android != "16" || c.Devices.Screen != "" || c.MaxUpload() != 1<<30 || c.UploadDir() != filepath.Join(os.TempDir(), "molo-uploads-"+strconv.Itoa(os.Getpid())) {
+				c.Devices.Android != "16" || c.Devices.Screen != "" || c.Devices.IdleTimeout != 15*time.Minute || c.MaxUpload() != 1<<30 || c.UploadDir() != filepath.Join(os.TempDir(), "molo-uploads-"+strconv.Itoa(os.Getpid())) {
 				t.Fatalf("%+v", c)
 			}
 		}, true},
@@ -69,6 +69,12 @@ func TestLoad(t *testing.T) {
 		{"bad upload limit", "", map[string]string{"MOLO_APPS__MAX_UPLOAD_MB": "-1"}, nil, false},
 		{"bad integrations", "", map[string]string{"MOLO_INTEGRATIONS": "maybe"}, nil, false},
 		{"bad public url", "", map[string]string{"MOLO_PUBLIC_URL": "molo.example.dev"}, nil, false},
+		{"idle timeout off", "", map[string]string{"MOLO_DEVICES__IDLE_TIMEOUT": "0"}, func(t *testing.T, c Config) {
+			if c.Devices.IdleTimeout != 0 {
+				t.Fatalf("%+v", c.Devices)
+			}
+		}, true},
+		{"idle timeout too short", "", map[string]string{"MOLO_DEVICES__IDLE_TIMEOUT": "10s"}, nil, false},
 		{"provider", "", map[string]string{
 			"MOLO_PROVIDER__URL": "http://provider:8081", "MOLO_PROVIDER__DOCKER__SLOTS": "3",
 			"MOLO_SECRETS__OPENBAO__ADDRESS": "http://bao.example.dev", "MOLO_DEVICES__ANDROID": "15", "MOLO_DEVICES__SCREEN": "hd",

@@ -237,7 +237,8 @@
           "kind": {
             "enum": [
               "agent",
-              "owner"
+              "owner",
+              "server"
             ],
             "type": "string"
           },
@@ -484,6 +485,11 @@
           "id": {
             "type": "string"
           },
+          "idleTimeout": {
+            "description": "on-demand only: seconds without use after which the server puts the device to sleep; 0 never",
+            "format": "int64",
+            "type": "integer"
+          },
           "mode": {
             "enum": [
               "always-on",
@@ -662,7 +668,8 @@
             "enum": [
               "call",
               "step",
-              "control"
+              "control",
+              "power"
             ],
             "type": "string"
           }
@@ -1116,29 +1123,6 @@
           "support",
           "milestones",
           "memory"
-        ],
-        "type": "object"
-      },
-      "RenameDeviceRequest": {
-        "additionalProperties": false,
-        "properties": {
-          "$schema": {
-            "description": "A URL to the JSON Schema for this object.",
-            "examples": [
-              "https://example.com/api/schemas/RenameDeviceRequest.json"
-            ],
-            "format": "uri",
-            "readOnly": true,
-            "type": "string"
-          },
-          "name": {
-            "maxLength": 64,
-            "minLength": 1,
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
         ],
         "type": "object"
       },
@@ -1692,6 +1676,33 @@
           "hint",
           "createdAt"
         ],
+        "type": "object"
+      },
+      "UpdateDeviceRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/UpdateDeviceRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "idleTimeout": {
+            "description": "on-demand only: seconds without use before the server puts the device to sleep; 0 never, otherwise at least 60",
+            "format": "int64",
+            "maximum": 86400,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "name": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UseIdentityRequest": {
@@ -2470,7 +2481,7 @@
         ]
       },
       "patch": {
-        "operationId": "renameDevice",
+        "operationId": "updateDevice",
         "parameters": [
           {
             "in": "path",
@@ -2485,7 +2496,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/RenameDeviceRequest"
+                "$ref": "#/components/schemas/UpdateDeviceRequest"
               }
             }
           },
@@ -2518,6 +2529,7 @@
             "session": []
           }
         ],
+        "summary": "Rename a device or change its idle timeout",
         "tags": [
           "devices"
         ]

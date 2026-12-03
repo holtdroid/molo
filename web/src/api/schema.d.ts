@@ -251,7 +251,8 @@ export interface paths {
         delete: operations["deleteDevice"];
         options?: never;
         head?: never;
-        patch: operations["renameDevice"];
+        /** Rename a device or change its idle timeout */
+        patch: operations["updateDevice"];
         trace?: never;
     };
     "/api/v1/devices/{id}/activity": {
@@ -728,7 +729,7 @@ export interface components {
         };
         Actor: {
             /** @enum {string} */
-            kind: "agent" | "owner";
+            kind: "agent" | "owner" | "server";
             name: string;
             /** @description id of the agent's MCP token */
             token?: string;
@@ -831,6 +832,11 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             id: string;
+            /**
+             * Format: int64
+             * @description on-demand only: seconds without use after which the server puts the device to sleep; 0 never
+             */
+            idleTimeout?: number;
             /** @enum {string} */
             mode: "always-on" | "on-demand";
             name: string;
@@ -910,7 +916,7 @@ export interface components {
             task?: string;
             tool?: string;
             /** @enum {string} */
-            type: "call" | "step" | "control";
+            type: "call" | "step" | "control" | "power";
         };
         FinishPasskeyLoginRequest: {
             /**
@@ -1093,15 +1099,6 @@ export interface components {
              */
             now: number;
             support: components["schemas"]["Support"];
-        };
-        RenameDeviceRequest: {
-            /**
-             * Format: uri
-             * @description A URL to the JSON Schema for this object.
-             * @example https://example.com/api/schemas/RenameDeviceRequest.json
-             */
-            readonly $schema?: string;
-            name: string;
         };
         Retry: {
             /**
@@ -1312,6 +1309,20 @@ export interface components {
             name: string;
             /** @enum {string} */
             preset: "assistant" | "viewer";
+        };
+        UpdateDeviceRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/UpdateDeviceRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description on-demand only: seconds without use before the server puts the device to sleep; 0 never, otherwise at least 60
+             */
+            idleTimeout?: number;
+            name?: string;
         };
         UseIdentityRequest: {
             /**
@@ -1878,7 +1889,7 @@ export interface operations {
             };
         };
     };
-    renameDevice: {
+    updateDevice: {
         parameters: {
             query?: never;
             header?: never;
@@ -1889,7 +1900,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RenameDeviceRequest"];
+                "application/json": components["schemas"]["UpdateDeviceRequest"];
             };
         };
         responses: {

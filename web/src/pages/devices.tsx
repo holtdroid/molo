@@ -9,7 +9,7 @@ import {
   useDevices,
   useHost,
   usePower,
-  useRenameDevice,
+  useUpdateDevice,
   useServer,
   useSettings,
 } from "@/api/queries"
@@ -88,7 +88,7 @@ function Thumb({ form }: { form?: Device["form"] }) {
 }
 
 function RenameForm({ device, onDone }: { device: Device; onDone: () => void }) {
-  const rename = useRenameDevice()
+  const rename = useUpdateDevice()
   const [name, setName] = useState(device.name)
   return (
     <form

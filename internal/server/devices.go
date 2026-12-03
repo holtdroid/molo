@@ -3,11 +3,13 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
+	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/devices"
 )
 
@@ -54,15 +56,34 @@ func (s *Server) registerDevices(api huma.API) {
 			return s.device(ctx, func() (devices.Device, error) { return s.opts.Devices.Get(ctx, in.ID) })
 		})
 
-	huma.Register(api, huma.Operation{OperationID: "renameDevice", Method: http.MethodPatch, Path: "/api/v1/devices/{id}", Tags: tags, Security: signedIn},
+	huma.Register(api, huma.Operation{
+		OperationID: "updateDevice", Method: http.MethodPatch, Path: "/api/v1/devices/{id}", Tags: tags, Security: signedIn,
+		Summary: "Rename a device or change its idle timeout",
+	},
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id"`
 			Body struct {
-				Name string `json:"name" minLength:"1" maxLength:"64"`
+				Name        string `json:"name,omitempty" minLength:"1" maxLength:"64"`
+				IdleTimeout *int64 `json:"idleTimeout,omitempty" minimum:"0" maximum:"86400" doc:"on-demand only: seconds without use before the server puts the device to sleep; 0 never, otherwise at least 60"`
 			}
 		},
 		) (*deviceOutput, error) {
-			return s.device(ctx, func() (devices.Device, error) { return s.opts.Devices.Rename(ctx, in.ID, in.Body.Name) })
+			return s.device(ctx, func() (devices.Device, error) {
+				var d devices.Device
+				var err error
+				if in.Body.Name == "" && in.Body.IdleTimeout == nil {
+					return d, fmt.Errorf("%w: nothing to change", devices.ErrInvalid)
+				}
+				if in.Body.IdleTimeout != nil {
+					if d, err = s.opts.Devices.SetIdleTimeout(ctx, in.ID, time.Duration(*in.Body.IdleTimeout)*time.Second); err != nil {
+						return d, err
+					}
+				}
+				if in.Body.Name != "" {
+					d, err = s.opts.Devices.Rename(ctx, in.ID, in.Body.Name)
+				}
+				return d, err
+			})
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "wakeDevice", Method: http.MethodPost, Path: "/api/v1/devices/{id}/wake", Tags: tags, Security: signedIn},
@@ -161,6 +182,15 @@ func (s *Server) countWake(ctx context.Context, before, after devices.Device) {
 		}
 	}
 	s.count(ctx, "devices.wakeups", 1)
+}
+
+func (s *Server) idleSlept(ctx context.Context, before devices.Device) {
+	s.countOnline(ctx, before)
+	s.opts.Activity.Publish(activity.Event{
+		Device: before.ID, Actor: activity.Actor{Kind: activity.ActorServer, Name: "Molo"},
+		Type: activity.TypePower, Action: "idle-sleep", Status: activity.StatusStopped,
+	})
+	s.RecordGauges(ctx)
 }
 
 func (s *Server) countOnline(ctx context.Context, d devices.Device) {

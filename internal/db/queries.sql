@@ -113,3 +113,13 @@ INSERT INTO device_sleep (device_id, since) VALUES (?, ?) ON CONFLICT (device_id
 
 -- name: DeleteDeviceSleep :exec
 DELETE FROM device_sleep WHERE device_id = ?;
+
+-- name: ListDeviceIdle :many
+SELECT device_id, timeout_seconds FROM device_idle ORDER BY device_id;
+
+-- name: PutDeviceIdle :exec
+INSERT INTO device_idle (device_id, timeout_seconds) VALUES (?, ?)
+ON CONFLICT (device_id) DO UPDATE SET timeout_seconds = excluded.timeout_seconds;
+
+-- name: DeleteDeviceIdle :exec
+DELETE FROM device_idle WHERE device_id = ?;

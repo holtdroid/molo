@@ -14,6 +14,11 @@ type CounterDay struct {
 	Value int64
 }
 
+type DeviceIdle struct {
+	DeviceID       string
+	TimeoutSeconds int64
+}
+
 type DeviceSleep struct {
 	DeviceID string
 	Since    time.Time

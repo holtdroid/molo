@@ -64,8 +64,9 @@ type Autocert struct {
 }
 
 type Devices struct {
-	Android string `koanf:"android"`
-	Screen  string `koanf:"screen"`
+	Android     string        `koanf:"android"`
+	Screen      string        `koanf:"screen"`
+	IdleTimeout time.Duration `koanf:"idletimeout"`
 }
 
 type Apps struct {
@@ -122,6 +123,7 @@ func Defaults() map[string]any {
 		"provider.listen":       ":8081",
 		"devices.android":       "16",
 		"apps.maxuploadmb":      1024,
+		"devices.idletimeout":   "15m",
 		"tls.listen":            ":8443",
 		"tls.autocert.cachedir": "/var/lib/molo/autocert",
 	}
@@ -212,6 +214,9 @@ func (c Config) Validate() error {
 	}
 	if c.SessionTTL <= 0 {
 		errs = append(errs, errors.New("sessionTtl must be positive"))
+	}
+	if c.Devices.IdleTimeout < 0 || (c.Devices.IdleTimeout > 0 && c.Devices.IdleTimeout < time.Minute) || c.Devices.IdleTimeout > 24*time.Hour {
+		errs = append(errs, fmt.Errorf("devices.idleTimeout must be 0 (never) or 1m to 24h, not %s", c.Devices.IdleTimeout))
 	}
 	if _, err := c.TrustedProxyPrefixes(); err != nil {
 		errs = append(errs, err)

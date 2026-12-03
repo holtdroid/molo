@@ -3,7 +3,15 @@ import { CameraIcon, HandIcon, MoonIcon, PauseIcon, PlayIcon, SquareIcon, SunIco
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { Device } from "@/api/types"
 import { mode } from "@/api"
-import { useAgentControl, useDevice, useDeviceActivity, usePower, useSetAgentControl, useSettings } from "@/api/queries"
+import {
+  useAgentControl,
+  useDevice,
+  useDeviceActivity,
+  usePower,
+  useSetAgentControl,
+  useSettings,
+  useUpdateDevice,
+} from "@/api/queries"
 import { AgentFeed } from "@/components/agent-feed"
 import { AppsTab } from "@/components/apps-tab"
 import { DeviceStage, type ControlMode } from "@/components/device-screen"
@@ -12,9 +20,19 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { currentTask, feedNotes } from "@/lib/activity"
-import { agentRunning, deviceSubtitle, isAwake, retryNote, stateView } from "@/lib/device"
+import {
+  agentRunning,
+  deviceSubtitle,
+  idleLabel,
+  idleNote,
+  idleOptions,
+  isAwake,
+  retryNote,
+  stateView,
+} from "@/lib/device"
 import { errorMessage } from "@/lib/errors"
 import { devicePollMs, wakesOnOpen } from "@/lib/screen"
 import { cn } from "@/lib/utils"
@@ -156,6 +174,40 @@ function LocationTab() {
   )
 }
 
+function IdleSetting({ device }: { device: Device }) {
+  const update = useUpdateDevice()
+  if (device.mode !== "on-demand" || device.idleTimeout === undefined) return null
+  const id = `idle-${device.id}`
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Label htmlFor={id} className="text-[13px] font-normal text-muted-foreground">
+        Sleep when idle for
+      </Label>
+      <Select
+        value={String(device.idleTimeout)}
+        disabled={update.isPending}
+        onValueChange={(v) => update.mutate({ id: device.id, idleTimeout: Number(v) })}
+      >
+        <SelectTrigger id={id} className="h-11 w-auto min-w-28 rounded-xl">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {idleOptions(device.idleTimeout).map((s) => (
+            <SelectItem key={s} value={String(s)}>
+              {idleLabel(s)}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {update.isError && (
+        <Muted role="alert" className="text-danger">
+          {errorMessage(update.error)}
+        </Muted>
+      )}
+    </div>
+  )
+}
+
 function Later({ what }: { what: string }) {
   return <Muted className="text-[15px]">{what} arrive with the device tools.</Muted>
 }
@@ -195,6 +247,7 @@ function DeviceView({ device }: { device: Device }) {
             </Pill>
           </h1>
           <Muted>{deviceSubtitle(device)}</Muted>
+          {idleNote(device) && <Muted>{idleNote(device)}</Muted>}
           {device.retry && <Muted className="text-danger">{retryNote(device)}</Muted>}
           {sleepError && (
             <Muted role="alert" className="text-danger">
@@ -219,6 +272,7 @@ function DeviceView({ device }: { device: Device }) {
             {awake ? "Sleep" : "Wake"}
           </Button>
           <ControlToggle value={control} onChange={setControl} />
+          <IdleSetting device={device} />
         </div>
       </header>
       <div className="flex flex-wrap gap-6">

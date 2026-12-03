@@ -87,6 +87,7 @@ func (s *Server) withAgent(ctx context.Context, id string, fn func(agentURL stri
 	if err != nil {
 		return s.appError(id, err)
 	}
+	defer s.opts.Devices.Hold(id)()
 	if err := fn(raw, a); err != nil {
 		return s.appError(id, err)
 	}
