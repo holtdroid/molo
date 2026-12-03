@@ -8,15 +8,16 @@ Molo exposes your devices to AI agents over the [Model Context Protocol](https:/
 |---|---|
 | Endpoint | `https://molo.example.dev/mcp`, Streamable HTTP (stateless, JSON responses) |
 | Sign-in | a static header `Authorization: Bearer mo_…` |
-| Tools | `molo_help`, `molo_look`, `molo_do` |
+| Tools | `molo_help`, `molo_look`, `molo_do`, `molo_studio` (scripts, first part) |
 | Presets | **Assistant** (sees screens and acts) and **Viewer** (sees screens only) |
 | Scope | a token works on every device of the server |
 
 The tools:
 
 - **`molo_help`**: the catalog of what this token may do, exact parameters of every `molo_look` action and `molo_do` step, selector syntax. Agents call it when unsure; you never need to.
-- **`molo_look`** (read-only): `devices`, `ui` (the element tree with `e12`-style refs), `screen` (a screenshot), `state` (screen size, battery, wifi, dark mode, whether agents are paused), `apps` (apps you installed), `activity` (what agents and you did recently).
+- **`molo_look`** (read-only): `devices`, `ui` (the element tree with `e12`-style refs), `screen` (a screenshot), `state` (screen size, battery, wifi, dark mode, whether agents are paused), `apps` (apps you installed), `activity` (what agents and you did recently), `codes` (QR codes and barcodes on the screen, decoded: format, text, QR version, position), `images` (image elements of the screen with their bounds).
 - **`molo_do`** (Assistant only): a batch of up to 25 steps on one device: `tap`, `long_press`, `swipe`, `type`, `key`, `back`, `home`, `recents`, `launch` (an app by package name), `open_url` (links and deep links), `wait_for`. It returns what changed on the screen.
+- **`molo_studio`** (Assistant saves and runs, Viewer reads): TypeScript scripts the Molo server runs on a device without an LLM. Every save is a git commit and has to pass the working rules (each step says why, checks whether it is already done, and verifies the result). Actions: `script.list`, `script.get`, `script.save`, `script.run`, `script.log`, `history`, `types`. Ask the agent to call `molo_help studio` first.
 
 A sleeping device wakes up by itself when an agent needs its screen (up to about 45 seconds). Every call carries a short `note` that shows up live on the device's **Agent** tab.
 
@@ -25,9 +26,9 @@ A sleeping device wakes up by itself when an agent needs its screen (up to about
 These are planned and do **not** work yet. Don't configure clients for them.
 
 - **OAuth sign-in** for clients that can't send a header: claude.ai and Claude Desktop connectors added by URL, ChatGPT connectors. Today these need a bridge (Claude Desktop, see [Connect a client](agent-clients.md#claude-desktop)) or don't work at all (claude.ai, ChatGPT).
-- **`molo_studio`**: saved scripts that repeat a job without an LLM, tasks with notes that span several days, Molo's own schedules, agent notifications in the panel.
+- The rest of **`molo_studio`**: tasks with notes that span several days, variables in scripts, Molo's own schedules, agent notifications in the panel.
 - **Wallet** cards and widgets that agents fill in (loyalty balances, codes).
-- Reading QR codes and barcodes from the screen, feeding a code to the device camera, app traffic for agents.
+- Feeding a code to the device camera, app traffic for agents.
 - More presets (Automation for cloud and cron agents, Developer), token expiry, tokens limited to some devices, owner approvals for risky steps, a stdio bridge `molo mcp`.
 - Installing apps from MCP: today you install builds in the web panel (device page → **Apps**), agents can only launch them.
 

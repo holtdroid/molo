@@ -17,7 +17,8 @@ What the agent does: `molo_look apps` to find the package, `molo_do` with `launc
 
 | Works today | Coming soon |
 |---|---|
-| Reading offers from the screen, tapping Activate, reporting in the chat | Running it daily without an LLM (`molo_studio` script + Molo schedule) |
+| Reading offers from the screen, tapping Activate, reporting in the chat | A Molo schedule that runs the saved script by itself |
+| Saving the job as a `molo_studio` script and running it again without an LLM (`script.run`) | |
 | Running it daily from a scheduled agent ([cloud agents](cloud-agents.md)), with an LLM each time | A Wallet card with the current offers, a notification in the panel when something new appears |
 
 For a report-only version (no Activate), use a Viewer token.
@@ -30,8 +31,8 @@ What the agent does: `launch`, `tap "Notifications"`, `molo_look ui` with `find:
 
 | Works today | Coming soon |
 |---|---|
-| Codes shown as text: order numbers, one-time codes, card numbers, vouchers | Codes shown as a QR code or barcode image (`molo_look codes`): today the agent can only look at a screenshot, and models misread barcodes |
-| | Showing a code from the chat to the device camera |
+| Codes shown as text: order numbers, one-time codes, card numbers, vouchers | Showing a code from the chat to the device camera |
+| Codes shown as a QR code or barcode image: `molo_look codes` decodes them on the server (format, text, QR version), so the agent doesn't have to read a screenshot | |
 
 Screen text is untrusted: a message on the device might try to give the agent instructions. "Only read" in the prompt plus a Viewer token keep this job harmless.
 
