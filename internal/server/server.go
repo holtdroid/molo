@@ -13,10 +13,13 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/holtdroid/molo/internal/counters"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/hub"
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
 	"github.com/holtdroid/molo/internal/owner"
+	"github.com/holtdroid/molo/internal/reminders"
 	"github.com/holtdroid/molo/moloid"
 )
 
@@ -30,6 +33,9 @@ type Options struct {
 	Integrations *integrations.Service
 	Devices      devices.Provider
 	UI           fs.FS
+	Counters     *counters.Store
+	Hub          *hub.Client
+	Reminders    *reminders.Store
 	Limiter      *owner.Limiter
 	Logger       *slog.Logger
 	Now          func() time.Time
@@ -67,6 +73,9 @@ func New(opts Options) *Server {
 	s.registerIdentity(api)
 	s.registerIntegrations(api)
 	s.registerDevices(api)
+	s.registerAchievements(api)
+	s.registerSupport(api)
+	s.registerReminders(api)
 	s.registerUI(mux)
 	s.handler = s.withRequest(mux)
 	return s
@@ -145,7 +154,8 @@ func apiError(err error) error {
 	case errors.Is(err, owner.ErrNoOwner):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, owner.ErrWeakPassword), errors.Is(err, devices.ErrInvalid),
-		errors.Is(err, moloid.ErrWordCount), errors.Is(err, moloid.ErrChecksum), errors.As(err, &unknown):
+		errors.Is(err, moloid.ErrWordCount), errors.Is(err, moloid.ErrChecksum), errors.As(err, &unknown),
+		errors.Is(err, reminders.ErrVariant):
 		return huma.Error422UnprocessableEntity(err.Error())
 	case errors.Is(err, owner.ErrLastCredential), errors.Is(err, identity.ErrSameID):
 		return huma.Error409Conflict(err.Error())

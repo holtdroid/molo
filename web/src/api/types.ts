@@ -160,66 +160,18 @@ export type Settings = {
 
 export type IntegrationsPatch = Schemas["SetIntegrationsRequest"]
 
-export type AchievementCategory =
-  | "getting-started"
-  | "devices"
-  | "uptime"
-  | "notifications"
-  | "agents"
-  | "snapshots"
-  | "developer"
-  | "community"
-  | "hidden"
+export type Achievement = Schemas["Achievement"]
+export type AchievementCategory = Achievement["category"]
+export type AchievementsView = Schemas["AchievementsView"]
+export type AchievementsState = AchievementsView["state"]
+export type LastBatch = Schemas["LastBatch"]
 
-export type Achievement = {
-  id: string
-  category: AchievementCategory
-  title: string
-  description: string
-  rarity: number
-  hidden: boolean
-  unlockedAt?: string
-  progress?: { label: string; current: number; target: number }
-}
+export type SupportView = Schemas["SupportView"]
+export type SupportMode = SupportView["mode"]
+export type SupportStatus = Schemas["SupportStatus"]
 
-export type AchievementsState = "on" | "paused" | "off" | "needs-persistence"
-
-export type AchievementsView = {
-  state: AchievementsState
-  id?: string
-  total: number
-  unlocked: number
-  lastSyncedAt?: string
-  servers: number
-  thisWeek: number
-  rarest?: { title: string; rarity: number }
-  closest?: { title: string; left: string }
-  moloSays?: string
-  categories: { id: AchievementCategory | "all"; label: string; count: number }[]
-  recent: Achievement[]
-  items: Achievement[]
-}
-
-export type SupportMode = "full" | "abstract"
-
-export type SupportStatus = {
-  oneTimeAt?: string
-  subscription: "active" | "inactive" | null
-  months: number
-}
-
-export type SupportView = {
-  mode: SupportMode
-  reason?: "integrations-off" | "achievements-paused" | "hub-unreachable"
-  id?: string
-  siteUrl: string
-  sponsorsUrl: string
-  tips: number[]
-  monthly: number[]
-  status?: SupportStatus
-}
-
-export type ReminderAction = "shown" | "primary" | "not-now" | "close" | "snooze" | "never"
+export type Reminders = Schemas["Reminders"]
+export type ReminderAction = Schemas["ReminderActionInputBody"]["action"]
 
 export type {
   AuthenticationResponseJSON,

@@ -1,0 +1,87 @@
+[
+  {
+    "name": "shows the oldest milestone",
+    "milestones": [
+      { "variant": 5, "at": 99 },
+      { "variant": 4, "at": 98 }
+    ],
+    "want": { "show": true, "variant": 4 }
+  },
+  { "name": "integrations off", "integrations": "off", "want": { "show": false, "reason": "integrations-off" } },
+  { "name": "achievements paused", "achievements": false, "want": { "show": false, "reason": "achievements-off" } },
+  { "name": "don't show again", "memory": { "disabled": true }, "want": { "show": false, "reason": "disabled" } },
+  {
+    "name": "active subscription",
+    "support": { "subscription": "active" },
+    "want": { "show": false, "reason": "supporter" }
+  },
+  {
+    "name": "tip 200 days ago",
+    "support": { "subscription": "inactive", "oneTimeAt": -100 },
+    "want": { "show": false, "reason": "supporter" }
+  },
+  {
+    "name": "tip more than a year ago",
+    "support": { "subscription": "inactive", "oneTimeAt": -300 },
+    "want": { "show": true, "variant": 4 }
+  },
+  { "name": "first 14 days", "firstRunAt": 87, "want": { "show": false, "reason": "grace-period" } },
+  { "name": "exactly 14 days in", "firstRunAt": 86, "want": { "show": true, "variant": 4 } },
+  { "name": "snoozed", "memory": { "snoozedUntil": 101 }, "want": { "show": false, "reason": "snoozed" } },
+  { "name": "snooze over", "memory": { "snoozedUntil": 99 }, "want": { "show": true, "variant": 4 } },
+  { "name": "shown 29 days ago", "memory": { "lastShownAt": 71 }, "want": { "show": false, "reason": "cooldown" } },
+  {
+    "name": "shown 30 days ago",
+    "memory": { "lastShownAt": 70, "lastVariant": 1 },
+    "want": { "show": true, "variant": 4 }
+  },
+  {
+    "name": "one decline, shown 59 days ago",
+    "memory": { "declines": 1, "lastShownAt": 41 },
+    "want": { "show": false, "reason": "cooldown" }
+  },
+  {
+    "name": "one decline, shown 60 days ago",
+    "memory": { "declines": 1, "lastShownAt": 40, "lastVariant": 1 },
+    "want": { "show": true, "variant": 4 }
+  },
+  {
+    "name": "five declines cap at 180 days",
+    "memory": { "declines": 5, "lastShownAt": -80 },
+    "milestones": [{ "variant": 10, "at": 99 }],
+    "want": { "show": true, "variant": 10 }
+  },
+  {
+    "name": "three declines and no anniversary",
+    "memory": { "declines": 3, "lastShownAt": -300 },
+    "want": { "show": false, "reason": "no-milestone" }
+  },
+  { "name": "busy", "busy": true, "want": { "show": false, "reason": "busy" } },
+  { "name": "no milestone", "milestones": [], "want": { "show": false, "reason": "no-milestone" } },
+  {
+    "name": "milestone in the future",
+    "milestones": [{ "variant": 4, "at": 101 }],
+    "want": { "show": false, "reason": "no-milestone" }
+  },
+  {
+    "name": "same variant as last time is skipped",
+    "memory": { "lastVariant": 4 },
+    "milestones": [
+      { "variant": 4, "at": 98 },
+      { "variant": 7, "at": 99 }
+    ],
+    "want": { "show": true, "variant": 7 }
+  },
+  {
+    "name": "update notice within 60 days",
+    "milestones": [{ "variant": 12, "at": 100 }],
+    "memory": { "variantShownAt": { "12": 60 } },
+    "want": { "show": false, "reason": "no-milestone" }
+  },
+  {
+    "name": "update notice after 60 days",
+    "milestones": [{ "variant": 12, "at": 100 }],
+    "memory": { "variantShownAt": { "12": 40 } },
+    "want": { "show": true, "variant": 12 }
+  }
+]

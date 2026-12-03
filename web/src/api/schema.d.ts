@@ -4,6 +4,57 @@
  */
 
 export interface paths {
+    "/api/v1/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Catalog, unlocks and progress from Molo Hub; opening it syncs early, at most every 10 minutes */
+        get: operations["getAchievements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/achievements/last-batch": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** What was sent to Molo Hub last time, as sent */
+        get: operations["getLastBatch"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/achievements/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send pending counters to Molo Hub now, at most every 10 minutes */
+        post: operations["syncAchievements"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth": {
         parameters: {
             query?: never;
@@ -338,6 +389,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reminders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The support card to show, if the rules allow one now */
+        get: operations["getReminders"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/reminders/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record what happened to a support card */
+        post: operations["reminderAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server": {
         parameters: {
             query?: never;
@@ -354,10 +439,101 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/support": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Support page: prices and status from Molo Hub, or the abstract page when achievements are off */
+        get: operations["getSupport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        Achievement: {
+            /** @enum {string} */
+            category: "getting-started" | "devices" | "uptime" | "notifications" | "agents" | "snapshots" | "developer" | "community" | "hidden";
+            description: string;
+            hidden: boolean;
+            id: string;
+            progress?: components["schemas"]["AchievementProgress"];
+            /**
+             * Format: double
+             * @description percent of active Molo IDs that have it; 0 while Hub has too few to tell
+             */
+            rarity: number;
+            title: string;
+            /** Format: date */
+            unlockedAt?: string;
+        };
+        AchievementCategoryCount: {
+            /** Format: int64 */
+            count: number;
+            /** @enum {string} */
+            id: "all" | "getting-started" | "devices" | "uptime" | "notifications" | "agents" | "snapshots" | "developer" | "community" | "hidden";
+            label: string;
+        };
+        AchievementClosest: {
+            left: string;
+            title: string;
+        };
+        AchievementProgress: {
+            /** Format: int64 */
+            current: number;
+            label: string;
+            /** Format: int64 */
+            target: number;
+        };
+        AchievementRarest: {
+            /** Format: double */
+            rarity: number;
+            title: string;
+        };
+        AchievementsView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AchievementsView.json
+             */
+            readonly $schema?: string;
+            categories: components["schemas"]["AchievementCategoryCount"][];
+            closest?: components["schemas"]["AchievementClosest"];
+            id?: string;
+            items: components["schemas"]["Achievement"][];
+            /** Format: date-time */
+            lastSyncedAt?: string;
+            /** @description Hub says this Molo ID was merged into another; enter its phrase to keep earning */
+            mergedInto?: string;
+            moloSays?: string;
+            rarest?: components["schemas"]["AchievementRarest"];
+            recent: components["schemas"]["Achievement"][];
+            /**
+             * Format: int64
+             * @description servers that sent batches for this Molo ID in the last 30 days
+             */
+            servers: number;
+            /**
+             * @description paused: switched off in Settings; off: MOLO_INTEGRATIONS=off; needs-persistence: no Molo ID without sqlite or MOLO_IDENTITY
+             * @enum {string}
+             */
+            state: "on" | "paused" | "off" | "needs-persistence";
+            /** Format: int64 */
+            thisWeek: number;
+            /** Format: int64 */
+            total: number;
+            /** Format: int64 */
+            unlocked: number;
+        };
         AuthStatus: {
             /**
              * Format: uri
@@ -490,6 +666,18 @@ export interface components {
             id: string;
             phrase: string;
         };
+        LastBatch: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/LastBatch.json
+             */
+            readonly $schema?: string;
+            /** @description the last batch sent to Molo Hub, byte for byte */
+            batch?: string;
+            /** Format: date-time */
+            sentAt?: string;
+        };
         LoginRequest: {
             /**
              * Format: uri
@@ -521,6 +709,27 @@ export interface components {
              */
             recentUntil: string;
         };
+        Memory: {
+            /** Format: int64 */
+            declines: number;
+            disabled: boolean;
+            /** Format: int64 */
+            lastShownAt?: number;
+            /** Format: int64 */
+            lastVariant?: number;
+            /** Format: int64 */
+            snoozedUntil?: number;
+            variantShownAt: {
+                [key: string]: number;
+            };
+        };
+        Milestone: {
+            /** Format: int64 */
+            at: number;
+            device?: string;
+            /** Format: int64 */
+            variant: number;
+        };
         Passkey: {
             /** Format: date-time */
             createdAt: string;
@@ -541,6 +750,42 @@ export interface components {
             readonly $schema?: string;
             /** @description 12-word recovery phrase; looks like a wallet phrase but isn't one */
             phrase: string;
+        };
+        ReminderActionInputBody: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/ReminderActionInputBody.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description snooze is "Remind me in 3 months"; never is "Don't show again"
+             * @enum {string}
+             */
+            action: "shown" | "primary" | "not-now" | "close" | "snooze" | "never";
+            /** Format: int64 */
+            variant?: number;
+        };
+        Reminders: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Reminders.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            blocked?: "integrations-off" | "achievements-off" | "disabled" | "supporter" | "grace-period" | "snoozed" | "cooldown" | "busy" | "no-milestone";
+            /** Format: int64 */
+            firstRunAt: number;
+            memory: components["schemas"]["Memory"];
+            /** @description the milestone the card is for when the server's rules allow one; empty otherwise */
+            milestones: components["schemas"]["Milestone"][];
+            /**
+             * Format: int64
+             * @description Unix milliseconds, like every time here
+             */
+            now: number;
+            support: components["schemas"]["Support"];
         };
         ServerInfo: {
             /**
@@ -638,6 +883,43 @@ export interface components {
             /** @description shortened ID for display */
             short?: string;
         };
+        Support: {
+            /** Format: int64 */
+            oneTimeAt?: number;
+            /** @enum {string|null} */
+            subscription: "active" | "inactive" | null;
+        };
+        SupportStatus: {
+            /** Format: int64 */
+            months: number;
+            /** Format: date */
+            oneTimeAt?: string;
+            /** @enum {string|null} */
+            subscription: "active" | "inactive" | null;
+        };
+        SupportView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/SupportView.json
+             */
+            readonly $schema?: string;
+            id?: string;
+            /** @description the support page; carries the public Molo ID in the URL fragment only */
+            link: string;
+            /**
+             * @description abstract: no prices, no Molo ID and no request to Molo Hub
+             * @enum {string}
+             */
+            mode: "full" | "abstract";
+            monthly: number[];
+            /** @enum {string} */
+            reason?: "integrations-off" | "achievements-paused" | "no-identity" | "hub-unreachable";
+            siteUrl: string;
+            sponsorsUrl: string;
+            status?: components["schemas"]["SupportStatus"];
+            tips: number[];
+        };
         UseIdentityRequest: {
             /**
              * Format: uri
@@ -679,6 +961,93 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getAchievements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchievementsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getLastBatch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LastBatch"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    syncAchievements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AchievementsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getAuth: {
         parameters: {
             query?: never;
@@ -1387,6 +1756,66 @@ export interface operations {
             };
         };
     };
+    getReminders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Reminders"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    reminderAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReminderActionInputBody"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getServer: {
         parameters: {
             query?: never;
@@ -1403,6 +1832,35 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerInfo"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getSupport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportView"];
                 };
             };
             /** @description Error */

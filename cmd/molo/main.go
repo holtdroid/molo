@@ -160,6 +160,7 @@ func serve(ctx context.Context, cfg config.Config, dev devices.Provider) error {
 	if err := app.AnnounceSetup(ctx); err != nil {
 		return err
 	}
+	go app.Run(ctx)
 	slog.Info("molo server listening", "addr", cfg.Listen, "publicUrl", cfg.PublicURL, "database", cfg.Database.Type)
 	return listenAndServe(ctx, cfg.Listen, app.Handler())
 }

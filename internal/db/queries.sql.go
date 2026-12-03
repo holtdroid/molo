@@ -10,6 +10,38 @@ import (
 	"time"
 )
 
+const addCounter = `-- name: AddCounter :exec
+INSERT INTO counter_days (date, key, value) VALUES (?, ?, ?)
+ON CONFLICT (date, key) DO UPDATE SET value = value + excluded.value
+`
+
+type AddCounterParams struct {
+	Date  string
+	Key   string
+	Value int64
+}
+
+func (q *Queries) AddCounter(ctx context.Context, arg AddCounterParams) error {
+	_, err := q.db.ExecContext(ctx, addCounter, arg.Date, arg.Key, arg.Value)
+	return err
+}
+
+const addMilestone = `-- name: AddMilestone :exec
+INSERT INTO reminder_milestones (variant, at, device) VALUES (?, ?, ?)
+ON CONFLICT (variant) DO NOTHING
+`
+
+type AddMilestoneParams struct {
+	Variant int64
+	At      time.Time
+	Device  *string
+}
+
+func (q *Queries) AddMilestone(ctx context.Context, arg AddMilestoneParams) error {
+	_, err := q.db.ExecContext(ctx, addMilestone, arg.Variant, arg.At, arg.Device)
+	return err
+}
+
 const bumpOwnerEpoch = `-- name: BumpOwnerEpoch :exec
 UPDATE owner SET epoch = epoch + 1 WHERE id = 1
 `
@@ -70,6 +102,38 @@ func (q *Queries) CreatePasskey(ctx context.Context, arg CreatePasskeyParams) er
 	return err
 }
 
+const deleteCounter = `-- name: DeleteCounter :exec
+DELETE FROM counter_days WHERE date = ? AND key = ?
+`
+
+type DeleteCounterParams struct {
+	Date string
+	Key  string
+}
+
+func (q *Queries) DeleteCounter(ctx context.Context, arg DeleteCounterParams) error {
+	_, err := q.db.ExecContext(ctx, deleteCounter, arg.Date, arg.Key)
+	return err
+}
+
+const deleteMilestone = `-- name: DeleteMilestone :exec
+DELETE FROM reminder_milestones WHERE variant = ?
+`
+
+func (q *Queries) DeleteMilestone(ctx context.Context, variant int64) error {
+	_, err := q.db.ExecContext(ctx, deleteMilestone, variant)
+	return err
+}
+
+const deleteOnlineDay = `-- name: DeleteOnlineDay :exec
+DELETE FROM online_days WHERE date = ?
+`
+
+func (q *Queries) DeleteOnlineDay(ctx context.Context, date string) error {
+	_, err := q.db.ExecContext(ctx, deleteOnlineDay, date)
+	return err
+}
+
 const deleteOwnerTokens = `-- name: DeleteOwnerTokens :exec
 DELETE FROM owner_tokens WHERE kind = ? OR expires_at < ?
 `
@@ -94,6 +158,20 @@ func (q *Queries) DeletePasskey(ctx context.Context, id []byte) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const deleteSpentCounter = `-- name: DeleteSpentCounter :exec
+DELETE FROM counter_days WHERE date = ? AND key = ? AND value <= 0
+`
+
+type DeleteSpentCounterParams struct {
+	Date string
+	Key  string
+}
+
+func (q *Queries) DeleteSpentCounter(ctx context.Context, arg DeleteSpentCounterParams) error {
+	_, err := q.db.ExecContext(ctx, deleteSpentCounter, arg.Date, arg.Key)
+	return err
 }
 
 const getIdentity = `-- name: GetIdentity :one
@@ -151,6 +229,87 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
 	return value, err
 }
 
+const listCounterDays = `-- name: ListCounterDays :many
+SELECT date, "key", value FROM counter_days ORDER BY date, key
+`
+
+func (q *Queries) ListCounterDays(ctx context.Context) ([]CounterDay, error) {
+	rows, err := q.db.QueryContext(ctx, listCounterDays)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []CounterDay
+	for rows.Next() {
+		var i CounterDay
+		if err := rows.Scan(&i.Date, &i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMilestones = `-- name: ListMilestones :many
+SELECT variant, at, device FROM reminder_milestones ORDER BY at, variant
+`
+
+func (q *Queries) ListMilestones(ctx context.Context) ([]ReminderMilestone, error) {
+	rows, err := q.db.QueryContext(ctx, listMilestones)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ReminderMilestone
+	for rows.Next() {
+		var i ReminderMilestone
+		if err := rows.Scan(&i.Variant, &i.At, &i.Device); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listOnlineDays = `-- name: ListOnlineDays :many
+SELECT date FROM online_days ORDER BY date
+`
+
+func (q *Queries) ListOnlineDays(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listOnlineDays)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var date string
+		if err := rows.Scan(&date); err != nil {
+			return nil, err
+		}
+		items = append(items, date)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listPasskeys = `-- name: ListPasskeys :many
 SELECT id, name, credential, created_at, last_used_at FROM passkeys ORDER BY created_at
 `
@@ -184,6 +343,15 @@ func (q *Queries) ListPasskeys(ctx context.Context) ([]Passkey, error) {
 	return items, nil
 }
 
+const markOnline = `-- name: MarkOnline :exec
+INSERT INTO online_days (date) VALUES (?) ON CONFLICT (date) DO NOTHING
+`
+
+func (q *Queries) MarkOnline(ctx context.Context, date string) error {
+	_, err := q.db.ExecContext(ctx, markOnline, date)
+	return err
+}
+
 const putIdentity = `-- name: PutIdentity :exec
 INSERT INTO molo_identity (id, public_id, phrase_enc, created_at) VALUES (1, ?, ?, ?)
 ON CONFLICT (id) DO UPDATE SET public_id = excluded.public_id, phrase_enc = excluded.phrase_enc, created_at = excluded.created_at
@@ -215,12 +383,43 @@ func (q *Queries) PutSetting(ctx context.Context, arg PutSettingParams) error {
 	return err
 }
 
+const raiseGauge = `-- name: RaiseGauge :exec
+INSERT INTO counter_days (date, key, value) VALUES (?, ?, ?)
+ON CONFLICT (date, key) DO UPDATE SET value = MAX(value, excluded.value)
+`
+
+type RaiseGaugeParams struct {
+	Date  string
+	Key   string
+	Value int64
+}
+
+func (q *Queries) RaiseGauge(ctx context.Context, arg RaiseGaugeParams) error {
+	_, err := q.db.ExecContext(ctx, raiseGauge, arg.Date, arg.Key, arg.Value)
+	return err
+}
+
 const setOwnerPassword = `-- name: SetOwnerPassword :exec
 UPDATE owner SET password_hash = ? WHERE id = 1
 `
 
 func (q *Queries) SetOwnerPassword(ctx context.Context, passwordHash *string) error {
 	_, err := q.db.ExecContext(ctx, setOwnerPassword, passwordHash)
+	return err
+}
+
+const subtractCounter = `-- name: SubtractCounter :exec
+UPDATE counter_days SET value = value - ? WHERE date = ? AND key = ?
+`
+
+type SubtractCounterParams struct {
+	Value int64
+	Date  string
+	Key   string
+}
+
+func (q *Queries) SubtractCounter(ctx context.Context, arg SubtractCounterParams) error {
+	_, err := q.db.ExecContext(ctx, subtractCounter, arg.Value, arg.Date, arg.Key)
 	return err
 }
 

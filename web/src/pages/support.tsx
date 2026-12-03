@@ -8,7 +8,7 @@ import { Molo } from "@/components/molo"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { shortId } from "@/lib/format"
+import { formatDate, shortId } from "@/lib/format"
 import { MIN_TIP, supportLink, validTip, type SupportKind } from "@/lib/support-link"
 import { cn } from "@/lib/utils"
 
@@ -200,7 +200,7 @@ function Full({ view, from }: { view: SupportView; from?: number }) {
           <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-3">
             <Panel className="flex items-center justify-between gap-3 p-4">
               <span className="font-medium">Glass of milk</span>
-              {status.oneTimeAt ? <Pill tone="ok">Unlocked {status.oneTimeAt}</Pill> : <Pill>Not yet</Pill>}
+              {status.oneTimeAt ? <Pill tone="ok">Unlocked {formatDate(status.oneTimeAt)}</Pill> : <Pill>Not yet</Pill>}
             </Panel>
             <Panel className="flex items-center justify-between gap-3 p-4">
               <span className="font-medium">Dairy subscription</span>

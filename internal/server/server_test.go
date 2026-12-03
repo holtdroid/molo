@@ -16,6 +16,7 @@ import (
 
 	"github.com/holtdroid/molo/internal/config"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/hub/hubtest"
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
 )
@@ -33,6 +34,7 @@ var rp = virtualwebauthn.RelyingParty{ID: "molo.example.dev", Name: "Molo", Orig
 type harness struct {
 	t    *testing.T
 	app  *App
+	hub  *hubtest.Hub
 	now  time.Time
 	logs *bytes.Buffer
 }
@@ -50,6 +52,9 @@ func newHarness(t *testing.T, mutate func(*config.Config)) *harness {
 		t.Fatal(err)
 	}
 	h := &harness{t: t, now: time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC), logs: &bytes.Buffer{}}
+	h.hub = hubtest.New(func() time.Time { return h.now })
+	t.Cleanup(h.hub.Close)
+	cfg.Hub.URL = h.hub.URL
 	app, err := OpenApp(context.Background(), cfg, AppOptions{
 		Version: "test", Logger: slog.New(slog.NewTextHandler(h.logs, nil)), Now: func() time.Time { return h.now },
 	})
@@ -176,6 +181,11 @@ func TestUnauthenticatedRoutes(t *testing.T) {
 		{http.MethodPost, "/api/v1/devices/dev_x/wake"},
 		{http.MethodPost, "/api/v1/devices/dev_x/sleep"},
 		{http.MethodDelete, "/api/v1/devices/dev_x"},
+		{http.MethodGet, "/api/v1/achievements"},
+		{http.MethodPost, "/api/v1/achievements/sync"},
+		{http.MethodGet, "/api/v1/achievements/last-batch"},
+		{http.MethodGet, "/api/v1/support"},
+		{http.MethodGet, "/api/v1/reminders"},
 	}
 	for _, r := range routes {
 		t.Run(r.method+" "+r.path, func(t *testing.T) {

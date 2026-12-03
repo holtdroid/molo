@@ -7,14 +7,19 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"net/http"
 	"time"
 
+	"github.com/holtdroid/molo/hubapi"
 	"github.com/holtdroid/molo/internal/config"
+	"github.com/holtdroid/molo/internal/counters"
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/hub"
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
 	"github.com/holtdroid/molo/internal/owner"
+	"github.com/holtdroid/molo/internal/reminders"
 )
 
 // App is the server with everything it is built from.
@@ -30,6 +35,7 @@ type AppOptions struct {
 	Now     func() time.Time
 	Devices devices.Provider
 	UI      fs.FS
+	HubHTTP *http.Client
 }
 
 func SessionKey(ctx context.Context, cfg config.Config, logger *slog.Logger) ([]byte, error) {
@@ -100,11 +106,54 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	if opts.Devices == nil {
 		opts.Devices = devices.NewFake(opts.Now)
 	}
-	srv := New(Options{
-		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
-		Integrations: integrations.New(d, cfg.IntegrationsOff()), Devices: opts.Devices, UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
+	integ := integrations.New(d, cfg.IntegrationsOff())
+	achievementsOn := func(ctx context.Context) (bool, error) {
+		st, err := integ.State(ctx)
+		return st.Enabled && st.Achievements, err
+	}
+	count := counters.New(d, opts.Now, func(ctx context.Context) bool {
+		on, err := achievementsOn(ctx)
+		return err == nil && on
 	})
+	rem := reminders.NewStore(d, opts.Now)
+	if err := rem.Start(ctx, opts.Version); err != nil {
+		return nil, err
+	}
+	var srv *Server
+	h := hub.New(hub.Options{
+		URL: cfg.Hub.URL, HTTP: opts.HubHTTP, DB: d, Counters: count, Identity: ident.Current, Enabled: achievementsOn,
+		Version: opts.Version, Now: opts.Now, Logger: opts.Logger,
+		OnUnlock: func(ctx context.Context, unlocked []hubapi.Unlock) { srv.unlocked(ctx, unlocked) },
+	})
+	srv = New(Options{
+		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
+		Integrations: integ, Devices: opts.Devices, Counters: count, Hub: h, Reminders: rem,
+		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
+	})
+	if err := count.Online(ctx); err != nil {
+		return nil, err
+	}
+	srv.RecordGauges(ctx)
 	return &App{Server: srv, DB: d, Owner: own}, nil
+}
+
+// Run sends the daily batch to Molo Hub and keeps the day's online mark and
+// device gauges until ctx ends.
+func (a *App) Run(ctx context.Context) {
+	go a.opts.Hub.Run(ctx)
+	t := time.NewTicker(time.Hour)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			if err := a.opts.Counters.Online(ctx); err != nil {
+				a.opts.Logger.Warn("counter online", "err", err)
+			}
+			a.RecordGauges(ctx)
+		}
+	}
 }
 
 // AnnounceSetup logs a first-run link while the server has no owner.

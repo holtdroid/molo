@@ -31,6 +31,9 @@ internal/db/            goose migrations and sqlc queries (generated code commit
 internal/owner/         single-owner sign-in: setup link, argon2id password, passkeys, session cookie, rate limit
 internal/identity/      the server's Molo ID: stored encrypted, env-locked, or none
 internal/integrations/  MOLO_INTEGRATIONS and the achievements switch
+internal/counters/      daily UTC buckets of the hubapi counter and gauge keys
+internal/hub/           Molo Hub client: daily signed batch, backoff, cached state/catalog/support; hubtest is a fake Hub
+internal/reminders/     support-card rules (Decide, shared cases with the web), card memory and milestones
 internal/devices/       Provider interface: Sessions on a holtdroid provider (devices as sessions until the Device contract), in-memory Fake
 internal/provider/      holtdroid provider/docker for `molo provider`, provider/fake in process for `molo dev`
 internal/server/        huma UI API under /api/v1, the embedded web panel, wiring (App)

@@ -57,7 +57,9 @@ molo/
 │  ├─ skills/                 JS-навыки (goja), секреты-дескрипторы, расписания
 │  ├─ notify/                 inbox, RFC 8291, Web Push (VAPID), UnifiedPush, клиент molo-relay
 │  ├─ identity/               хранение Molo ID поверх moloid, MOLO_IDENTITY, импорт и слияние
-│  ├─ hub/                    клиент molo-hub: суточные корзины счётчиков, отправка, кэш состояния и каталога
+│  ├─ counters/               суточные UTC-корзины счётчиков и максимумов из hubapi
+│  ├─ hub/                    клиент molo-hub: отправка корзин, бэкофф, кэш состояния, каталога и цен; hubtest — фейковый Hub
+│  ├─ reminders/              правила карточки поддержки (monetization.md §4), память карточек и вехи
 │  ├─ integrations/           MOLO_INTEGRATIONS=off: единый выключатель hub, relay и проверки обновлений
 │  ├─ provider/               `molo provider`: holtdroid provider/docker + Device-операции + reconcile
 │  ├─ doctor/                 Molo-специфичные проверки поверх holtdroid doctor

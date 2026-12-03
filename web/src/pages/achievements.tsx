@@ -7,7 +7,7 @@ import { EnvLock, icon, Meter, Muted, PageHeader, Panel, QueryView, SectionLabel
 import { Molo } from "@/components/molo"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { sortLabels, viewAchievements, type AchievementSort } from "@/lib/achievements"
-import { formatNumber, percent, shortId } from "@/lib/format"
+import { formatDate, formatNumber, percent, shortId } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
 function AchievementCard({ a, categoryLabel }: { a: Achievement; categoryLabel: string }) {
@@ -45,7 +45,9 @@ function AchievementCard({ a, categoryLabel }: { a: Achievement; categoryLabel: 
         </div>
       )}
       <div className="mt-auto flex items-center justify-between gap-2 pt-1 text-[13px] text-muted-foreground">
-        <span>{unlocked ? `Unlocked ${a.unlockedAt}` : a.hidden ? "Keep using Molo to reveal it" : ""}</span>
+        <span>
+          {unlocked ? `Unlocked ${formatDate(a.unlockedAt ?? "")}` : a.hidden ? "Keep using Molo to reveal it" : ""}
+        </span>
         <span>{a.rarity}% of servers</span>
       </div>
     </article>
@@ -97,8 +99,8 @@ function Full({ view }: { view: AchievementsView }) {
           </span>
           <Meter label="Achievements unlocked" value={percent(view.unlocked, view.total)} />
           <Muted>
-            Last synced {view.lastSyncedAt ?? "never"} · {view.servers} {view.servers === 1 ? "server" : "servers"} on
-            this ID
+            Last synced {view.lastSyncedAt ? formatDate(view.lastSyncedAt) : "never"} · {view.servers}{" "}
+            {view.servers === 1 ? "server" : "servers"} on this ID
           </Muted>
         </Panel>
         <Panel className="flex flex-col gap-1">
