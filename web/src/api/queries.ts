@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
-import { appendEvent } from "@/lib/activity"
+import { appendEvent, controlOf } from "@/lib/activity"
 import { api } from "./index"
 import type {
   ActivityEvent,
@@ -84,8 +84,21 @@ export function useSetAgentControl(id: string) {
 }
 
 export function useDeviceActivity(id: string): ActivityEvent[] {
+  const qc = useQueryClient()
   const [events, setEvents] = useState<ActivityEvent[]>([])
-  useEffect(() => api.watchActivity(id, (e) => setEvents((list) => appendEvent(list, e))), [id])
+  useEffect(
+    () =>
+      api.watchActivity(
+        id,
+        (e) => {
+          setEvents((list) => appendEvent(list, e))
+          const control = controlOf(e)
+          if (control) qc.setQueryData(keys.agentControl(id), control)
+        },
+        () => void qc.invalidateQueries({ queryKey: keys.agentControl(id) }),
+      ),
+    [id, qc],
+  )
   return events
 }
 

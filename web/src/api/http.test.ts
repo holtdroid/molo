@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { reminderInputs, webAuthnOptions } from "./http"
+import { reminderInputs, watchEvents, webAuthnOptions } from "./http"
 
 describe("webAuthnOptions", () => {
   test.each([
@@ -34,5 +34,64 @@ describe("reminderInputs", () => {
         variantShownAt: { 9: 3 },
       },
     })
+  })
+})
+
+describe("watchEvents", () => {
+  type Listener = (e: MessageEvent<string>) => void
+  class FakeSource {
+    readyState = 0
+    closed = false
+    listeners: Record<string, Listener[]> = {}
+    constructor(readonly url: string) {}
+    addEventListener(type: string, fn: Listener) {
+      ;(this.listeners[type] ??= []).push(fn)
+    }
+    close() {
+      this.closed = true
+      this.readyState = 2
+    }
+    emit(type: string, data = "") {
+      for (const fn of this.listeners[type] ?? []) fn(new MessageEvent(type, { data }))
+    }
+  }
+  const event = (id: number) => JSON.stringify({ id, at: "2026-12-03T10:00:00Z", device: "d1", type: "step" })
+  const tick = () => new Promise((r) => setTimeout(r, 5))
+
+  test("reconnects after the stream fails for good, resuming after the last event", async () => {
+    const sources: FakeSource[] = []
+    const got: number[] = []
+    let opened = 0
+    const stop = watchEvents(
+      "/api/v1/devices/d1/activity",
+      (e) => got.push(e.id),
+      () => opened++,
+      (url) => {
+        const s = new FakeSource(url)
+        sources.push(s)
+        return s
+      },
+      1,
+    )
+    sources[0]?.emit("open")
+    sources[0]?.emit("activity", event(1764756000000005))
+    sources[0]?.emit("error")
+    await tick()
+    expect(sources).toHaveLength(1)
+    sources[0]!.readyState = 2
+    sources[0]?.emit("error")
+    await tick()
+    expect(sources.map((s) => s.url)).toEqual([
+      "/api/v1/devices/d1/activity",
+      "/api/v1/devices/d1/activity?since=1764756000000005",
+    ])
+    sources[1]?.emit("open")
+    expect(opened).toBe(2)
+    expect(got).toEqual([1764756000000005])
+    stop()
+    expect(sources[1]?.closed).toBe(true)
+    sources[1]?.emit("error")
+    await tick()
+    expect(sources).toHaveLength(2)
   })
 })

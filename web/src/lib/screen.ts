@@ -36,7 +36,7 @@ export function screenPhase({ device, status, stream, wakePending, wakeError }: 
       return { phase: "failed", reason: wakeError ?? device.reason }
     case "stopped":
       if (wakeError !== undefined) return { phase: "failed", reason: wakeError }
-      return { phase: wakesOnOpen(device) ? "waking" : "asleep" }
+      return { phase: "asleep" }
     case "running":
       if (!stream) return { phase: "preview" }
       if (status === "live") return { phase: "live" }
@@ -81,7 +81,7 @@ export function overlayFor({ phase, reason }: PhaseView): Overlay | null {
 
 export function devicePollMs(device: Pick<Device, "state" | "mode"> | undefined): number | false {
   if (!device) return false
-  if (device.state === "starting" || device.state === "stopping" || wakesOnOpen(device)) return 1000
+  if (device.state === "starting" || device.state === "stopping") return 1000
   if (device.state === "running") return 10_000
   return false
 }

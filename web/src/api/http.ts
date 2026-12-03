@@ -48,6 +48,50 @@ export function reminderInputs(r: Reminders): ReminderInputs {
 
 const id = (value: string) => ({ params: { path: { id: value } } })
 
+type EventSourceLike = {
+  readyState: number
+  close(): void
+  addEventListener(type: string, listener: (e: MessageEvent<string>) => void): void
+}
+
+export function watchEvents(
+  url: string,
+  onEvent: (e: ActivityEvent) => void,
+  onOpen?: () => void,
+  open: (url: string) => EventSourceLike = (u) => new EventSource(u),
+  retryMs = 1000,
+): () => void {
+  let last = 0
+  let delay = retryMs
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let source: EventSourceLike
+  const connect = () => {
+    const s = open(last ? `${url}?since=${last}` : url)
+    source = s
+    s.addEventListener("open", () => {
+      delay = retryMs
+      onOpen?.()
+    })
+    s.addEventListener("activity", (m) => {
+      const e = JSON.parse(m.data) as ActivityEvent
+      last = Math.max(last, e.id)
+      onEvent(e)
+    })
+    s.addEventListener("error", () => {
+      if (stopped || s.readyState !== 2) return
+      timer = setTimeout(connect, delay)
+      delay = Math.min(delay * 2, 30_000)
+    })
+  }
+  connect()
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+    source.close()
+  }
+}
+
 export function createHttpApi(baseUrl = ""): MoloApi {
   const c = createClient<paths>({ baseUrl, credentials: "same-origin" })
   const p = createClient<pendingPaths>({ baseUrl, credentials: "same-origin" })
@@ -89,11 +133,8 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     agentControl: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/agent-control", id(deviceId))).state,
     setAgentControl: async (deviceId, action) =>
       data(await c.POST("/api/v1/devices/{id}/agent-control", { ...id(deviceId), body: { action } })).state,
-    watchActivity: (deviceId, onEvent) => {
-      const source = new EventSource(`${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/activity`)
-      source.addEventListener("activity", (m: MessageEvent<string>) => onEvent(JSON.parse(m.data) as ActivityEvent))
-      return () => source.close()
-    },
+    watchActivity: (deviceId, onEvent, onOpen) =>
+      watchEvents(`${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/activity`, onEvent, onOpen),
 
     integrations: async () => data(await c.GET("/api/v1/integrations")),
     updateIntegrations: async (patch) => data(await c.PUT("/api/v1/integrations", { body: patch })),
