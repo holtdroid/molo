@@ -43,6 +43,7 @@ type fakeDevice struct {
 	does  []string
 	gate  chan struct{}
 	fails bool
+	echo  bool
 }
 
 func (f *fakeDevice) ScriptDevice(_ context.Context, ref string) (devices.Device, error) {
@@ -58,6 +59,9 @@ func (f *fakeDevice) ScriptLook(_ context.Context, actor activity.Actor, device 
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.echo {
+		return "screen: " + strings.Join(f.does, " "), nil
+	}
 	if len(f.does) > 0 {
 		return `[e1] TextView "Code SAVE10 Active"`, nil
 	}
@@ -101,6 +105,10 @@ type env struct {
 }
 
 func setup(t *testing.T, scripts map[string]string) *env {
+	return setupWith(t, scripts, nil)
+}
+
+func setupWith(t *testing.T, scripts map[string]string, vs runs.Vars) *env {
 	t.Helper()
 	ctx := context.Background()
 	d, err := db.OpenMemory(ctx)
@@ -118,7 +126,7 @@ func setup(t *testing.T, scripts map[string]string) *env {
 		}
 	}
 	e := &env{db: d, studio: st, device: &fakeDevice{}, act: activity.New(0, nil)}
-	e.runner, err = runs.New(ctx, runs.Options{DB: d, Studio: st, Device: e.device, Activity: e.act, Command: self, Logger: slog.New(slog.DiscardHandler)})
+	e.runner, err = runs.New(ctx, runs.Options{DB: d, Studio: st, Device: e.device, Activity: e.act, Vars: vs, Command: self, Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}

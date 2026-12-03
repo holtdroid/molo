@@ -74,6 +74,7 @@ type Options struct {
 	Mask        func(string) string
 	Studio      Studio
 	Runs        Runs
+	Vars        Vars
 }
 
 type Server struct {

@@ -14,6 +14,7 @@ import (
 	"github.com/holtdroid/molo/internal/runs"
 	"github.com/holtdroid/molo/internal/studio"
 	"github.com/holtdroid/molo/internal/tokens"
+	"github.com/holtdroid/molo/internal/vars"
 )
 
 const (
@@ -38,13 +39,20 @@ type Runs interface {
 	List(ctx context.Context, slug string, limit int) ([]runs.Run, error)
 }
 
+// Vars is what molo_studio needs of internal/vars.
+type Vars interface {
+	List(ctx context.Context) ([]vars.Variable, error)
+	Requests(ctx context.Context) ([]vars.ValueRequest, error)
+	Ask(ctx context.Context, in vars.RequestInput) (vars.ValueRequest, error)
+}
+
 // Attach turns on molo_studio; call it before serving.
 func (s *Server) Attach(st Studio, r Runs) {
 	s.opts.Studio, s.opts.Runs = st, r
 }
 
 type StudioInput struct {
-	Action string            `json:"action" jsonschema:"script.list | script.get | script.save | script.run | script.log | history | types"`
+	Action string            `json:"action" jsonschema:"script.list | script.get | script.save | script.run | script.log | history | types | vars.list | vars.request"`
 	Slug   string            `json:"slug,omitempty" jsonschema:"the script: lowercase letters, digits and dashes"`
 	Rev    string            `json:"rev,omitempty" jsonschema:"script.get, script.run: a commit from history; empty is the latest"`
 	Files  map[string]string `json:"files,omitempty" jsonschema:"script.save: path → TypeScript source; main.ts is the entry; an empty source deletes a file"`
@@ -55,12 +63,19 @@ type StudioInput struct {
 	Run    string            `json:"run,omitempty" jsonschema:"script.log: a run id; without it the latest runs of slug"`
 	Path   string            `json:"path,omitempty" jsonschema:"history: a path in studio.git such as scripts/<slug>; empty is everything"`
 	WaitMS int               `json:"waitMs,omitempty" jsonschema:"script.run: how long to wait for the result, default 40000, at most 45000"`
+	Name   string            `json:"name,omitempty" jsonschema:"vars.request: the name, A–Z, 0–9 and _, starting with a letter"`
+	Kind   string            `json:"kind,omitempty" jsonschema:"vars.request: var (readable), secret (write-only) or login (username, password, optional TOTP)"`
+	Why    string            `json:"why,omitempty" jsonschema:"vars.request: what the value is for, shown to the owner"`
+	Scope  string            `json:"scope,omitempty" jsonschema:"vars.request: server (every script, the default) or a script slug"`
+	Apps   []string          `json:"apps,omitempty" jsonschema:"vars.request kind login: packages the login is for"`
+	Sites  []string          `json:"sites,omitempty" jsonschema:"vars.request kind login: site origins the login is for"`
 }
 
 var studioActions = map[string]tokens.Capability{
 	"script.list": tokens.CapStudioRead, "script.get": tokens.CapStudioRead, "script.log": tokens.CapStudioRead,
 	"history": tokens.CapStudioRead, "types": tokens.CapStudioRead,
 	"script.save": tokens.CapStudioWrite, "script.run": tokens.CapSkillsRun,
+	"vars.list": tokens.CapStudioRead, "vars.request": tokens.CapStudioWrite,
 }
 
 func canStudio(tok tokens.Token) bool {
@@ -144,6 +159,8 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 		return s.jsonResult(false, res), nil
 	case "script.run":
 		return s.runScript(ctx, c, in)
+	case "vars.list", "vars.request":
+		return s.vars(ctx, c, action, in)
 	case "script.log":
 		if in.Run != "" {
 			r, err := s.opts.Runs.Get(ctx, in.Run)
@@ -162,6 +179,39 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 		return s.jsonResult(false, map[string]any{"runs": list}), nil
 	}
 	return nil, fmt.Errorf("unknown molo_studio action %q", action)
+}
+
+func (s *Server) vars(ctx context.Context, c caller, action string, in StudioInput) (*sdk.CallToolResult, error) {
+	if s.opts.Vars == nil {
+		return nil, errors.New("variables are not available on this server")
+	}
+	if action == "vars.request" {
+		script := in.Scope
+		if script == "server" {
+			script = ""
+		}
+		r, err := s.opts.Vars.Ask(ctx, vars.RequestInput{
+			Script: script, Name: in.Name, Kind: vars.Kind(in.Kind), Why: in.Why, Apps: in.Apps, Sites: in.Sites, By: c.name,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return s.jsonResult(false, map[string]any{
+			"request": r, "hint": "the owner sees a card in Settings → Variables and fills the value in; vars.list shows it once set",
+		}), nil
+	}
+	list, err := s.opts.Vars.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	reqs, err := s.opts.Vars.Requests(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.jsonResult(false, map[string]any{
+		"variables": list, "requests": reqs,
+		"note": "secret and login values are never shown: scripts type them with secret(name), login.fill and login.totp, listed in meta.secrets",
+	}), nil
 }
 
 func (s *Server) runScript(ctx context.Context, c caller, in StudioInput) (*sdk.CallToolResult, error) {

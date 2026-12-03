@@ -22,6 +22,7 @@ import (
 	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/scripthost"
 	"github.com/holtdroid/molo/internal/studio"
+	"github.com/holtdroid/molo/internal/vars"
 )
 
 const (
@@ -49,6 +50,13 @@ type Device interface {
 	ScriptDo(ctx context.Context, actor activity.Actor, device string, params json.RawMessage) (any, error)
 }
 
+// Vars resolves the variables, secrets and logins a script names in meta.
+type Vars interface {
+	Get(ctx context.Context, script, name string) (vars.Value, error)
+	Login(ctx context.Context, script, name string) (vars.Login, error)
+	Mask(text string) string
+}
+
 type Studio interface {
 	Bundle(slug, rev string) (studio.Script, string, error)
 }
@@ -58,6 +66,7 @@ type Options struct {
 	Studio   Studio
 	Device   Device
 	Activity *activity.Hub
+	Vars     Vars
 	Command  func(ctx context.Context) *exec.Cmd
 	Now      func() time.Time
 	Logger   *slog.Logger
@@ -191,7 +200,7 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (Run, error) {
 	}
 	go func() {
 		defer r.wg.Done()
-		r.execute(l, bundle, in.Params, caps, sc.Meta.Name, timeout)
+		r.execute(l, bundle, in.Params, caps, sc.Meta, timeout)
 	}()
 	return run, nil
 }
@@ -215,17 +224,18 @@ func (r *Runner) release(run Run) {
 	delete(r.live, run.ID)
 }
 
-func (r *Runner) execute(l *live, bundle string, params json.RawMessage, caps []string, name string, timeout time.Duration) {
+func (r *Runner) execute(l *live, bundle string, params json.RawMessage, caps []string, meta studio.Meta, timeout time.Duration) {
 	run := l.run
+	name := meta.Name
 	actor := activity.Actor{Kind: activity.ActorScript, Name: run.Slug + " · " + run.StartedBy}
 	r.publish(activity.Event{Device: run.Device, Actor: actor, Type: activity.TypeCall, Tool: "script", Action: run.Slug, Task: name, Status: activity.StatusRunning})
-	b := &backend{r: r, l: l, actor: actor, caps: caps, whys: map[float64]string{}}
+	b := &backend{r: r, l: l, actor: actor, caps: caps, meta: meta, whys: map[float64]string{}, masker: vars.NewMasker(nil)}
 	res := scripthost.Run(r.root, scripthost.Options{
 		Command: r.opts.Command, Bundle: bundle, Params: params, Timeout: timeout, MaxCalls: r.opts.MaxCalls, Backend: b,
 	})
 	finished := r.opts.Now().UTC()
 	l.mu.Lock()
-	l.run.Status, l.run.Reason, l.run.Error, l.run.Result, l.run.FinishedAt = StatusOK, res.Reason, clip(res.Error, maxError), res.Value, &finished
+	l.run.Status, l.run.Reason, l.run.Error, l.run.Result, l.run.FinishedAt = StatusOK, res.Reason, clip(b.mask(res.Error), maxError), b.maskJSON(res.Value), &finished
 	if res.Error != "" || res.Reason != "" {
 		l.run.Status = StatusError
 	}
@@ -345,13 +355,16 @@ func fromRow(row db.ScriptRun) Run {
 }
 
 type backend struct {
-	r     *Runner
-	l     *live
-	actor activity.Actor
-	caps  []string
-	mu    sync.Mutex
-	steps int
-	whys  map[float64]string
+	r      *Runner
+	l      *live
+	actor  activity.Actor
+	caps   []string
+	meta   studio.Meta
+	mu     sync.Mutex
+	steps  int
+	whys   map[float64]string
+	values []string
+	masker *vars.Masker
 }
 
 func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) (any, error) {
@@ -361,11 +374,12 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 	case "log":
 		var p struct{ Text string }
 		_ = json.Unmarshal(raw, &p)
-		b.l.line(now, "log", p.Text, "")
+		b.l.line(now, "log", b.mask(p.Text), "")
 		return nil, nil
 	case "step.begin":
 		var p struct{ Why string }
 		_ = json.Unmarshal(raw, &p)
+		p.Why = b.mask(p.Why)
 		b.mu.Lock()
 		b.steps++
 		n := b.steps
@@ -381,7 +395,7 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 			Error  string
 		}
 		_ = json.Unmarshal(raw, &p)
-		p.Error = clip(p.Error, maxLine)
+		p.Error = clip(b.mask(p.Error), maxLine)
 		b.mu.Lock()
 		why := b.whys[p.ID]
 		b.mu.Unlock()
@@ -401,12 +415,31 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		if !slices.Contains(b.caps, "screen") {
 			return nil, errors.New(`device.look needs "screen" in meta.needs`)
 		}
-		return b.r.opts.Device.ScriptLook(ctx, b.actor, device, raw)
+		return b.masked(b.r.opts.Device.ScriptLook(ctx, b.actor, device, raw))
 	case "device.do":
 		if !slices.Contains(b.caps, "input") {
 			return nil, errors.New(`device.do needs "input" in meta.needs`)
 		}
-		return b.r.opts.Device.ScriptDo(ctx, b.actor, device, raw)
+		raw, err := b.typeSecrets(ctx, raw)
+		if err != nil {
+			return nil, err
+		}
+		return b.masked(b.r.opts.Device.ScriptDo(ctx, b.actor, device, raw))
+	case "vars.get":
+		return b.varsGet(ctx, raw)
+	case "login.info":
+		var p struct{ Entry string }
+		_ = json.Unmarshal(raw, &p)
+		l, err := b.login(ctx, p.Entry)
+		if err != nil {
+			return nil, err
+		}
+		return l.Meta(), nil
+	case "login.fill":
+		if !slices.Contains(b.caps, "input") {
+			return nil, errors.New(`login.fill needs "input" in meta.needs`)
+		}
+		return b.loginFill(ctx, device, raw)
 	}
 	return nil, fmt.Errorf("unknown call %q", method)
 }

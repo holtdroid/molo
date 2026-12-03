@@ -21,6 +21,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/object"
 
 	"github.com/holtdroid/molo/internal/scripthost"
+	"github.com/holtdroid/molo/internal/vars"
 )
 
 const (
@@ -52,6 +53,8 @@ type Meta struct {
 	App         string   `json:"app,omitempty" doc:"package whose icon stands for the script"`
 	Needs       []string `json:"needs,omitempty"`
 	Timeout     int      `json:"timeout,omitempty" doc:"seconds, at most 900"`
+	Vars        []string `json:"vars,omitempty" doc:"variables the script reads with vars.get"`
+	Secrets     []string `json:"secrets,omitempty" doc:"secrets and logins the script uses with secret() and login.*"`
 }
 
 type Studio struct {
@@ -244,7 +247,33 @@ func checkMeta(raw map[string]any, caps []string) (Meta, []Diagnostic) {
 			}
 		}
 	}
+	m.Vars = names(raw, "vars", bad)
+	m.Secrets = names(raw, "secrets", bad)
 	return m, ds
+}
+
+func names(raw map[string]any, key string, bad func(string, ...any)) []string {
+	v, ok := raw[key]
+	if !ok {
+		return nil
+	}
+	list, ok := v.([]any)
+	if !ok || len(list) > 32 {
+		bad("meta.%s is a list of up to 32 names", key)
+		return nil
+	}
+	var out []string
+	for _, item := range list {
+		n, _ := item.(string)
+		if !vars.ValidName(n) {
+			bad("meta.%s: %v is not a name (A–Z, 0–9 and _, starts with a letter)", key, item)
+			continue
+		}
+		if !slices.Contains(out, n) {
+			out = append(out, n)
+		}
+	}
+	return out
 }
 
 func (s *Studio) sources(c *object.Commit, slug string) (map[string]string, error) {

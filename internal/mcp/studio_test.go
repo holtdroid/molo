@@ -25,6 +25,7 @@ import (
 	"github.com/holtdroid/molo/internal/scripthost"
 	"github.com/holtdroid/molo/internal/studio"
 	"github.com/holtdroid/molo/internal/tokens"
+	"github.com/holtdroid/molo/internal/vars"
 )
 
 const hostEnv = "MOLO_TEST_SCRIPT_HOST"
@@ -53,13 +54,21 @@ func newStudioEnv(t *testing.T) *env {
 	}
 	e := &env{t: t, tokens: tokens.New(d, nil, nil), hub: activity.New(0, nil), agent: &recorder{}}
 	e.devices = devices.New(contract.NewProviderClient(base, nil), devices.Options{})
-	srv := mcp.New(mcp.Options{Tokens: e.tokens, Devices: e.devices, Activity: e.hub, Poll: 10 * time.Millisecond, HTTP: &http.Client{Transport: e.agent}})
+	e.vars, err = vars.New(ctx, d, []byte(strings.Repeat("k", 32)), nil, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.hub.SetMask(e.vars.Mask)
+	srv := mcp.New(mcp.Options{
+		Tokens: e.tokens, Devices: e.devices, Activity: e.hub, Poll: 10 * time.Millisecond, HTTP: &http.Client{Transport: e.agent},
+		Mask: e.vars.Mask, Vars: e.vars,
+	})
 	st, err := studio.Open("", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	runner, err := runs.New(ctx, runs.Options{
-		DB: d, Studio: st, Device: srv, Activity: e.hub, Logger: slog.New(slog.DiscardHandler),
+		DB: d, Studio: st, Device: srv, Activity: e.hub, Vars: e.vars, Logger: slog.New(slog.DiscardHandler),
 		Command: func(ctx context.Context) *exec.Cmd {
 			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^$")
 			cmd.Env = []string{hostEnv + "=1"}
