@@ -56,6 +56,12 @@ func (c *client) apps(ctx context.Context, id string) []listedApp {
 	return list
 }
 
+func (c *client) in(t *testing.T) *client {
+	sub := *c
+	sub.t = t
+	return &sub
+}
+
 func hasApp(list []listedApp, pkg string) bool {
 	return slices.ContainsFunc(list, func(a listedApp) bool { return a.Package == pkg })
 }
@@ -107,6 +113,7 @@ func TestAppsAndIdle(t *testing.T) {
 	t.Logf("running after %s", took)
 
 	t.Run("apps", func(t *testing.T) {
+		c := c.in(t)
 		if hasApp(c.apps(ctx, d.ID), testPackage) {
 			t.Fatalf("%s is listed before it was installed", testPackage)
 		}
@@ -165,6 +172,7 @@ func TestAppsAndIdle(t *testing.T) {
 	})
 
 	t.Run("idle", func(t *testing.T) {
+		c := c.in(t)
 		var patched struct {
 			IdleTimeout int64 `json:"idleTimeout"`
 		}
@@ -198,6 +206,7 @@ func TestAppsAndIdle(t *testing.T) {
 			}
 		}
 		release()
+		<-ended
 		closed := time.Now()
 		t.Logf("an open SSE stream kept the device running for %s with a 60 s idle timeout", held)
 
@@ -230,6 +239,7 @@ func TestAppsAndIdle(t *testing.T) {
 	})
 
 	t.Run("install wakes", func(t *testing.T) {
+		c := c.in(t)
 		if s := c.get(ctx, d.ID).State; s != "stopped" {
 			t.Skipf("device is %s, want stopped", s)
 		}
