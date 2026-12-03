@@ -139,6 +139,128 @@ func (s *Server) registerDevices(api huma.API) {
 		})
 }
 
+type snapshotPath struct {
+	ID       string `path:"id"`
+	Snapshot string `path:"snapshot"`
+}
+
+type snapshotRequest struct {
+	Label string `json:"label,omitempty" maxLength:"64"`
+	Sleep bool   `json:"sleep,omitempty" doc:"put a running device to sleep first; without it a running device answers 409"`
+}
+
+type restoreRequest struct {
+	Sleep bool `json:"sleep,omitempty" doc:"put a running device to sleep first; without it a running device answers 409"`
+}
+
+func (s *Server) registerSnapshots(api huma.API) {
+	tags := []string{"snapshots"}
+
+	huma.Register(api, huma.Operation{
+		OperationID: "listSnapshots", Method: http.MethodGet, Path: "/api/v1/devices/{id}/snapshots", Tags: tags, Security: signedIn,
+		Summary: "The device's snapshots, oldest first",
+	},
+		func(ctx context.Context, in *deviceID) (*struct{ Body []devices.Snapshot }, error) {
+			if _, err := s.session(ctx); err != nil {
+				return nil, err
+			}
+			list, err := s.opts.Devices.Snapshots(ctx, in.ID)
+			if err != nil {
+				return nil, deviceError(err)
+			}
+			return &struct{ Body []devices.Snapshot }{list}, nil
+		})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "createSnapshot", Method: http.MethodPost, Path: "/api/v1/devices/{id}/snapshots", Tags: tags, Security: signedIn,
+		DefaultStatus: http.StatusCreated,
+		Summary:       "Take a snapshot of the sleeping device's data",
+		Description:   "The copy may take minutes; the request waits for it. A running device answers 409 unless sleep is set, and then stays asleep.",
+	},
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id"`
+			Body *snapshotRequest
+		},
+		) (*struct{ Body devices.Snapshot }, error) {
+			if _, err := s.session(ctx); err != nil {
+				return nil, err
+			}
+			label, sleep := "", false
+			if in.Body != nil {
+				label, sleep = in.Body.Label, in.Body.Sleep
+			}
+			var snap devices.Snapshot
+			err := s.whileAsleep(ctx, in.ID, func() error {
+				var err error
+				snap, err = s.opts.Devices.CreateSnapshot(ctx, in.ID, label, sleep)
+				return err
+			})
+			if err != nil {
+				return nil, err
+			}
+			s.count(ctx, "snapshots.created", 1)
+			return &struct{ Body devices.Snapshot }{snap}, nil
+		})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "restoreSnapshot", Method: http.MethodPost, Path: "/api/v1/devices/{id}/snapshots/{snapshot}/restore", Tags: tags,
+		Security: signedIn,
+		Summary:  "Replace the sleeping device's data with a snapshot's; needs a recent sign-in",
+		Description: "The current data is lost unless it has a snapshot of its own. A running device answers 409 unless sleep is set; " +
+			"the device stays asleep afterwards.",
+	},
+		func(ctx context.Context, in *struct {
+			ID       string `path:"id"`
+			Snapshot string `path:"snapshot"`
+			Body     *restoreRequest
+		},
+		) (*deviceOutput, error) {
+			if _, err := s.recentSession(ctx); err != nil {
+				return nil, err
+			}
+			var d devices.Device
+			err := s.whileAsleep(ctx, in.ID, func() error {
+				var err error
+				d, err = s.opts.Devices.RestoreSnapshot(ctx, in.ID, in.Snapshot, in.Body != nil && in.Body.Sleep)
+				return err
+			})
+			if err != nil {
+				return nil, err
+			}
+			s.count(ctx, "snapshots.restored", 1)
+			return &deviceOutput{d}, nil
+		})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "deleteSnapshot", Method: http.MethodDelete, Path: "/api/v1/devices/{id}/snapshots/{snapshot}", Tags: tags,
+		Security: signedIn, DefaultStatus: http.StatusNoContent, Summary: "Delete a snapshot; needs a recent sign-in",
+	},
+		func(ctx context.Context, in *snapshotPath) (*struct{}, error) {
+			if _, err := s.recentSession(ctx); err != nil {
+				return nil, err
+			}
+			if err := s.opts.Devices.DeleteSnapshot(ctx, in.ID, in.Snapshot); err != nil {
+				return nil, deviceError(err)
+			}
+			return nil, nil
+		})
+}
+
+// whileAsleep runs a snapshot operation and counts the online minutes of a
+// device it put to sleep.
+func (s *Server) whileAsleep(ctx context.Context, id string, op func() error) error {
+	before, err := s.opts.Devices.Get(ctx, id)
+	if err != nil {
+		return deviceError(err)
+	}
+	err = op()
+	if before.StartedAt != nil {
+		s.countOnline(ctx, before)
+		s.RecordGauges(ctx)
+	}
+	return deviceError(err)
+}
+
 func (s *Server) device(ctx context.Context, fn func() (devices.Device, error)) (*deviceOutput, error) {
 	if _, err := s.session(ctx); err != nil {
 		return nil, err
@@ -152,7 +274,7 @@ func (s *Server) device(ctx context.Context, fn func() (devices.Device, error)) 
 
 func deviceError(err error) error {
 	switch {
-	case errors.Is(err, devices.ErrNoRoom), errors.Is(err, devices.ErrNotRunning):
+	case errors.Is(err, devices.ErrNoRoom), errors.Is(err, devices.ErrNotRunning), errors.Is(err, devices.ErrBusy):
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, devices.ErrUnsupported):
 		return huma.Error501NotImplemented(err.Error())

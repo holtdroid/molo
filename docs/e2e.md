@@ -1,6 +1,6 @@
 # Molo end to end в Lima
 
-`scripts/e2e-lima.sh` поднимает настоящий Molo (`deploy/compose.yaml`: `molo server` + `molo provider` на Docker) в Lima-VM на Mac и гоняет по нему smoke-тест: владелец, устройство на контракте Device, wake/sleep, прокси к агенту (SSE, WebSocket экрана, allowlist), сохранность `/data` между sleep и wake, reconcile always-on устройства после рестарта сервера. Это проверка всей цепочки на настоящем redroid, а не на `provider/fake`; `make check` её не запускает.
+`scripts/e2e-lima.sh` поднимает настоящий Molo (`deploy/compose.yaml`: `molo server` + `molo provider` на Docker) в Lima-VM на Mac и гоняет по нему smoke-тест: владелец, устройство на контракте Device, wake/sleep, прокси к агенту (SSE, WebSocket экрана, allowlist), сохранность `/data` между sleep и wake, снапшот и restore `/data`, reconcile always-on устройства после рестарта сервера. Это проверка всей цепочки на настоящем redroid, а не на `provider/fake`; `make check` её не запускает.
 
 ## Что нужно
 
@@ -42,7 +42,7 @@ scripts/e2e-lima.sh down     # удалить контейнеры устрой�
    APK не нужен: устройства — ресурс Device, агент работает в device mode.
 5. Ждёт `GET /api/v1/server` до 2 минут и печатает ссылку `/setup#token=…` из логов сервера.
 
-`down` удаляет контейнеры устройств со слотами `molo-e2e-*` и их тома `holtdroid-device-{id}`, затем `compose down -v`.
+`down` удаляет контейнеры устройств со слотами `molo-e2e-*`, их тома `holtdroid-device-{id}` и тома снапшотов (`holtdroid.snapshot-of={id}`), затем `compose down -v`.
 
 ## Smoke-тест (`internal/e2e`, тег `e2e`)
 
@@ -53,13 +53,16 @@ scripts/e2e-lima.sh down     # удалить контейнеры устрой�
 3. Прокси к агенту: `GET /d/{id}/agent/v1/status` с `Accept: text/event-stream` — первое событие JSON; WebSocket `/d/{id}/agent/display/scrcpy` — первое сообщение бинарное (начало потока scrcpy); `POST`/`GET /v1/adb/run` и `GET /v1/devtools/targets` — 403.
 4. Метка: `docker exec` в контейнер Android устройства (`holtdroid.device={id}`, `holtdroid.role=android`) пишет случайное значение в `/data/local/tmp/molo-e2e-marker`.
 5. `POST …/sleep` → `stopped`; `wake` → `starting` → `running`; то же `id`, имя и `createdAt`, устройство одно в списке; метка на месте.
-6. `DELETE` → дальше `GET` даёт 404.
-7. `POST /api/v1/devices` `{mode: always-on}` → `starting` → `running`; `sleep` → `stopped`; `docker restart molo-e2e-server-1`; сервер поднимается, а устройство остаётся `stopped` с `asleep: true` (намерение владельца). `wake` → `running`; `docker kill` контейнера Android устройства; периодический reconcile снова приводит его в `running`.
-8. `t.Cleanup` удаляет оставшиеся устройства (404 — не ошибка).
+6. Снапшот (только с `MOLO_E2E_DOCKER`): `POST …/snapshots` работающего устройства — 409; `sleep` → `stopped`; `POST …/snapshots {label: e2e}` → снапшот; `wake` → `running`, в `/data/local/tmp/molo-e2e-after-snapshot` пишется файл; `sleep`; повторный вход (restore требует недавнего входа); `POST …/snapshots/{s}/restore`; `wake` → `running`: метка из шага 4 на месте, файла после снапшота нет; `DELETE …/snapshots/{s}`.
+7. `DELETE` → дальше `GET` даёт 404.
+8. `POST /api/v1/devices` `{mode: always-on}` → `starting` → `running`; `sleep` → `stopped`; `docker restart molo-e2e-server-1`; сервер поднимается, а устройство остаётся `stopped` с `asleep: true` (намерение владельца). `wake` → `running`; `docker kill` контейнера Android устройства; периодический reconcile снова приводит его в `running`.
+9. `t.Cleanup` удаляет оставшиеся устройства (404 — не ошибка).
 
 ## Последний прогон (2026-12-03)
 
 Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10, holtdroid `2beeaba2cc67`, `MOLO_SLOTS=1`, molo с reconcile по намерению, TLS-обвязкой и доработанной панелью.
+
+Шаг со снапшотом (п. 6 smoke-теста) добавлен позже и в этом прогоне не участвовал.
 
 `scripts/e2e-lima.sh all` — 3 мин 46 с вместе со сборкой образа и pull образов сессии и redroid в пустую VM; `go test` — 126 с.
 

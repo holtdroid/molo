@@ -140,7 +140,10 @@ cmd_down() {
       while read -r id slot device; do
         case "$slot" in molo-e2e-*)
           docker rm -f "$id" >/dev/null
-          [ -z "$device" ] || docker volume rm -f "holtdroid-device-$device" >/dev/null ;;
+          [ -z "$device" ] || {
+            docker volume rm -f "holtdroid-device-$device" >/dev/null
+            docker volume ls -q --filter "label=holtdroid.snapshot-of=$device" | xargs -r docker volume rm -f >/dev/null
+          } ;;
         esac
       done'
   compose down -v --remove-orphans

@@ -56,6 +56,7 @@ var (
 	ErrNoRoom      = errors.New("devices: no free slot on the provider")
 	ErrNotRunning  = errors.New("devices: the device is not running")
 	ErrUnsupported = errors.New("devices: the provider keeps no persistent devices")
+	ErrBusy        = errors.New("devices: the device is busy")
 )
 
 type Device struct {
@@ -72,6 +73,8 @@ type Device struct {
 	Asleep    bool       `json:"asleep,omitempty" doc:"an always-on device the owner put to sleep: it stays asleep until woken"`
 	Idle      *int64     `json:"idleTimeout,omitempty" doc:"on-demand only: seconds without use after which the server puts the device to sleep; 0 never"`
 	Retry     *Retry     `json:"retry,omitempty" doc:"an always-on device that keeps failing to start: the server retries it with a growing pause"`
+	Busy      Busy       `json:"busy,omitempty" enum:"snapshot,restore" doc:"a snapshot is being taken or restored: the device can't be woken, put to sleep or deleted until it ends"`
+	Snapshots []Snapshot `json:"snapshots" nullable:"false" doc:"oldest first"`
 }
 
 type Retry struct {
@@ -137,6 +140,7 @@ type Client struct {
 	agents  map[string]agentEntry
 	retries map[string]*retryState
 	uses    map[string]*use
+	busy    map[string]Busy
 }
 
 type intent struct {
@@ -174,7 +178,7 @@ func New(p *contract.ProviderClient, opts Options) *Client {
 	}
 	return &Client{
 		p: p, opts: opts, locks: map[string]*sync.Mutex{}, agents: map[string]agentEntry{},
-		retries: map[string]*retryState{}, uses: map[string]*use{},
+		retries: map[string]*retryState{}, uses: map[string]*use{}, busy: map[string]Busy{},
 	}
 }
 
@@ -338,9 +342,11 @@ func (c *Client) Stop(ctx context.Context, id string) (Device, error) {
 }
 
 func (c *Client) Delete(ctx context.Context, id string) error {
-	m := c.lock(id)
-	m.Lock()
-	defer m.Unlock()
+	unlock, err := c.acquire(id)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	if _, err := c.get(ctx, id); err != nil {
 		return err
 	}
@@ -403,7 +409,7 @@ func (c *Client) Reconcile(ctx context.Context) (int, error) {
 			continue
 		}
 		c.observe(d)
-		if view(d).Mode != ModeAlwaysOn || sleeping[d.ID] || !c.due(d) {
+		if view(d).Mode != ModeAlwaysOn || sleeping[d.ID] || c.busyNow(d.ID) != "" || !c.due(d) {
 			continue
 		}
 		m := c.lock(d.ID)
@@ -449,7 +455,7 @@ func (c *Client) revive(ctx context.Context, id string) bool {
 		return false
 	}
 	sleeping, err := c.opts.Sleep.Sleeping(ctx)
-	if err != nil || sleeping[id] || (d.State != contract.DeviceStopped && d.State != contract.DeviceFailed) {
+	if err != nil || sleeping[id] || c.busyNow(id) != "" || (d.State != contract.DeviceStopped && d.State != contract.DeviceFailed) {
 		return false
 	}
 	reason := ""
@@ -527,9 +533,11 @@ func (c *Client) Run(ctx context.Context, onStarted func(int)) {
 }
 
 func (c *Client) power(ctx context.Context, id string, asleep bool, op func(context.Context, string) (contract.Device, error)) (Device, error) {
-	m := c.lock(id)
-	m.Lock()
-	defer m.Unlock()
+	unlock, err := c.acquire(id)
+	if err != nil {
+		return Device{}, err
+	}
+	defer unlock()
 	if _, err := c.get(ctx, id); err != nil {
 		return Device{}, err
 	}
@@ -621,6 +629,7 @@ func (c *Client) android(ctx context.Context, asked string) (string, error) {
 
 func (c *Client) view(d contract.Device, in intent) Device {
 	v := view(d)
+	v.Busy = c.busyNow(d.ID)
 	if v.Mode != ModeAlwaysOn {
 		idle := int64(in.idle / time.Second)
 		v.Idle = &idle
@@ -640,6 +649,7 @@ func view(d contract.Device) Device {
 	v := Device{
 		ID: d.ID, Name: d.Name, Mode: ModeOnDemand, State: State(d.State), Reason: d.Reason,
 		Android: d.Android, Screen: d.Screen, AgentPath: AgentPath(d.ID), CreatedAt: d.CreatedAt,
+		Snapshots: snapshots(d),
 	}
 	if d.Mode == "" || d.Mode == contract.DeviceAlwaysOn {
 		v.Mode = ModeAlwaysOn
@@ -663,6 +673,8 @@ func providerError(err error) error {
 		return fmt.Errorf("%w: %w", ErrInvalid, err)
 	case errors.Is(err, contract.ErrUnsupported):
 		return ErrUnsupported
+	case errors.Is(err, contract.ErrBusy):
+		return fmt.Errorf("%w: %w", ErrBusy, err)
 	}
 	return err
 }

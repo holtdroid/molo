@@ -30,6 +30,7 @@ describe("deviceSubtitle", () => {
     agentPath: "/d/d/agent",
     mode: "always-on",
     state: "running",
+    snapshots: [],
     createdAt: "2026-12-01T00:00:00Z",
   }
   test.each([
@@ -51,6 +52,7 @@ describe("retryNote", () => {
     agentPath: "/d/d/agent",
     mode: "always-on",
     state: "failed",
+    snapshots: [],
     createdAt: "2026-12-01T00:00:00Z",
   }
   test.each([

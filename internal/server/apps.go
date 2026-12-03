@@ -105,7 +105,7 @@ func (s *Server) appError(id string, err error) error {
 	case errors.As(err, &f):
 		return huma.Error422UnprocessableEntity(f.Msg)
 	case errors.Is(err, devices.ErrNotFound), errors.Is(err, devices.ErrNoRoom), errors.Is(err, devices.ErrNotRunning),
-		errors.Is(err, devices.ErrUnsupported), errors.Is(err, apps.ErrInvalid):
+		errors.Is(err, devices.ErrUnsupported), errors.Is(err, apps.ErrInvalid), errors.Is(err, devices.ErrBusy):
 		return appError(err)
 	}
 	s.opts.Logger.Warn("device agent", "device", id, "err", err)

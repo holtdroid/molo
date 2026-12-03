@@ -352,6 +352,7 @@ func TestSmoke(t *testing.T) {
 			t.Fatalf("/data marker after sleep and wake = %q, want %q", got, marker)
 		}
 		t.Log("/data survived sleep and wake")
+		c.snapshotRoundTrip(ctx, d.ID, marker)
 	}
 	c.do(ctx, http.MethodDelete, "/api/v1/devices/"+d.ID, nil, nil)
 	if code, _, _ := c.call(ctx, http.MethodGet, "/api/v1/devices/"+d.ID, nil); code != http.StatusNotFound {
@@ -402,4 +403,41 @@ func TestSmoke(t *testing.T) {
 		time.Sleep(time.Second)
 	}
 	t.Logf("always-on running again %s after its android container was killed", time.Since(killed).Round(100*time.Millisecond))
+}
+
+func (c *client) snapshotRoundTrip(ctx context.Context, id, marker string) {
+	c.t.Helper()
+	const after = "/data/local/tmp/molo-e2e-after-snapshot"
+	base := "/api/v1/devices/" + id + "/snapshots"
+	if code, raw, _ := c.call(ctx, http.MethodPost, base, map[string]any{"label": "e2e"}); code != http.StatusConflict {
+		c.t.Fatalf("snapshot of a running device answered %d %s, want 409", code, raw)
+	}
+	c.power(ctx, id, "sleep", "stopped", "stopping")
+	c.waitState(ctx, id, "stopped")
+	var snap struct {
+		ID    string `json:"id"`
+		Label string `json:"label"`
+	}
+	started := time.Now()
+	c.do(ctx, http.MethodPost, base, map[string]any{"label": "e2e"}, &snap)
+	c.t.Logf("snapshot %s after %s", snap.ID, time.Since(started).Round(100*time.Millisecond))
+	if snap.ID == "" || snap.Label != "e2e" {
+		c.t.Fatalf("snapshot = %+v", snap)
+	}
+	c.power(ctx, id, "wake", "starting")
+	c.waitState(ctx, id, "running")
+	c.android(ctx, id, "echo changed > "+after+" && sync")
+	c.power(ctx, id, "sleep", "stopped", "stopping")
+	c.waitState(ctx, id, "stopped")
+	c.signIn(ctx)
+	started = time.Now()
+	c.do(ctx, http.MethodPost, base+"/"+snap.ID+"/restore", nil, nil)
+	c.t.Logf("restored after %s", time.Since(started).Round(100*time.Millisecond))
+	c.power(ctx, id, "wake", "starting")
+	c.waitState(ctx, id, "running")
+	if got := c.android(ctx, id, "cat /data/local/tmp/molo-e2e-marker; test -e "+after+" && echo present || echo gone"); got != marker+"\ngone" {
+		c.t.Fatalf("/data after the restore = %q, want the marker and no %s", got, after)
+	}
+	c.do(ctx, http.MethodDelete, base+"/"+snap.ID, nil, nil)
+	c.t.Log("/data came back from the snapshot")
 }

@@ -11,6 +11,7 @@ import type {
   Device,
   DeviceApp,
   DevicePatch,
+  DeviceSnapshot,
   GeneratedPhrase,
   HostStats,
   IdentityStatus,
@@ -66,6 +67,9 @@ export interface MoloApi {
   createDevice(spec: NewDevice): Promise<Device>
   updateDevice(id: string, patch: DevicePatch): Promise<Device>
   deleteDevice(id: string): Promise<void>
+  createSnapshot(deviceId: string, label: string, sleep: boolean): Promise<DeviceSnapshot>
+  restoreSnapshot(deviceId: string, snapshotId: string, sleep: boolean): Promise<Device>
+  deleteSnapshot(deviceId: string, snapshotId: string): Promise<void>
 
   apps(deviceId: string): Promise<DeviceApp[]>
   appAction(deviceId: string, pkg: string, action: AppAction): Promise<void>

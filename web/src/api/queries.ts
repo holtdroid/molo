@@ -192,6 +192,39 @@ export function useDeleteDevice() {
   })
 }
 
+function useDeviceRefetch() {
+  const qc = useQueryClient()
+  return (id: string) => {
+    void qc.invalidateQueries({ queryKey: keys.device(id), exact: true })
+    void qc.invalidateQueries({ queryKey: keys.devices, exact: true })
+    void qc.invalidateQueries({ queryKey: keys.settings })
+  }
+}
+
+export function useCreateSnapshot(id: string) {
+  const refetch = useDeviceRefetch()
+  return useMutation({
+    mutationFn: ({ label, sleep }: { label: string; sleep: boolean }) => api.createSnapshot(id, label, sleep),
+    onSettled: () => refetch(id),
+  })
+}
+
+export function useRestoreSnapshot(id: string) {
+  const refetch = useDeviceRefetch()
+  return useMutation({
+    mutationFn: ({ snapshot, sleep }: { snapshot: string; sleep: boolean }) => api.restoreSnapshot(id, snapshot, sleep),
+    onSettled: () => refetch(id),
+  })
+}
+
+export function useDeleteSnapshot(id: string) {
+  const refetch = useDeviceRefetch()
+  return useMutation({
+    mutationFn: (snapshot: string) => api.deleteSnapshot(id, snapshot),
+    onSettled: () => refetch(id),
+  })
+}
+
 export function useUpdateIntegrations() {
   const qc = useQueryClient()
   return useMutation({

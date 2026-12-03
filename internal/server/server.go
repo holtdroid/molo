@@ -94,6 +94,7 @@ func New(opts Options) *Server {
 	s.registerIdentity(api)
 	s.registerIntegrations(api)
 	s.registerDevices(api)
+	s.registerSnapshots(api)
 	s.registerAchievements(api)
 	s.registerSupport(api)
 	s.registerReminders(api)

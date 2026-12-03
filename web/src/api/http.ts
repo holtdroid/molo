@@ -63,6 +63,9 @@ export function reminderInputs(r: Reminders): ReminderInputs {
 }
 
 const id = (value: string) => ({ params: { path: { id: value } } })
+const snapshot = (deviceId: string, snapshotId: string) => ({
+  params: { path: { id: deviceId, snapshot: snapshotId } },
+})
 const app = (deviceId: string, pkg: string) => ({ params: { path: { id: deviceId, package: pkg } } })
 
 type EventSourceLike = {
@@ -143,6 +146,17 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     updateDevice: async (deviceId, patch) =>
       data(await c.PATCH("/api/v1/devices/{id}", { ...id(deviceId), body: patch })),
     deleteDevice: async (deviceId) => done(await c.DELETE("/api/v1/devices/{id}", id(deviceId))),
+    createSnapshot: async (deviceId, label, sleep) =>
+      data(await c.POST("/api/v1/devices/{id}/snapshots", { ...id(deviceId), body: { label, sleep } })),
+    restoreSnapshot: async (deviceId, snapshotId, sleep) =>
+      data(
+        await c.POST("/api/v1/devices/{id}/snapshots/{snapshot}/restore", {
+          ...snapshot(deviceId, snapshotId),
+          body: { sleep },
+        }),
+      ),
+    deleteSnapshot: async (deviceId, snapshotId) =>
+      done(await c.DELETE("/api/v1/devices/{id}/snapshots/{snapshot}", snapshot(deviceId, snapshotId))),
     power: async (deviceId, action) =>
       data(
         action === "wake"

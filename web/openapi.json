@@ -478,6 +478,14 @@
             "description": "an always-on device the owner put to sleep: it stays asleep until woken",
             "type": "boolean"
           },
+          "busy": {
+            "description": "a snapshot is being taken or restored: the device can't be woken, put to sleep or deleted until it ends",
+            "enum": [
+              "snapshot",
+              "restore"
+            ],
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -512,6 +520,13 @@
             "description": "the provider's screen the device runs with; empty is its first",
             "type": "string"
           },
+          "snapshots": {
+            "description": "oldest first",
+            "items": {
+              "$ref": "#/components/schemas/Snapshot"
+            },
+            "type": "array"
+          },
           "startedAt": {
             "format": "date-time",
             "type": "string"
@@ -533,7 +548,8 @@
           "mode",
           "state",
           "agentPath",
-          "createdAt"
+          "createdAt",
+          "snapshots"
         ],
         "type": "object"
       },
@@ -1126,6 +1142,25 @@
         ],
         "type": "object"
       },
+      "RestoreRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/RestoreRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "sleep": {
+            "description": "put a running device to sleep first; without it a running device answers 409",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
       "Retry": {
         "additionalProperties": false,
         "properties": {
@@ -1351,6 +1386,63 @@
           "used",
           "total"
         ],
+        "type": "object"
+      },
+      "Snapshot": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Snapshot.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "size": {
+            "description": "bytes; absent when the provider doesn't know",
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "SnapshotRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/SnapshotRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "label": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "sleep": {
+            "description": "put a running device to sleep first; without it a running device answers 409",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "Spec": {
@@ -3092,6 +3184,220 @@
         ],
         "tags": [
           "devices"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/snapshots": {
+      "get": {
+        "operationId": "listSnapshots",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Snapshot"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The device's snapshots, oldest first",
+        "tags": [
+          "snapshots"
+        ]
+      },
+      "post": {
+        "description": "The copy may take minutes; the request waits for it. A running device answers 409 unless sleep is set, and then stays asleep.",
+        "operationId": "createSnapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SnapshotRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Take a snapshot of the sleeping device's data",
+        "tags": [
+          "snapshots"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/snapshots/{snapshot}": {
+      "delete": {
+        "operationId": "deleteSnapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "snapshot",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a snapshot; needs a recent sign-in",
+        "tags": [
+          "snapshots"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/snapshots/{snapshot}/restore": {
+      "post": {
+        "description": "The current data is lost unless it has a snapshot of its own. A running device answers 409 unless sleep is set; the device stays asleep afterwards.",
+        "operationId": "restoreSnapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "snapshot",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RestoreRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Device"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace the sleeping device's data with a snapshot's; needs a recent sign-in",
+        "tags": [
+          "snapshots"
         ]
       }
     },

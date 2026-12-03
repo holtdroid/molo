@@ -9,6 +9,7 @@ import type {
   AuthStatus,
   Device,
   DeviceApp,
+  DeviceSnapshot,
   HostStats,
   IdentityStatus,
   InboxItem,
@@ -101,6 +102,10 @@ function initialDevices(): Device[] {
       state: "running",
       createdAt: "2026-10-02T09:00:00Z",
       startedAt: "2026-11-10T08:00:00Z",
+      snapshots: [
+        { id: "s1", label: "Before update to image 16.2", size: 3_100_000_000, createdAt: "2026-11-09T19:30:00Z" },
+        { id: "s2", createdAt: "2026-11-28T03:00:00Z" },
+      ],
       streaming: false,
       unread: 2,
       ramGb: 2.4,
@@ -125,6 +130,7 @@ function initialDevices(): Device[] {
       mode: "on-demand",
       state: "stopped",
       createdAt: "2026-10-04T09:00:00Z",
+      snapshots: [],
       streaming: false,
       unread: 0,
       ramGb: 0,
@@ -736,6 +742,18 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
   const signedIn = () => {
     if (!auth.signedIn) throw new ApiError(401, "Sign in first")
   }
+  const asleepFor = (id: string, sleep: boolean) => {
+    signedIn()
+    const d = find(id)
+    if (d.state !== "stopped") {
+      if (!sleep)
+        throw new ApiError(409, `devices: the device is busy: the device is ${d.state}; put it to sleep first`)
+      d.state = "stopped"
+      d.ramGb = 0
+      d.agent = undefined
+    }
+    return d
+  }
 
   return {
     async auth() {
@@ -841,6 +859,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         ...(mode === "on-demand" ? { idleTimeout: 900 } : {}),
         agentPath: `/d/${id}/agent`,
         createdAt: new Date().toISOString(),
+        snapshots: [],
       }
       devices.push(d)
       return structuredClone(d)
@@ -865,6 +884,28 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         devices.findIndex((d) => d.id === id),
         1,
       )
+    },
+    async createSnapshot(id, label, sleep) {
+      await delay(600)
+      const d = asleepFor(id, sleep)
+      const s: DeviceSnapshot = { id: `s${Date.now().toString(36)}`, createdAt: new Date().toISOString() }
+      if (label.trim()) s.label = label.trim()
+      d.snapshots.push(s)
+      return structuredClone(s)
+    },
+    async restoreSnapshot(id, snapshotId, sleep) {
+      await delay(600)
+      signedIn()
+      const d = asleepFor(id, sleep)
+      if (!d.snapshots.some((s) => s.id === snapshotId)) throw new ApiError(404, "devices: no such device")
+      return structuredClone(d)
+    },
+    async deleteSnapshot(id, snapshotId) {
+      await delay()
+      signedIn()
+      const d = find(id)
+      if (!d.snapshots.some((s) => s.id === snapshotId)) throw new ApiError(404, "devices: no such device")
+      d.snapshots = d.snapshots.filter((s) => s.id !== snapshotId)
     },
     async power(id, action) {
       await delay(300)

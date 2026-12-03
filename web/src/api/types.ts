@@ -143,6 +143,8 @@ export type StorageInfo = {
   snapshots: Snapshot[]
 }
 
+export type DeviceSnapshot = Schemas["Snapshot"]
+
 export type Settings = Schemas["Settings"]
 export type DeviceInfo = Schemas["Info"]
 export type NewDevice = Schemas["Spec"]

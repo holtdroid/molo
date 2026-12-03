@@ -1,5 +1,14 @@
 import { describe, expect, test } from "bun:test"
-import { formatDate, formatDuration, formatNumber, formatUptime, percent, shortId } from "./format"
+import {
+  formatBytes,
+  formatDate,
+  formatDateTime,
+  formatDuration,
+  formatNumber,
+  formatUptime,
+  percent,
+  shortId,
+} from "./format"
 
 describe("shortId", () => {
   test.each([
@@ -44,4 +53,20 @@ describe("formatDate", () => {
     ["2026-10-02T09:00:00Z", "2 Oct 2026"],
     ["not a date", "not a date"],
   ])("%s", (iso, want) => expect(formatDate(iso)).toBe(want))
+})
+
+describe("formatDateTime", () => {
+  test.each([
+    ["2026-11-09T19:30:00Z", "9 Nov 2026, 19:30 UTC"],
+    ["not a date", "not a date"],
+  ])("%s", (iso, want) => expect(formatDateTime(iso)).toBe(want))
+})
+
+describe("formatBytes", () => {
+  test.each([
+    [512, "512 B"],
+    [1_500, "1.5 KB"],
+    [42_000_000, "42 MB"],
+    [3_100_000_000, "3.1 GB"],
+  ])("%i", (n, want) => expect(formatBytes(n)).toBe(want))
 })

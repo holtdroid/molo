@@ -380,6 +380,64 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/{id}/snapshots": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The device's snapshots, oldest first */
+        get: operations["listSnapshots"];
+        put?: never;
+        /**
+         * Take a snapshot of the sleeping device's data
+         * @description The copy may take minutes; the request waits for it. A running device answers 409 unless sleep is set, and then stays asleep.
+         */
+        post: operations["createSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/snapshots/{snapshot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a snapshot; needs a recent sign-in */
+        delete: operations["deleteSnapshot"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/snapshots/{snapshot}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace the sleeping device's data with a snapshot's; needs a recent sign-in
+         * @description The current data is lost unless it has a snapshot of its own. A running device answers 409 unless sleep is set; the device stays asleep afterwards.
+         */
+        post: operations["restoreSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/{id}/wake": {
         parameters: {
             query?: never;
@@ -829,6 +887,11 @@ export interface components {
             android?: string;
             /** @description an always-on device the owner put to sleep: it stays asleep until woken */
             asleep?: boolean;
+            /**
+             * @description a snapshot is being taken or restored: the device can't be woken, put to sleep or deleted until it ends
+             * @enum {string}
+             */
+            busy?: "snapshot" | "restore";
             /** Format: date-time */
             createdAt: string;
             id: string;
@@ -846,6 +909,8 @@ export interface components {
             retry?: components["schemas"]["Retry"];
             /** @description the provider's screen the device runs with; empty is its first */
             screenId?: string;
+            /** @description oldest first */
+            snapshots: components["schemas"]["Snapshot"][];
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */
@@ -1100,6 +1165,16 @@ export interface components {
             now: number;
             support: components["schemas"]["Support"];
         };
+        RestoreRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/RestoreRequest.json
+             */
+            readonly $schema?: string;
+            /** @description put a running device to sleep first; without it a running device answers 409 */
+            sleep?: boolean;
+        };
         Retry: {
             /**
              * Format: int64
@@ -1189,6 +1264,34 @@ export interface components {
             total: number;
             /** Format: int64 */
             used: number;
+        };
+        Snapshot: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Snapshot.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            label?: string;
+            /**
+             * Format: int64
+             * @description bytes; absent when the provider doesn't know
+             */
+            size?: number;
+        };
+        SnapshotRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/SnapshotRequest.json
+             */
+            readonly $schema?: string;
+            label?: string;
+            /** @description put a running device to sleep first; without it a running device answers 409 */
+            sleep?: boolean;
         };
         Spec: {
             /**
@@ -2247,6 +2350,138 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Device"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSnapshots: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["SnapshotRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                snapshot: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    restoreSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                snapshot: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["RestoreRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

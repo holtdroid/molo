@@ -164,12 +164,13 @@ PUT    /v1/devices/{id}            создать/обновить: name, imageT
 GET    /v1/devices[/{id}]          state (stopped|starting|running|stopping|failed), runId, snapshots
 DELETE /v1/devices/{id}            удалить вместе с данными (явно)
 POST   /v1/devices/{id}/start|stop|update
-POST   /v1/devices/{id}/snapshots          создать (P2)
+POST   /v1/devices/{id}/snapshots          создать (копия остановленного устройства, иначе 423)
 POST   /v1/devices/{id}/snapshots/{s}/restore
+DELETE /v1/devices/{id}/snapshots/{s}
 POST   /v1/devices/{id}/export|import       tar.zst + age, через storage
 ```
 
-Источник истины — провайдер (лейблы контейнеров и volume), BFF может держать кэш, режим `memory` работает. Сделано в holtdroid `10d9b435` (`PUT/GET/DELETE /v1/devices/{id}`, `start`/`stop`; снапшоты пока 501); Molo ходит в него через `devices.Client`, устройства-как-сессии убраны ([server.md](server.md) «Устройства»). Reconcile always-on делает сервер Molo, а не провайдер: провайдер с `docker.sock` только исполняет `start`/`stop`. Сервер держит желаемое состояние — always-on работает, если владелец его не усыпил — и сверяет его с провайдером при старте, раз в 30 с и сразу после возвращения провайдера; намерение «спит» лежит в sqlite сервера (`device_sleep`), потому что в контракте Device для него нет поля, и с `memory` теряется при рестарте ([server.md](server.md) «Устройства»). Каждый запуск — Run; к нему применимы существующие Session-эндпоинты (агентский URL, Touch). Реализация — в `provider/docker` (storage-helper и health-gate обновления — позже); это общее с командной редакцией.
+Источник истины — провайдер (лейблы контейнеров и volume), BFF может держать кэш, режим `memory` работает. Сделано в holtdroid `10d9b435` (`PUT/GET/DELETE /v1/devices/{id}`, `start`/`stop`), снапшоты — `42b6b0e8` (#233: копия тома вспомогательным контейнером, только у остановленного устройства, `DELETE …/snapshots/{s}`); Molo ходит в него через `devices.Client`, устройства-как-сессии убраны ([server.md](server.md) «Устройства»). Reconcile always-on делает сервер Molo, а не провайдер: провайдер с `docker.sock` только исполняет `start`/`stop`. Сервер держит желаемое состояние — always-on работает, если владелец его не усыпил — и сверяет его с провайдером при старте, раз в 30 с и сразу после возвращения провайдера; намерение «спит» лежит в sqlite сервера (`device_sleep`), потому что в контракте Device для него нет поля, и с `memory` теряется при рестарте ([server.md](server.md) «Устройства»). Каждый запуск — Run; к нему применимы существующие Session-эндпоинты (агентский URL, Touch). Реализация — в `provider/docker` (storage-helper и health-gate обновления — позже); это общее с командной редакцией.
 
 ### 5.2 Agent: device mode
 
