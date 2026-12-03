@@ -64,7 +64,7 @@ molo/
 | Источник | Где лежит | Что видит панель |
 |---|---|---|
 | `MOLO_IDENTITY` (фраза или ссылка на секрет) | В окружении или по ссылке `env:`, `file:`, `openbao:` через публичный `secrets` holtdroid | Публичный ID, замок, «Set by environment». Показать фразу нельзя |
-| Сгенерирована сервером | Таблица `molo_identity` в базе. Фраза зашифрована AES-256-GCM ключом `HKDF(auth.sessionKey, info = "molo-identity-at-rest")`, так что дамп базы или реплика Litestream без конфигурации её не раскрывают | Публичный ID; фраза по запросу admin |
+| Сгенерирована сервером | Таблица `molo_identity` в базе. Фраза зашифрована AES-256-GCM ключом `HKDF(sessionKey, info = "molo-identity-at-rest")`, так что дамп базы или реплика Litestream без конфигурации её не раскрывают | Публичный ID; фраза по запросу admin |
 | `database: memory` и нет `MOLO_IDENTITY` | Нигде: ID не создаётся | Achievements: «Molo ID needs a persistent database or MOLO_IDENTITY». Кнопка «Generate a phrase» показывает новую фразу один раз (сервер её не хранит) и строку для `MOLO_IDENTITY` |
 
 Правило holtdroid «данные, потеря которых ломает работу, не живут в `memory`» соблюдено: без постоянной базы сервер не создаёт ID, который пропал бы при рестарте и наплодил бы сирот в Hub.
@@ -100,7 +100,7 @@ molo/
   - `Molo-Id: molo1…`
   - `Molo-Sent-At: 2026-12-03T10:15:00Z` (UTC, секунды)
   - `Molo-Signature: ed25519=<base64url>`
-- Подписываемая строка: `"molo-hub-v1\n" + METHOD + "\n" + path + "\n" + Molo-Sent-At + "\n" + hex(sha256(body))`.
+- Подписываемая строка: `"molo-hub-v1\n" + METHOD + "\n" + path + "\n" + Molo-Sent-At + "\n" + hex(sha256(body))`. `path` — экранированный путь запроса и, если есть, `?` + query как есть (`/v1/catalog?since=3`). Реализация — `hubapi.Sign` / `hubapi.Verify`.
 - Тело — JSON как есть; Hub проверяет подпись по байтам тела, каноникализация не нужна.
 - Повтор: Hub принимает `(instance, seq)` один раз; `Molo-Sent-At` должен быть в окне ±10 минут от часов Hub.
 - Ответ всегда содержит `serverTime`; при расхождении больше 10 минут сервер показывает в Settings → Molo ID «Your server clock is off by 37 min», а пакет отправляет повторно после поправки на смещение только для `Molo-Sent-At` (суточные корзины по-прежнему по своим часам).
@@ -271,9 +271,9 @@ ID без пакетов 2 года удаляется автоматическ�
 
 | Переменная | Значения | Эквивалент в конфиге |
 |---|---|---|
-| `MOLO_IDENTITY` | Фраза из 12 слов или ссылка `env:` / `file:` / `openbao:` | `molo.identity` |
-| `MOLO_INTEGRATIONS` | `on` (по умолчанию) или `off` | `molo.integrations` |
-| `MOLO_HUB_URL`, `MOLO_RELAY_URL` | Для тестов и собственных инсталляций Hub/relay | `molo.hub.url`, `molo.relay.url` |
+| `MOLO_IDENTITY` | Фраза из 12 слов или ссылка `env:` / `file:` / `openbao:` | `identity` |
+| `MOLO_INTEGRATIONS` | `on` (по умолчанию) или `off` | `integrations` |
+| `MOLO_HUB_URL`, `MOLO_RELAY_URL` | Для тестов и собственных инсталляций Hub/relay | `hub.url`, `relay.url` |
 
 **Интеграции** — это сервисы мейнтейнера Molo, к которым сервер ходит сам: **Molo Hub** (счётчики, достижения, страница Support с данными), **molo-relay** (push в нативные приложения) и **проверка обновлений** (лента релизов на сайте Molo). Не интеграции, и `off` их не трогает: Web Push (push-сервис выбирает браузер пользователя, мы шлём туда RFC 8291-шифротекст напрямую, без наших серверов), UnifiedPush (дистрибьютор выбирает пользователь), ACME/Let's Encrypt, S3, OpenBao, URL образов GApps и всё, что администратор сам вписал в конфиг. Ссылки на сайт и документацию — просто ссылки, браузер ходит по ним только по клику.
 

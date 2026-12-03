@@ -4,6 +4,7 @@
 
 ## Документы
 
+- [docs/server.md](docs/server.md) — что уже есть в сервере: команды, конфигурация, вход владельца, Molo ID, маршруты `/api/v1`, заглушки.
 - [docs/plan.md](docs/plan.md) — план разработки: решения, архитектура, фазы, оценки, ограничения.
 - [docs/architecture.md](docs/architecture.md) — Molo как отдельный репозиторий поверх holtdroid: публичные пакеты, извлечение, раскладка, CI, версии.
 - [docs/achievements.md](docs/achievements.md) — Molo ID (фраза BIP39 → `molo1…`), протокол Molo Hub, достижения, `MOLO_IDENTITY` и `MOLO_INTEGRATIONS`.
@@ -17,3 +18,13 @@
 
 - [design/STYLE.md](design/STYLE.md) — визуальная система «Milk & Ink».
 - [design/screens/](design/screens/) — артборды мобильного приложения и веб-панели в формате `.dc.html`. Их живая копия — на холсте Claude Design.
+
+## Разработка
+
+```sh
+mise install
+make dev      # сервер на :8080: база в памяти, устройства симулируются, setup-ссылка в логе
+make check    # openapi, sqlc, golangci-lint, go test -race, сборка
+```
+
+Правила для людей и агентов — [AGENTS.md](AGENTS.md).

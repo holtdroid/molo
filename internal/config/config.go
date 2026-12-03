@@ -1,0 +1,154 @@
+// Package config loads the server's configuration: defaults, an optional
+// YAML file, then MOLO_* environment variables.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"os"
+	"strings"
+	"time"
+
+	"github.com/knadh/koanf/parsers/yaml"
+	"github.com/knadh/koanf/providers/confmap"
+	"github.com/knadh/koanf/providers/env/v2"
+	"github.com/knadh/koanf/v2"
+)
+
+const EnvPrefix = "MOLO_"
+
+const (
+	DatabaseMemory = "memory"
+	DatabaseSQLite = "sqlite"
+
+	IntegrationsOn  = "on"
+	IntegrationsOff = "off"
+)
+
+type Config struct {
+	Listen       string        `koanf:"listen"`
+	PublicURL    string        `koanf:"publicurl"`
+	SessionKey   string        `koanf:"sessionkey"`
+	SessionTTL   time.Duration `koanf:"sessionttl"`
+	Database     Database      `koanf:"database"`
+	Identity     string        `koanf:"identity"`
+	Integrations string        `koanf:"integrations"`
+	Hub          Endpoint      `koanf:"hub"`
+	Relay        Endpoint      `koanf:"relay"`
+}
+
+type Database struct {
+	Type string `koanf:"type"`
+	Path string `koanf:"path"`
+}
+
+type Endpoint struct {
+	URL string `koanf:"url"`
+}
+
+func Defaults() map[string]any {
+	return map[string]any{
+		"listen":        ":8080",
+		"publicurl":     "http://localhost:8080",
+		"sessionttl":    "720h",
+		"database.type": DatabaseMemory,
+		"database.path": "/var/lib/molo/molo.db",
+		"integrations":  IntegrationsOn,
+		"hub.url":       "https://hub.molo.example.dev",
+		"relay.url":     "https://relay.molo.example.dev",
+	}
+}
+
+var envAliases = map[string]string{
+	"huburl":   "hub.url",
+	"relayurl": "relay.url",
+}
+
+// EnvKey maps MOLO_DATABASE__TYPE to database.type: "__" nests, single
+// underscores are dropped (MOLO_SESSION_KEY → sessionkey).
+func EnvKey(name string) string {
+	key := strings.ToLower(strings.TrimPrefix(name, EnvPrefix))
+	parts := strings.Split(key, "__")
+	for i, p := range parts {
+		parts[i] = strings.ReplaceAll(p, "_", "")
+	}
+	key = strings.Join(parts, ".")
+	if alias, ok := envAliases[key]; ok {
+		return alias
+	}
+	return key
+}
+
+func Load(path string) (Config, error) {
+	k := koanf.New(".")
+	if err := k.Load(confmap.Provider(Defaults(), "."), nil); err != nil {
+		return Config{}, err
+	}
+	if path != "" {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			return Config{}, fmt.Errorf("read config: %w", err)
+		}
+		m, err := yaml.Parser().Unmarshal(raw)
+		if err != nil {
+			return Config{}, fmt.Errorf("parse %s: %w", path, err)
+		}
+		if err := k.Load(confmap.Provider(lowerKeys(m), "."), nil); err != nil {
+			return Config{}, err
+		}
+	}
+	err := k.Load(env.Provider(".", env.Opt{
+		Prefix: EnvPrefix,
+		TransformFunc: func(key, value string) (string, any) {
+			return EnvKey(key), value
+		},
+	}), nil)
+	if err != nil {
+		return Config{}, err
+	}
+	var c Config
+	if err := k.UnmarshalWithConf("", &c, koanf.UnmarshalConf{Tag: "koanf"}); err != nil {
+		return Config{}, err
+	}
+	return c, c.Validate()
+}
+
+func (c Config) Validate() error {
+	var errs []error
+	switch c.Database.Type {
+	case DatabaseMemory:
+	case DatabaseSQLite:
+		if c.Database.Path == "" {
+			errs = append(errs, errors.New("database.path is required for sqlite"))
+		}
+		if c.SessionKey == "" {
+			errs = append(errs, errors.New("sessionKey (MOLO_SESSION_KEY) is required with database.type sqlite"))
+		}
+	default:
+		errs = append(errs, fmt.Errorf("database.type must be memory or sqlite, not %q", c.Database.Type))
+	}
+	if c.Integrations != IntegrationsOn && c.Integrations != IntegrationsOff {
+		errs = append(errs, fmt.Errorf("integrations must be on or off, not %q", c.Integrations))
+	}
+	if u, err := url.Parse(c.PublicURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+		errs = append(errs, fmt.Errorf("publicUrl must be an http(s) URL, not %q", c.PublicURL))
+	}
+	if c.SessionTTL <= 0 {
+		errs = append(errs, errors.New("sessionTtl must be positive"))
+	}
+	return errors.Join(errs...)
+}
+
+func (c Config) IntegrationsOff() bool { return c.Integrations == IntegrationsOff }
+
+func lowerKeys(m map[string]any) map[string]any {
+	out := make(map[string]any, len(m))
+	for k, v := range m {
+		if sub, ok := v.(map[string]any); ok {
+			v = lowerKeys(sub)
+		}
+		out[strings.ToLower(k)] = v
+	}
+	return out
+}

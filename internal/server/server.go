@@ -1,0 +1,175 @@
+// Package server is Molo's BFF: the /api/v1 UI API described by OpenAPI.
+package server
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/danielgtaylor/huma/v2"
+	"github.com/danielgtaylor/huma/v2/adapters/humago"
+
+	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/identity"
+	"github.com/holtdroid/molo/internal/integrations"
+	"github.com/holtdroid/molo/internal/owner"
+	"github.com/holtdroid/molo/moloid"
+)
+
+const Title = "Molo"
+
+type Options struct {
+	Version      string
+	Database     string
+	Owner        *owner.Service
+	Identity     *identity.Service
+	Integrations *integrations.Service
+	Devices      devices.Provider
+	Limiter      *owner.Limiter
+	Logger       *slog.Logger
+	Now          func() time.Time
+}
+
+type Server struct {
+	opts    Options
+	api     huma.API
+	handler http.Handler
+}
+
+func New(opts Options) *Server {
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
+	}
+	if opts.Now == nil {
+		opts.Now = time.Now
+	}
+	if opts.Limiter == nil {
+		opts.Limiter = owner.NewLimiter(12*time.Second, 5, opts.Now)
+	}
+	mux := http.NewServeMux()
+	cfg := huma.DefaultConfig(Title, opts.Version)
+	cfg.OpenAPIPath = "/api/openapi"
+	cfg.DocsPath = "/api/docs"
+	cfg.SchemasPath = "/api/schemas"
+	cfg.Info.Description = "The Molo server's UI API."
+	cfg.Components.SecuritySchemes = map[string]*huma.SecurityScheme{
+		"session": {Type: "apiKey", In: "cookie", Name: owner.CookieName},
+	}
+	api := humago.New(mux, cfg)
+	s := &Server{opts: opts, api: api}
+	s.registerServer(api)
+	s.registerAuth(api)
+	s.registerIdentity(api)
+	s.registerIntegrations(api)
+	s.registerDevices(api)
+	s.handler = s.withRequest(mux)
+	return s
+}
+
+func (s *Server) Handler() http.Handler  { return s.handler }
+func (s *Server) OpenAPI() *huma.OpenAPI { return s.api.OpenAPI() }
+
+type requestKey struct{}
+
+type requestInfo struct {
+	ip     string
+	cookie string
+}
+
+func (s *Server) withRequest(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		info := requestInfo{ip: r.RemoteAddr}
+		if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+			info.ip = host
+		}
+		if c, err := r.Cookie(owner.CookieName); err == nil {
+			info.cookie = c.Value
+		}
+		next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), requestKey{}, info)))
+	})
+}
+
+func request(ctx context.Context) requestInfo {
+	info, _ := ctx.Value(requestKey{}).(requestInfo)
+	return info
+}
+
+var signedIn = []map[string][]string{{"session": {}}}
+
+func (s *Server) session(ctx context.Context) (owner.Session, error) {
+	sess, err := s.opts.Owner.Authenticate(ctx, request(ctx).cookie)
+	if err != nil {
+		return owner.Session{}, apiError(err)
+	}
+	return sess, nil
+}
+
+func (s *Server) recentSession(ctx context.Context) (owner.Session, error) {
+	sess, err := s.session(ctx)
+	if err != nil {
+		return sess, err
+	}
+	if !sess.Recent(s.opts.Now()) {
+		return sess, apiError(owner.ErrReauth)
+	}
+	return sess, nil
+}
+
+func (s *Server) throttle(ctx context.Context) error {
+	if !s.opts.Limiter.Allow(request(ctx).ip) {
+		return huma.Error429TooManyRequests("too many attempts, wait a minute")
+	}
+	return nil
+}
+
+func apiError(err error) error {
+	var se huma.StatusError
+	var unknown *moloid.UnknownWordError
+	switch {
+	case err == nil:
+		return nil
+	case errors.As(err, &se):
+		return err
+	case errors.Is(err, owner.ErrUnauthenticated), errors.Is(err, owner.ErrBadCredentials):
+		return huma.Error401Unauthorized(err.Error())
+	case errors.Is(err, owner.ErrReauth):
+		return huma.Error403Forbidden(err.Error())
+	case errors.Is(err, owner.ErrInvalidToken):
+		return huma.Error410Gone(err.Error())
+	case errors.Is(err, owner.ErrNoOwner):
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, owner.ErrWeakPassword), errors.Is(err, devices.ErrInvalid),
+		errors.Is(err, moloid.ErrWordCount), errors.Is(err, moloid.ErrChecksum), errors.As(err, &unknown):
+		return huma.Error422UnprocessableEntity(err.Error())
+	case errors.Is(err, owner.ErrLastCredential), errors.Is(err, identity.ErrSameID):
+		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, owner.ErrNotFound), errors.Is(err, devices.ErrNotFound), errors.Is(err, identity.ErrNoIdentity):
+		return huma.Error404NotFound(err.Error())
+	case errors.Is(err, identity.ErrLocked), errors.Is(err, identity.ErrOff), errors.Is(err, integrations.ErrLocked):
+		return huma.Error403Forbidden(err.Error())
+	case errors.Is(err, identity.ErrNotStored):
+		return huma.Error409Conflict(err.Error())
+	}
+	return err
+}
+
+type ServerInfo struct {
+	Name         string `json:"name"`
+	Version      string `json:"version"`
+	Database     string `json:"database" enum:"memory,sqlite" doc:"memory loses everything on restart"`
+	Integrations string `json:"integrations" enum:"on,off"`
+}
+
+func (s *Server) registerServer(api huma.API) {
+	huma.Register(api, huma.Operation{OperationID: "getServer", Method: http.MethodGet, Path: "/api/v1/server", Tags: []string{"server"}},
+		func(context.Context, *struct{}) (*struct{ Body ServerInfo }, error) {
+			info := ServerInfo{Name: "molo", Version: s.opts.Version, Database: s.opts.Database, Integrations: "on"}
+			if s.opts.Integrations.Off() {
+				info.Integrations = "off"
+			}
+			return &struct{ Body ServerInfo }{info}, nil
+		})
+}
