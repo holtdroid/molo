@@ -419,6 +419,7 @@ export interface paths {
         };
         get: operations["listMcpTokens"];
         put?: never;
+        /** Create an MCP token; needs a recent sign-in */
         post: operations["createMcpToken"];
         delete?: never;
         options?: never;

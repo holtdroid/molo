@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/holtdroid/molo/internal/config"
 )
@@ -112,4 +113,14 @@ func TestCredentialChangesSignOutOtherSessions(t *testing.T) {
 			owner.expect(owner.do(http.MethodGet, "/api/v1/me", nil), http.StatusOK)
 		})
 	}
+}
+
+func TestCreatingMcpTokenNeedsRecentSignIn(t *testing.T) {
+	h := newHarness(t, nil)
+	b := signedInBrowser(t, h)
+	h.now = h.now.Add(6 * time.Minute)
+	b.expect(b.do(http.MethodPost, "/api/v1/mcp/tokens", map[string]any{"name": "laptop"}), http.StatusForbidden)
+	b.expect(b.do(http.MethodGet, "/api/v1/mcp/tokens", nil), http.StatusOK)
+	b.expect(b.do(http.MethodPost, "/api/v1/auth/login", map[string]any{"password": "long enough password"}), http.StatusNoContent)
+	b.expect(b.do(http.MethodPost, "/api/v1/mcp/tokens", map[string]any{"name": "laptop"}), http.StatusCreated)
 }

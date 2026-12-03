@@ -90,7 +90,8 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `GET /api/v1/devices`, `POST /api/v1/devices` | владелец | Список; создать `{name, mode: always-on \| on-demand}` (always-on сразу запускается; не запустился — устройство удаляется, 409 при нехватке слотов) |
 | `GET /api/v1/devices/{id}`, `DELETE /api/v1/devices/{id}` | владелец | Устройство; удалить вместе с данными |
 | `POST /api/v1/devices/{id}/wake`, `…/sleep` | владелец | Запустить (ответ обычно `starting`), остановить с сохранением данных |
-| `GET /api/v1/mcp/tokens`, `POST /api/v1/mcp/tokens` | владелец | Токены MCP; создать `{name, preset: assistant \| viewer}` → `{token, secret}`, секрет только в этом ответе |
+| `GET /api/v1/mcp/tokens` | владелец | Токены MCP |
+| `POST /api/v1/mcp/tokens` | недавний | Создать `{name, preset: assistant \| viewer}` → `{token, secret}`, секрет только в этом ответе. Токен переживает выход, смену пароля и recovery, поэтому старой cookie его не выпустить |
 | `DELETE /api/v1/mcp/tokens/{id}` | владелец | Отозвать токен |
 | `GET /api/v1/devices/{id}/agent-control`, `POST …` | владелец | Состояние агентов на устройстве; `{action: pause \| resume \| stop}` → `{state: running \| paused \| stopped}` |
 | `GET /api/v1/devices/{id}/activity` | владелец | SSE `activity`: что MCP-агенты и владелец делали на устройстве; `?since=<id>` или `Last-Event-ID` |

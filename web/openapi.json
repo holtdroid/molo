@@ -2844,6 +2844,7 @@
             "session": []
           }
         ],
+        "summary": "Create an MCP token; needs a recent sign-in",
         "tags": [
           "mcp"
         ]

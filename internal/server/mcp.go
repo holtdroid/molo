@@ -57,10 +57,10 @@ func (s *Server) registerMCP(api huma.API, mux *http.ServeMux) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "createMcpToken", Method: http.MethodPost, Path: "/api/v1/mcp/tokens", Tags: tags, Security: signedIn,
-		DefaultStatus: http.StatusCreated,
+		DefaultStatus: http.StatusCreated, Summary: "Create an MCP token; needs a recent sign-in",
 	},
 		func(ctx context.Context, in *struct{ Body CreateTokenInput }) (*struct{ Body CreatedToken }, error) {
-			if _, err := s.session(ctx); err != nil {
+			if _, err := s.recentSession(ctx); err != nil {
 				return nil, err
 			}
 			tok, secret, err := s.opts.Tokens.Create(ctx, in.Body.Name, in.Body.Preset)
