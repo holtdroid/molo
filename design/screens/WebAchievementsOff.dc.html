@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web: Achievements (integrations off)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3B4FD8}a:hover{color:#2A3BB0}
+</style>
+</helmet>
+<div style="min-height: 1000px; width: 100%; box-sizing: border-box; font-family: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1A1A1F; background: #F6F4EF; font-size: 16px">
+<div style="max-width: 1440px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 1000px">
+
+<nav aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 28px 16px; display: flex; flex-direction: column; gap: 28px; border-right: 1px solid #E3DFD6; background: #F6F4EF">
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 0 12px; text-decoration: none; color: #1A1A1F; min-height: 44px">
+<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5C12 2.5 4.5 10.2 4.5 15a7.5 7.5 0 0 0 15 0C19.5 10.2 12 2.5 12 2.5Z" fill="#1A1A1F"></path></svg>
+<span style="font-weight: 700; font-size: 22px; letter-spacing: -0.02em">molo</span>
+</a>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<a href="WebDashboard.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"></rect><path d="M10.5 18.5h3"></path></svg>
+Devices</a>
+<a href="WebSkills.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 8-4 4 4 4"></path><path d="m16 8 4 4-4 4"></path><path d="m13.5 5-3 14"></path></svg>
+Skills</a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg>
+<span style="flex: 1">Agent activity</span>
+<span style="width: 8px; height: 8px; border-radius: 999px; background: #B4500C" aria-label="Agent is working"></span></a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5"></path><path d="M5.5 5h13L21 13v6H3v-6Z"></path></svg>
+<span style="flex: 1">Inbox</span>
+<span style="font-size: 13px; font-weight: 600; min-width: 22px; text-align: center; padding: 2px 7px; border-radius: 999px; background: #1A1A1F; color: #FFFFFF; box-sizing: border-box">2</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3"></ellipse><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>
+Storage</a>
+<a href="WebSettings.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10"></path><path d="M18 7h2"></path><circle cx="16" cy="7" r="2"></circle><path d="M4 17h2"></path><path d="M10 17h10"></path><circle cx="8" cy="17" r="2"></circle></svg>
+Settings</a>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px; padding-top: 12px; border-top: 1px solid #E3DFD6">
+<a href="#" aria-current="page" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: #E8EBFC; color: #3B4FD8; font-weight: 600; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v6a4 4 0 0 1-8 0Z"></path><path d="M8 6H5a3 3 0 0 0 3 4"></path><path d="M16 6h3a3 3 0 0 1-3 4"></path><path d="M12 14v4"></path><path d="M8.5 20.5h7"></path></svg>
+<span style="flex: 1">Achievements</span>
+<span style="font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #EFECE5; color: #5F5D57">Off</span></a>
+<a href="WebSupport.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z"></path></svg>
+Support</a>
+</div>
+<div style="margin-top: auto; display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E3DFD6">
+<div style="width: 36px; height: 36px; border-radius: 10px; background: #EFECE5; display: flex; align-items: center; justify-content: center; color: #1A1A1F; flex: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01"></path><path d="M7 16.5h.01"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">lab.example.dev</span>
+<span style="font-size: 13px; color: #5F5D57">Owner</span>
+</div>
+</div>
+</nav>
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 28px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700">Achievements</h1>
+<p style="margin: 0; font-size: 13px; color: #5F5D57">Third-party integrations are off on <span style="font-family: 'JetBrains Mono', ui-monospace, monospace">lab.example.dev</span></p>
+</div>
+<span style="font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; background: #EFECE5; color: #5F5D57; display: flex; align-items: center; gap: 8px">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+Set by environment</span>
+</header>
+
+<div style="display: grid; grid-template-columns: 1fr; grid-template-rows: auto; align-items: start; justify-items: center">
+
+<div aria-hidden="true" style="grid-area: 1 / 1; width: 100%; display: flex; flex-direction: column; gap: 20px; opacity: 0.45; filter: grayscale(1)">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 16px">
+<div style="height: 92px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E3DFD6"></div>
+<div style="height: 92px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E3DFD6"></div>
+<div style="height: 92px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E3DFD6"></div>
+</div>
+<div style="display: flex; gap: 8px">
+<div style="width: 64px; height: 36px; border-radius: 999px; background: #EFECE5"></div>
+<div style="width: 96px; height: 36px; border-radius: 999px; background: #EFECE5"></div>
+<div style="width: 80px; height: 36px; border-radius: 999px; background: #EFECE5"></div>
+<div style="width: 72px; height: 36px; border-radius: 999px; background: #EFECE5"></div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px">
+<sc-for list="{{tiles}}" as="tile" hint-placeholder-count="12">
+<div style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 16px; display: flex; gap: 14px; align-items: center">
+<div style="width: 52px; height: 52px; flex: none; border-radius: 14px; background: #E3DFD6"></div>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 8px">
+<div style="height: 12px; width: 62%; border-radius: 999px; background: #E3DFD6"></div>
+<div style="height: 10px; width: 88%; border-radius: 999px; background: #EFECE5"></div>
+<div style="height: 6px; width: 100%; border-radius: 999px; background: #EFECE5"></div>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+
+<section aria-labelledby="off-title" style="grid-area: 1 / 1; margin-top: 72px; width: min(560px, 100%); box-sizing: border-box; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 24px; box-shadow: 0 12px 40px rgba(26,26,31,0.14); padding: 36px 36px 32px; display: flex; flex-direction: column; align-items: center; gap: 18px; text-align: center">
+<svg width="104" height="120" viewBox="0 0 104 120" aria-hidden="true">
+<path d="M52 8C52 8 16 50 16 74a36 36 0 0 0 72 0C88 50 52 8 52 8Z" fill="#FFFFFF" stroke="#1A1A1F" stroke-width="3" stroke-linejoin="round"></path>
+<path d="M36 68l8 4" fill="none" stroke="#1A1A1F" stroke-width="3" stroke-linecap="round"></path>
+<path d="M68 68l-8 4" fill="none" stroke="#1A1A1F" stroke-width="3" stroke-linecap="round"></path>
+<circle cx="41" cy="77" r="3.2" fill="#1A1A1F"></circle>
+<circle cx="63" cy="77" r="3.2" fill="#1A1A1F"></circle>
+<ellipse cx="33" cy="86" rx="5" ry="3" fill="#F4C9C1"></ellipse>
+<ellipse cx="71" cy="86" rx="5" ry="3" fill="#F4C9C1"></ellipse>
+<path d="M45 94q7-5 14 0" fill="none" stroke="#1A1A1F" stroke-width="3" stroke-linecap="round"></path>
+<path d="M66 84c0 0-4 5-4 7.5a4 4 0 0 0 8 0C70 89 66 84 66 84Z" fill="#E8EBFC" stroke="#3B4FD8" stroke-width="1.75" stroke-linejoin="round"></path>
+</svg>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<h2 id="off-title" style="margin: 0; font-size: 24px; font-weight: 700">Achievements are switched off</h2>
+<p style="margin: 0; font-size: 16px; line-height: 1.5; color: #5F5D57">It's a shame you opted out of this wonderful feature… Molo will be here if you change your mind.</p>
+</div>
+<div style="width: 100%; box-sizing: border-box; background: #EFECE5; border: 1px solid #E3DFD6; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px; text-align: left">
+<code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 15px; font-weight: 500; color: #1A1A1F">MOLO_INTEGRATIONS=off</code>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #5F5D57">Set by your server's environment. Remove it and restart to turn achievements back on.</p>
+</div>
+<p style="margin: 0; font-size: 13px; line-height: 1.5; color: #5F5D57">Nothing leaves this server: no statistics, no Molo ID, no push relay. Web Push still works, straight from your browser's vendor.</p>
+<a href="#" style="min-height: 44px; display: inline-flex; align-items: center; gap: 8px; font-weight: 600; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6"></path><path d="M12 17h.01"></path></svg>
+What would be shared?</a>
+</section>
+
+</div>
+</main>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+return {
+tiles: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (n) { return { id: n }; })
+};
+}
+}
+</script>
+</body>
+</html>

@@ -107,19 +107,51 @@
    "expand": "fill"
   },
   "WebSupport.dc.html": {
-   "x": 6080,
-   "y": 1300,
+   "x": 3040,
+   "y": 4040,
    "w": 1440,
-   "h": 1260,
-   "title": "Web · Support Molo",
+   "h": 1000,
+   "title": "Web · Support",
    "expand": "fill"
   },
   "WebNudges.dc.html": {
    "x": 7600,
-   "y": 1300,
+   "y": 4040,
    "w": 1440,
    "h": 1850,
-   "title": "Web · Support reminders",
+   "title": "Web · Support cards",
+   "expand": "fill"
+  },
+  "WebAchievements.dc.html": {
+   "x": 0,
+   "y": 4040,
+   "w": 1440,
+   "h": 2050,
+   "title": "Web · Achievements",
+   "expand": "fill"
+  },
+  "WebAchievementsOff.dc.html": {
+   "x": 1520,
+   "y": 4040,
+   "w": 1440,
+   "h": 1000,
+   "title": "Web · Achievements (integrations off)",
+   "expand": "fill"
+  },
+  "WebSupportOffline.dc.html": {
+   "x": 4560,
+   "y": 4040,
+   "w": 1440,
+   "h": 1000,
+   "title": "Web · Support (integrations off)",
+   "expand": "fill"
+  },
+  "WebIdentity.dc.html": {
+   "x": 6080,
+   "y": 4040,
+   "w": 1440,
+   "h": 1820,
+   "title": "Web · Molo ID & integrations",
    "expand": "fill"
   }
  },
@@ -137,7 +169,11 @@
   "WebSkills.dc.html",
   "WebSettings.dc.html",
   "WebSupport.dc.html",
-  "WebNudges.dc.html"
+  "WebNudges.dc.html",
+  "WebAchievements.dc.html",
+  "WebAchievementsOff.dc.html",
+  "WebSupportOffline.dc.html",
+  "WebIdentity.dc.html"
  ],
  "notes": {
   "mobile": {
@@ -151,6 +187,13 @@
    "x": 0,
    "y": 1000,
    "text": "Browser panel",
+   "kind": "title1",
+   "maxW": 5920
+  },
+  "support": {
+   "x": 0,
+   "y": 3740,
+   "text": "Achievements, Molo ID & support",
    "kind": "title1",
    "maxW": 9040
   }

@@ -1,0 +1,446 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web: Achievements</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3B4FD8}a:hover{color:#2A3BB0}
+</style>
+</helmet>
+<div style="min-height: 1000px; width: 100%; box-sizing: border-box; font-family: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1A1A1F; background: #F6F4EF; font-size: 16px">
+<div style="max-width: 1440px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 1000px">
+
+<nav aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 28px 16px; display: flex; flex-direction: column; gap: 28px; border-right: 1px solid #E3DFD6; background: #F6F4EF">
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 0 12px; text-decoration: none; color: #1A1A1F; min-height: 44px">
+<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5C12 2.5 4.5 10.2 4.5 15a7.5 7.5 0 0 0 15 0C19.5 10.2 12 2.5 12 2.5Z" fill="#1A1A1F"></path></svg>
+<span style="font-weight: 700; font-size: 22px; letter-spacing: -0.02em">molo</span>
+</a>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<a href="WebDashboard.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"></rect><path d="M10.5 18.5h3"></path></svg>
+Devices</a>
+<a href="WebSkills.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 8-4 4 4 4"></path><path d="m16 8 4 4-4 4"></path><path d="m13.5 5-3 14"></path></svg>
+Skills</a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg>
+<span style="flex: 1">Agent activity</span>
+<span style="width: 8px; height: 8px; border-radius: 999px; background: #B4500C" aria-label="Agent is working"></span></a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5"></path><path d="M5.5 5h13L21 13v6H3v-6Z"></path></svg>
+<span style="flex: 1">Inbox</span>
+<span style="font-size: 13px; font-weight: 600; min-width: 22px; text-align: center; padding: 2px 7px; border-radius: 999px; background: #1A1A1F; color: #FFFFFF; box-sizing: border-box">2</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3"></ellipse><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>
+Storage</a>
+<a href="WebSettings.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10"></path><path d="M18 7h2"></path><circle cx="16" cy="7" r="2"></circle><path d="M4 17h2"></path><path d="M10 17h10"></path><circle cx="8" cy="17" r="2"></circle></svg>
+Settings</a>
+</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 4px">
+<a href="#" aria-current="page" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: #E8EBFC; color: #3B4FD8; font-weight: 600; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v6a4 4 0 0 1-8 0Z"></path><path d="M8 6H5v1.5A3 3 0 0 0 8 10.5"></path><path d="M16 6h3v1.5a3 3 0 0 1-3 3"></path><path d="M12 14v3.5"></path><path d="M8.5 20.5h7"></path><path d="M9.5 17.5h5v3h-5Z"></path></svg>
+<span style="flex: 1">Achievements</span>
+<span style="font-size: 13px; font-weight: 600; color: #3B4FD8">23</span></a>
+<a href="WebSupport.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.2a4.3 4.3 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20Z"></path></svg>
+Support</a>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E3DFD6">
+<div style="width: 36px; height: 36px; border-radius: 10px; background: #EFECE5; display: flex; align-items: center; justify-content: center; color: #1A1A1F; flex: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01"></path><path d="M7 16.5h.01"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">lab.example.dev</span>
+<span style="font-size: 13px; color: #5F5D57">Owner</span>
+</div>
+</div>
+</nav>
+
+
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 28px">
+
+<header style="display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h1 style="margin: 0; font-size: 24px; font-weight: 700">Achievements</h1>
+<p style="margin: 0; font-size: 13px; color: #5F5D57">Earned by every server that shares your Molo ID. New ones show up with updates.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 10px">
+<div style="display: flex; align-items: center; gap: 4px; min-height: 44px; padding: 0 4px 0 14px; border-radius: 999px; background: #FFFFFF; border: 1px solid #E3DFD6; box-sizing: border-box">
+<span style="font-size: 13px; color: #5F5D57">Molo ID</span>
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; font-weight: 500; padding: 0 6px" title="molo1qx7w9k3t5m2r8vjd0n4e6lqh2yfz9pc3s8ua5">molo1qx7w&#8230;s8ua5</span>
+<button type="button" onClick="{{ copy }}" aria-label="Copy Molo ID" style="min-height: 36px; min-width: 44px; padding: 0 12px; border-radius: 999px; border: none; background: #EFECE5; color: #1A1A1F; font: inherit; font-size: 13px; font-weight: 600; display: flex; align-items: center; gap: 6px; cursor: pointer">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2.5"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>
+{{copyLabel}}</button>
+</div>
+<a href="WebSettings.dc.html" style="min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font-weight: 600; font-size: 14px; display: flex; align-items: center; gap: 8px; text-decoration: none; box-sizing: border-box">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="15" r="4"></circle><path d="m11 12 8-8"></path><path d="m16 7 2.5 2.5"></path></svg>
+Manage ID</a>
+</div>
+</header>
+
+<section aria-label="Progress" style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 22px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px">
+<div style="display: flex; align-items: center; gap: 18px; flex: 1 1 320px; min-width: 0">
+<svg width="88" height="88" viewBox="0 0 88 88" role="img" aria-label="23 of 146 achievements unlocked, 16 percent" style="flex: none"><circle cx="44" cy="44" r="34" fill="none" stroke="#EFECE5" stroke-width="9"></circle><circle cx="44" cy="44" r="34" fill="none" stroke="#3B4FD8" stroke-width="9" stroke-linecap="round" stroke-dasharray="33.7 179.9" transform="rotate(-90 44 44)"></circle><text x="44" y="50" text-anchor="middle" font-family="Onest, system-ui, sans-serif" font-size="18" font-weight="700" fill="#1A1A1F">16%</text></svg>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 28px; font-weight: 700; letter-spacing: -0.01em">23 <span style="font-size: 18px; font-weight: 500; color: #5F5D57">of 146 unlocked</span></span>
+<span style="font-size: 13px; color: #5F5D57; display: flex; align-items: center; gap: 6px"><span style="width: 8px; height: 8px; border-radius: 999px; background: #0E7A45"></span>Last synced 4 min ago &#183; 2 servers on this ID</span>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); gap: 12px; flex: 2 1 420px">
+<div style="background: #F6F4EF; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #5F5D57">This week</span><span style="font-size: 18px; font-weight: 600">+3 unlocked</span></div>
+<div style="background: #F6F4EF; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #5F5D57">Rarest you have</span><span style="font-size: 18px; font-weight: 600">Glass of milk</span><span style="font-size: 13px; color: #5F5D57">2.1% of servers</span></div>
+<div style="background: #F6F4EF; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 4px"><span style="font-size: 13px; color: #5F5D57">Closest next</span><span style="font-size: 18px; font-weight: 600">Thousand pings</span><span style="font-size: 13px; color: #5F5D57">188 notifications to go</span></div>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; flex: 1 1 220px">
+<svg width="64" height="72" viewBox="0 0 64 72" aria-hidden="true" style="flex: none"><path d="M32 4C32 4 9 29 9 45a23 23 0 0 0 46 0C55 29 32 4 32 4Z" fill="#FFFFFF" stroke="#1A1A1F" stroke-width="2.25" stroke-linejoin="round"></path><path d="M20 40c0-5 3-11 6-15" fill="none" stroke="#E3DFD6" stroke-width="3" stroke-linecap="round"></path><circle cx="25" cy="47" r="2.6" fill="#1A1A1F"></circle><circle cx="39" cy="47" r="2.6" fill="#1A1A1F"></circle><ellipse cx="20" cy="54" rx="3.6" ry="2.2" fill="#F2C9BC"></ellipse><ellipse cx="44" cy="54" rx="3.6" ry="2.2" fill="#F2C9BC"></ellipse><path d="M29 54q3 3 6 0" fill="none" stroke="#1A1A1F" stroke-width="2" stroke-linecap="round"></path></svg>
+<p style="margin: 0; font-size: 14px; color: #1A1A1F; line-height: 1.4"><strong style="font-weight: 600">Molo says:</strong> 7 more days and Pixel-ish 6.1&#8243; officially never sleeps. Neither do I.</p>
+</div>
+</section>
+
+<div role="tablist" aria-label="Categories" style="display: flex; flex-wrap: wrap; gap: 8px">
+<button type="button" role="tab" aria-selected="true" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #1A1A1F; background: #1A1A1F; color: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap">All<span style="font-size: 13px; font-weight: 500; color: #E3DFD6">146</span></button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap">Getting started<span style="font-size: 13px; color: #5F5D57">8</span></button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap">Devices<span style="font-size: 13px; color: #5F5D57">21</span></button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap">Uptime<span style="font-size: 13px; color: #5F5D57">18</span></button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap">Notifications<span style="font-size: 13px; color: #5F5D57">17</span></button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap">Agents &amp; skills<span style="font-size: 13px; color: #5F5D57">24</span></button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap">Snapshots<span style="font-size: 13px; color: #5F5D57">12</span></button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap">Developer<span style="font-size: 13px; color: #5F5D57">19</span></button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap">Community<span style="font-size: 13px; color: #5F5D57">9</span></button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: pointer; white-space: nowrap">Hidden<span style="font-size: 13px; color: #5F5D57">18</span></button>
+</div>
+
+<section aria-labelledby="recent-label" style="display: flex; flex-direction: column; gap: 12px">
+<h2 id="recent-label" style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5F5D57">Recently unlocked</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px">
+<article style="background: #FFFFFF; border: 1.5px solid #8F5C00; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<svg width="96" height="96" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#FCF1DA" stroke="#8F5C00" stroke-width="2"></circle><circle cx="32" cy="32" r="24.5" fill="none" stroke="#8F5C00" stroke-width="1" stroke-dasharray="2 3"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#8F5C00" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l-1.5 17.5h-7Z"></path><path d="M7.6 9.5h8.8"></path></g></svg>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+<span style="font-size: 13px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: #FCF1DA; color: #8F5C00; white-space: nowrap">Supporter</span>
+<span style="font-size: 13px; color: #5F5D57">Unlocked 1 day ago</span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #5F5D57">Community</span>
+<h3 style="margin: 0; font-size: 20px; font-weight: 700">Glass of milk</h3>
+<p style="margin: 0; font-size: 15px; color: #5F5D57; line-height: 1.45">Supported Molo once. Everything stays free; this one is just a very warm thank you.</p>
+</div>
+<span style="font-size: 13px; color: #1A1A1F; font-weight: 500">Rare: 2.1% of servers</span>
+</article>
+<article style="background: #FFFFFF; border: 1.5px solid #B4500C; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<svg width="96" height="96" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#FCEADB" stroke="#B4500C" stroke-width="2"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#B4500C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"></path><rect x="5" y="6" width="14" height="12" rx="4"></rect><path d="M9.5 11.5h.01"></path><path d="M14.5 11.5h.01"></path><path d="M9 21h6"></path></g></svg>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+<span style="font-size: 13px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: #FCEADB; color: #B4500C; white-space: nowrap">Agent</span>
+<span style="font-size: 13px; color: #5F5D57">Unlocked 5 days ago</span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #5F5D57">Agents &amp; skills</span>
+<h3 style="margin: 0; font-size: 20px; font-weight: 700">Robot friend</h3>
+<p style="margin: 0; font-size: 15px; color: #5F5D57; line-height: 1.45">Claude via MCP finished its tenth task. Last one: Greenleaf: activate promos.</p>
+</div>
+<span style="font-size: 13px; color: #1A1A1F; font-weight: 500">Rare: 9.3% of servers</span>
+</article>
+<article style="background: #FFFFFF; border: 1.5px solid #E3DFD6; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 12px">
+<svg width="96" height="96" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#E8EBFC" stroke="#3B4FD8" stroke-width="2"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#1A1A1F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"></path><path d="M4 4v4h4"></path><path d="M12 8v4l3 2"></path></g></svg>
+<div style="display: flex; flex-direction: column; align-items: flex-end; gap: 6px">
+<span style="font-size: 13px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: #E8EBFC; color: #3B4FD8; white-space: nowrap">Snapshots</span>
+<span style="font-size: 13px; color: #5F5D57">Unlocked 8 days ago</span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<span style="font-size: 13px; color: #5F5D57">Snapshots</span>
+<h3 style="margin: 0; font-size: 20px; font-weight: 700">Time traveller</h3>
+<p style="margin: 0; font-size: 15px; color: #5F5D57; line-height: 1.45">Rolled Pixel-ish 6.1&#8243; back to &#8220;Before update to image 16.2&#8221;.</p>
+</div>
+<span style="font-size: 13px; color: #1A1A1F; font-weight: 500">Rare: 6.8% of servers</span>
+</article>
+</div>
+</section>
+
+<section aria-labelledby="all-label" style="display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px">
+<h2 id="all-label" style="margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: #5F5D57">All achievements &#183; 146</h2>
+<div style="display: flex; align-items: center; gap: 8px">
+<label for="ach-sort" style="font-size: 13px; color: #5F5D57">Sort by</label>
+<select id="ach-sort" style="min-height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-size: 14px">
+<option>Closest to unlocking</option>
+<option>Recently unlocked</option>
+<option>Rarest first</option>
+</select>
+</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px">
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#E8EBFC" stroke="#3B4FD8" stroke-width="2"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#1A1A1F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.5C12 2.5 4.5 10.2 4.5 15a7.5 7.5 0 0 0 15 0C19.5 10.2 12 2.5 12 2.5Z"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Getting started</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">First drop</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Created your own Molo server.</p>
+<span style="font-size: 13px; color: #0E7A45; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Unlocked 2 Oct 2026</span>
+<span style="font-size: 13px; color: #5F5D57">96.1% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#E8EBFC" stroke="#3B4FD8" stroke-width="2"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#1A1A1F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="8" height="14" rx="2"></rect><rect x="13" y="5" width="8" height="14" rx="2"></rect></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Devices</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Two of a kind</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Ran two devices at the same time.</p>
+<span style="font-size: 13px; color: #0E7A45; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Unlocked 4 Oct 2026</span>
+<span style="font-size: 13px; color: #5F5D57">41.2% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#EFECE5" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="4 4"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#5F5D57" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"></circle><path d="M12 7.5V12l3 2"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Uptime</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Never sleeps</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Kept one device online for 30 days in a row.</p>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span style="color: #5F5D57">Days online</span><span style="font-weight: 600">23 / 30</span></div>
+<div role="progressbar" aria-label="Never sleeps progress" aria-valuenow="77" aria-valuemin="0" aria-valuemax="100" style="height: 6px; border-radius: 999px; background: #EFECE5"><div style="width: 77%; height: 6px; border-radius: 999px; background: #3B4FD8"></div></div>
+</div>
+<span style="font-size: 13px; color: #5F5D57">12.4% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#EFECE5" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="4 4"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#5F5D57" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10Z"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Uptime</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Night owl</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">A device stayed online through 30 nights, 2 to 5 a.m.</p>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span style="color: #5F5D57">Nights online</span><span style="font-weight: 600">7 / 30</span></div>
+<div role="progressbar" aria-label="Night owl progress" aria-valuenow="23" aria-valuemin="0" aria-valuemax="100" style="height: 6px; border-radius: 999px; background: #EFECE5"><div style="width: 23%; height: 6px; border-radius: 999px; background: #3B4FD8"></div></div>
+</div>
+<span style="font-size: 13px; color: #5F5D57">8.9% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#EFECE5" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="4 4"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#5F5D57" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16v-5a6 6 0 0 1 12 0v5l1.5 2h-15Z"></path><path d="M10 20.5h4"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Notifications</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Thousand pings</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Forwarded 1,000 notifications to your phone.</p>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span style="color: #5F5D57">Notifications</span><span style="font-weight: 600">812 / 1,000</span></div>
+<div role="progressbar" aria-label="Thousand pings progress" aria-valuenow="81" aria-valuemin="0" aria-valuemax="100" style="height: 6px; border-radius: 999px; background: #EFECE5"><div style="width: 81%; height: 6px; border-radius: 999px; background: #3B4FD8"></div></div>
+</div>
+<span style="font-size: 13px; color: #5F5D57">22.6% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#E8EBFC" stroke="#3B4FD8" stroke-width="2"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#1A1A1F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 13h5l1.5 3h5L16 13h5"></path><path d="M5.5 5h13L21 13v6H3v-6Z"></path><path d="m9.5 9 2 2 3.5-3.5"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Notifications</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Inbox zero hero</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Cleared 100 notifications and left nothing unread.</p>
+<span style="font-size: 13px; color: #0E7A45; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Unlocked 19 Nov 2026</span>
+<span style="font-size: 13px; color: #5F5D57">18.7% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#FCEADB" stroke="#B4500C" stroke-width="2"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#B4500C" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3"></path><rect x="5" y="6" width="14" height="12" rx="4"></rect><path d="M9.5 11.5h.01"></path><path d="M14.5 11.5h.01"></path><path d="M9 21h6"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Agents &amp; skills</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Robot friend</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">An agent finished 10 tasks on your devices.</p>
+<span style="font-size: 13px; color: #0E7A45; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Unlocked 28 Nov 2026</span>
+<span style="font-size: 13px; color: #5F5D57">9.3% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#EFECE5" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="4 4"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#5F5D57" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="m8 8-4 4 4 4"></path><path d="m16 8 4 4-4 4"></path><path d="m13.5 5-3 14"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Agents &amp; skills</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Skill crafter</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">An agent wrote 5 skills of its own.</p>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span style="color: #5F5D57">Skills written</span><span style="font-weight: 600">3 / 5</span></div>
+<div role="progressbar" aria-label="Skill crafter progress" aria-valuenow="60" aria-valuemin="0" aria-valuemax="100" style="height: 6px; border-radius: 999px; background: #EFECE5"><div style="width: 60%; height: 6px; border-radius: 999px; background: #B4500C"></div></div>
+</div>
+<span style="font-size: 13px; color: #5F5D57">4.7% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#E8EBFC" stroke="#3B4FD8" stroke-width="2"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#1A1A1F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5"></path><path d="M15 3v5"></path><path d="M7 8h10v3a5 5 0 0 1-10 0Z"></path><path d="M12 16v5"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Developer</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Hello, MCP</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Connected your first MCP client.</p>
+<span style="font-size: 13px; color: #0E7A45; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Unlocked 12 Oct 2026</span>
+<span style="font-size: 13px; color: #5F5D57">31.5% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#E8EBFC" stroke="#3B4FD8" stroke-width="2"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#1A1A1F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.4-5.7"></path><path d="M4 4v4h4"></path><path d="M12 8v4l3 2"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Snapshots</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Time traveller</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Restored a device from a snapshot.</p>
+<span style="font-size: 13px; color: #0E7A45; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Unlocked 25 Nov 2026</span>
+<span style="font-size: 13px; color: #5F5D57">6.8% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#EFECE5" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="4 4"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#5F5D57" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3h6l-1 5 3 3v2H7v-2l3-3Z"></path><path d="M12 13v8"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Snapshots</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Pinned memories</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Pinned 3 snapshots so they never expire.</p>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span style="color: #5F5D57">Pinned snapshots</span><span style="font-weight: 600">1 / 3</span></div>
+<div role="progressbar" aria-label="Pinned memories progress" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100" style="height: 6px; border-radius: 999px; background: #EFECE5"><div style="width: 33%; height: 6px; border-radius: 999px; background: #3B4FD8"></div></div>
+</div>
+<span style="font-size: 13px; color: #5F5D57">11.2% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#E8EBFC" stroke="#3B4FD8" stroke-width="2"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#1A1A1F" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"></circle><path d="M12 3v2"></path><path d="M12 19v2"></path><path d="M3 12h2"></path><path d="M19 12h2"></path><path d="m5.6 5.6 1.4 1.4"></path><path d="m17 17 1.4 1.4"></path><path d="m5.6 18.4 1.4-1.4"></path><path d="m17 7 1.4-1.4"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Community</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Early bird</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Started a server in Molo&#8217;s first year.</p>
+<span style="font-size: 13px; color: #0E7A45; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Unlocked 2 Oct 2026</span>
+<span style="font-size: 13px; color: #5F5D57">14.0% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1.5px solid #8F5C00; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#FCF1DA" stroke="#8F5C00" stroke-width="2"></circle><circle cx="32" cy="32" r="24.5" fill="none" stroke="#8F5C00" stroke-width="1" stroke-dasharray="2 3"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#8F5C00" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10l-1.5 17.5h-7Z"></path><path d="M7.6 9.5h8.8"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Community</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Glass of milk</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Supported Molo once. We noticed, and we are beaming.</p>
+<span style="font-size: 13px; color: #0E7A45; display: flex; align-items: center; gap: 6px"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"></path></svg>Unlocked 2 Dec 2026</span>
+<span style="font-size: 13px; color: #5F5D57">2.1% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#EFECE5" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="4 4"></circle><g transform="translate(16 16) scale(1.333)" fill="none" stroke="#5F5D57" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="15" rx="3"></rect><path d="M4 10h16"></path><path d="M9 3v4"></path><path d="M15 3v4"></path><path d="M12 12.5s-2 2.2-2 3.5a2 2 0 0 0 4 0c0-1.3-2-3.5-2-3.5Z"></path></g></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Community</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #1A1A1F">Dairy subscription &#183; 3 months</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Supported Molo monthly for 3 months.</p>
+<div style="display: flex; flex-direction: column; gap: 6px">
+<div style="display: flex; justify-content: space-between; gap: 8px; font-size: 13px"><span style="color: #5F5D57">Months</span><span style="font-weight: 600">1 / 3</span></div>
+<div role="progressbar" aria-label="Dairy subscription &#183; 3 months progress" aria-valuenow="33" aria-valuemin="0" aria-valuemax="100" style="height: 6px; border-radius: 999px; background: #EFECE5"><div style="width: 33%; height: 6px; border-radius: 999px; background: #8F5C00"></div></div>
+</div>
+<span style="font-size: 13px; color: #5F5D57">0.9% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#EFECE5" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="4 4"></circle><text x="32" y="39" text-anchor="middle" font-family="Onest, system-ui, sans-serif" font-size="20" font-weight="700" fill="#5F5D57">???</text></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Hidden achievement</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #5F5D57">???</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Hidden achievement. Something unusual has to happen first.</p>
+<span style="font-size: 13px; color: #5F5D57">Keep using Molo to reveal it</span>
+<span style="font-size: 13px; color: #5F5D57">0.4% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#EFECE5" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="4 4"></circle><text x="32" y="39" text-anchor="middle" font-family="Onest, system-ui, sans-serif" font-size="20" font-weight="700" fill="#5F5D57">???</text></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Hidden achievement</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #5F5D57">???</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Hidden achievement. Some say it involves a very long night.</p>
+<span style="font-size: 13px; color: #5F5D57">Keep using Molo to reveal it</span>
+<span style="font-size: 13px; color: #5F5D57">1.8% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#EFECE5" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="4 4"></circle><text x="32" y="39" text-anchor="middle" font-family="Onest, system-ui, sans-serif" font-size="20" font-weight="700" fill="#5F5D57">???</text></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Hidden achievement</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #5F5D57">???</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Hidden achievement. Not even the agent knows.</p>
+<span style="font-size: 13px; color: #5F5D57">Keep using Molo to reveal it</span>
+<span style="font-size: 13px; color: #5F5D57">0.2% of servers</span>
+</div>
+</article>
+<article style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 18px; display: flex; gap: 16px; align-items: flex-start">
+<svg width="64" height="64" viewBox="0 0 64 64" aria-hidden="true" style="flex: none"><circle cx="32" cy="32" r="29" fill="#EFECE5" stroke="#C9C4B8" stroke-width="2" stroke-dasharray="4 4"></circle><text x="32" y="39" text-anchor="middle" font-family="Onest, system-ui, sans-serif" font-size="20" font-weight="700" fill="#5F5D57">???</text></svg>
+<div style="display: flex; flex-direction: column; gap: 8px; min-width: 0; flex: 1">
+<div style="display: flex; flex-direction: column; gap: 2px">
+<span style="font-size: 13px; color: #5F5D57">Hidden achievement</span>
+<h3 style="margin: 0; font-size: 16px; font-weight: 600; color: #5F5D57">???</h3>
+</div>
+<p style="margin: 0; font-size: 14px; color: #5F5D57; line-height: 1.4">Hidden achievement. It rewards patience.</p>
+<span style="font-size: 13px; color: #5F5D57">Keep using Molo to reveal it</span>
+<span style="font-size: 13px; color: #5F5D57">3.6% of servers</span>
+</div>
+</article>
+</div>
+<button type="button" style="align-self: center; min-height: 44px; padding: 0 20px; border-radius: 12px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font: inherit; font-weight: 600; cursor: pointer">Show 128 more</button>
+</section>
+
+<footer style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 20px; border-top: 1px solid #E3DFD6; font-size: 13px; color: #5F5D57">
+<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.5 6v5.5c0 4.5 3.2 8.2 7.5 9.5 4.3-1.3 7.5-5 7.5-9.5V6Z"></path></svg>
+<span>Achievements come from anonymous counters only. No app names, no screens, no contents.</span>
+<a href="#">What we collect &#8594;</a>
+</footer>
+
+</main>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+const copied = this.state && this.state.copied;
+return {
+copyLabel: copied ? "Copied" : "Copy",
+copy: () => this.setState({ copied: true })
+};
+}
+}
+</script>
+</body>
+</html>

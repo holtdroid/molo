@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Web: Molo ID and integrations</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#3B4FD8}a:hover{color:#2A3BB0}
+</style>
+</helmet>
+<div style="min-height: 1000px; width: 100%; box-sizing: border-box; font-family: 'Onest', system-ui, -apple-system, 'Segoe UI', sans-serif; color: #1A1A1F; background: #F6F4EF; font-size: 16px">
+<div style="max-width: 1440px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 1000px">
+
+<nav aria-label="Main" style="flex: 1 1 220px; max-width: 280px; box-sizing: border-box; padding: 28px 16px; display: flex; flex-direction: column; gap: 28px; border-right: 1px solid #E3DFD6; background: #F6F4EF">
+<a href="#" style="display: flex; align-items: center; gap: 10px; padding: 0 12px; text-decoration: none; color: #1A1A1F; min-height: 44px">
+<svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5C12 2.5 4.5 10.2 4.5 15a7.5 7.5 0 0 0 15 0C19.5 10.2 12 2.5 12 2.5Z" fill="#1A1A1F"></path></svg>
+<span style="font-weight: 700; font-size: 22px; letter-spacing: -0.02em">molo</span>
+</a>
+<div style="display: flex; flex-direction: column; gap: 4px">
+<a href="WebDashboard.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2.5" width="12" height="19" rx="3"></rect><path d="M10.5 18.5h3"></path></svg>
+Devices</a>
+<a href="WebSkills.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m8 8-4 4 4 4"></path><path d="m16 8 4 4-4 4"></path><path d="m13.5 5-3 14"></path></svg>
+Skills</a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"></path></svg>
+<span style="flex: 1">Agent activity</span>
+<span style="width: 8px; height: 8px; border-radius: 999px; background: #B4500C" aria-label="Agent is working"></span></a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 13h5l1.5 3h5L16 13h5"></path><path d="M5.5 5h13L21 13v6H3v-6Z"></path></svg>
+<span style="flex: 1">Inbox</span>
+<span style="font-size: 13px; font-weight: 600; min-width: 22px; text-align: center; padding: 2px 7px; border-radius: 999px; background: #1A1A1F; color: #FFFFFF; box-sizing: border-box">2</span></a>
+<a href="#" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><ellipse cx="12" cy="5.5" rx="8" ry="3"></ellipse><path d="M4 5.5v13c0 1.7 3.6 3 8 3s8-1.3 8-3v-13"></path><path d="M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3"></path></svg>
+Storage</a>
+<a href="WebSettings.dc.html" aria-current="page" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; background: #E8EBFC; color: #3B4FD8; font-weight: 600; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10"></path><path d="M18 7h2"></path><circle cx="16" cy="7" r="2"></circle><path d="M4 17h2"></path><path d="M10 17h10"></path><circle cx="8" cy="17" r="2"></circle></svg>
+Settings</a>
+<a href="WebAchievements.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0Z"></path><path d="M8 6H5a3 3 0 0 0 3 4"></path><path d="M16 6h3a3 3 0 0 1-3 4"></path><path d="M12 13v4"></path><path d="M8.5 20.5h7"></path><path d="M10 17h4v3.5h-4Z"></path></svg>
+Achievements</a>
+<a href="WebSupport.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10Z"></path></svg>
+Support</a>
+</div>
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 4px">
+<a href="WebAchievements.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4h10v5a5 5 0 0 1-10 0Z"></path><path d="M7 6H4.5a2.5 2.5 0 0 0 2.5 4"></path><path d="M17 6h2.5a2.5 2.5 0 0 1-2.5 4"></path><path d="M12 14v3.5"></path><path d="M8.5 20.5h7"></path><path d="M9.5 17.5h5"></path></svg>
+Achievements</a>
+<a href="WebDashboard.dc.html" style="display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 12px; border-radius: 12px; color: #1A1A1F; font-weight: 500; text-decoration: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.4a4.3 4.3 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20Z"></path></svg>
+Support</a>
+</div>
+<div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 16px; background: #FFFFFF; border: 1px solid #E3DFD6">
+<div style="width: 36px; height: 36px; border-radius: 10px; background: #EFECE5; display: flex; align-items: center; justify-content: center; color: #1A1A1F; flex: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="7" rx="2"></rect><rect x="3" y="13" width="18" height="7" rx="2"></rect><path d="M7 7.5h.01"></path><path d="M7 16.5h.01"></path></svg>
+</div>
+<div style="display: flex; flex-direction: column; min-width: 0">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis">lab.example.dev</span>
+<span style="font-size: 13px; color: #5F5D57">Owner</span>
+</div>
+</div>
+</nav>
+<main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 32px 40px 48px; display: flex; flex-direction: column; gap: 24px">
+
+<header style="display: flex; flex-direction: column; gap: 6px">
+<div style="font-size: 13px; color: #5F5D57"><a href="WebSettings.dc.html" style="color: #5F5D57">Settings</a> <span aria-hidden="true">/</span> Molo ID &amp; integrations</div>
+<h1 style="margin: 0; font-size: 24px; font-weight: 700">Molo ID &amp; integrations</h1>
+<p style="margin: 0; color: #5F5D57; font-size: 15px; line-height: 1.5; max-width: 720px">One identity for achievements and support, made when this server was created. Only counters ever leave the server: never app names, screens, files or what you type.</p>
+</header>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 24px; align-items: start">
+
+<section aria-labelledby="id-h" style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; align-items: center; gap: 12px">
+<svg width="40" height="40" viewBox="0 0 48 48" aria-hidden="true"><path d="M24 4C24 4 9 19.5 9 29a15 15 0 0 0 30 0C39 19.5 24 4 24 4Z" fill="#FFFFFF" stroke="#1A1A1F" stroke-width="2.25" stroke-linejoin="round"></path><circle cx="19" cy="29" r="1.9" fill="#1A1A1F"></circle><circle cx="29" cy="29" r="1.9" fill="#1A1A1F"></circle><ellipse cx="15.5" cy="33.5" rx="2.4" ry="1.4" fill="#F4B9AE"></ellipse><ellipse cx="32.5" cy="33.5" rx="2.4" ry="1.4" fill="#F4B9AE"></ellipse><path d="M22.2 33.2c1 .9 2.6 .9 3.6 0" fill="none" stroke="#1A1A1F" stroke-width="1.5" stroke-linecap="round"></path></svg>
+<div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+<h2 id="id-h" style="margin: 0; font-size: 20px; font-weight: 700">Your Molo ID</h2>
+<span style="font-size: 13px; color: #5F5D57">Safe to share. It is all Molo Hub knows about you.</span>
+</div>
+<span style="padding: 4px 10px; border-radius: 999px; background: #E4F5EC; color: #0E7A45; font-size: 13px; font-weight: 600">Active</span>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<div role="img" aria-label="QR code of your public Molo ID" style="flex: none; padding: 10px; border: 1px solid #E3DFD6; border-radius: 12px; background: #FFFFFF">
+<div style="display: grid; grid-template-columns: repeat(21, 6px); grid-auto-rows: 6px; width: 126px">
+<span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span>
+<span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span>
+<span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span>
+<span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span>
+<span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span>
+<span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span>
+<span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span>
+<span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span>
+<span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span>
+<span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span><span style="background: #1A1A1F"></span><span style="background: transparent"></span><span style="background: transparent"></span><span style="background: #1A1A1F"></span>
+</div>
+</div>
+<div style="flex: 1 1 220px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; flex-direction: column; gap: 6px">
+<span style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #5F5D57">Public ID</span>
+<code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; line-height: 1.5; word-break: break-all; background: #EFECE5; border-radius: 12px; padding: 10px 12px">molo1qx7w9k3t5m2r8vjd0n4e6lqh2yfz9pc3s8ua5</code>
+</div>
+<button type="button" onClick="{{ copyId }}" style="align-self: flex-start; min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font-family: inherit; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>{{ copyLabel }}</button>
+</div>
+</div>
+<dl style="margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; font-size: 15px; border-top: 1px solid #EFECE5; padding-top: 16px">
+<dt style="color: #5F5D57">Created</dt>
+<dd style="margin: 0">12 Nov 2026, on <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px">lab.example.dev</span></dd>
+<dt style="color: #5F5D57">Used by</dt>
+<dd style="margin: 0">2 servers: <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px">lab.example.dev</span>, <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px">home-box</span></dd>
+<dt style="color: #5F5D57">Progress</dt>
+<dd style="margin: 0">23 achievements · <a href="WebAchievements.dc.html">Open achievements</a></dd>
+</dl>
+</section>
+
+<section aria-labelledby="phrase-h" style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap">
+<div style="flex: 1 1 200px; display: flex; flex-direction: column; gap: 2px">
+<h2 id="phrase-h" style="margin: 0; font-size: 20px; font-weight: 700">Recovery phrase</h2>
+<span style="font-size: 13px; color: #5F5D57">12 words. Your Molo ID's key is made from them.</span>
+</div>
+<button type="button" aria-pressed="{{ revealed }}" onClick="{{ toggleReveal }}" style="min-height: 44px; padding: 0 16px; border-radius: 12px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font-family: inherit; font-size: 15px; font-weight: 600; display: flex; align-items: center; gap: 8px; cursor: pointer">
+<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg>{{ revealLabel }}</button>
+</div>
+<div role="note" style="display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: 12px; background: #FCF1DA; color: #8F5C00; font-size: 14px; line-height: 1.45">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex: none"><path d="M12 3.5 2.5 20h19Z"></path><path d="M12 10v4.5"></path><path d="M12 17.5h.01"></path></svg>
+<span>Anyone with these words can act as your Molo ID. We never see them. Write them down somewhere offline.</span>
+</div>
+<ol aria-label="Recovery phrase words" style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(128px, 1fr)); gap: 8px">
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">1</span><span style="{{ wordStyle }}">maple</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">2</span><span style="{{ wordStyle }}">orbit</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">3</span><span style="{{ wordStyle }}">candle</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">4</span><span style="{{ wordStyle }}">river</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">5</span><span style="{{ wordStyle }}">pocket</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">6</span><span style="{{ wordStyle }}">silent</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">7</span><span style="{{ wordStyle }}">amber</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">8</span><span style="{{ wordStyle }}">fossil</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">9</span><span style="{{ wordStyle }}">cradle</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">10</span><span style="{{ wordStyle }}">velvet</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">11</span><span style="{{ wordStyle }}">harbor</span></li>
+<li style="display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 12px; border-radius: 12px; background: #EFECE5; border: 1px solid #E3DFD6"><span style="font-size: 13px; color: #5F5D57; font-family: 'JetBrains Mono', ui-monospace, monospace; min-width: 18px">12</span><span style="{{ wordStyle }}">tunnel</span></li>
+</ol>
+<p style="margin: 0; font-size: 13px; color: #5F5D57">Kept encrypted on this server only. Lose it and this server still works; you just cannot move your progress elsewhere.</p>
+</section>
+
+</div>
+
+<section aria-labelledby="use-h" style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h2 id="use-h" style="margin: 0; font-size: 20px; font-weight: 700">Use an existing Molo ID</h2>
+<p style="margin: 0; color: #5F5D57; font-size: 15px; line-height: 1.5">Running Molo on more than one server? Give them the same ID and their achievements count together.</p>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="phrase-in" style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #5F5D57">Recovery phrase from another server</label>
+<textarea id="phrase-in" rows="3" spellcheck="false" autocomplete="off" placeholder="twelve words separated by spaces" style="min-height: 88px; box-sizing: border-box; padding: 12px 14px; border: 1px solid #E3DFD6; border-radius: 12px; background: #FFFFFF; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; line-height: 1.5; color: #1A1A1F; resize: vertical">orchid lumber faint ...</textarea>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Use this ID</button>
+<span style="font-size: 13px; color: #5F5D57">The phrase is checked on this server and never sent anywhere.</span>
+</div>
+</div>
+
+<div role="group" aria-labelledby="merge-h" style="border: 1px solid #3B4FD8; background: #F6F4EF; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 4px">
+<h3 id="merge-h" style="margin: 0; font-size: 18px; font-weight: 700">Merge progress?</h3>
+<p style="margin: 0; font-size: 15px; line-height: 1.5; color: #1A1A1F">That phrase belongs to <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px">molo1zk…7hq2</span>. This server has 23 achievements, the other ID has 41. We can fold them into one: counters add up, and each achievement keeps its earliest unlock date.</p>
+</div>
+<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+<div style="flex: 1 1 160px; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">molo1qx7w…s8ua5 · this server</span>
+<span style="font-size: 22px; font-weight: 700">23</span>
+</div>
+<span aria-hidden="true" style="font-size: 20px; color: #5F5D57">+</span>
+<div style="flex: 1 1 160px; background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #5F5D57">molo1zk…7hq2 · other ID</span>
+<span style="font-size: 22px; font-weight: 700">41</span>
+</div>
+<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#5F5D57" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"></path><path d="m13 6 6 6-6 6"></path></svg>
+<div style="flex: 1 1 160px; background: #E8EBFC; border: 1px solid #3B4FD8; border-radius: 12px; padding: 12px 14px; display: flex; flex-direction: column; gap: 2px">
+<span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 13px; color: #3B4FD8">molo1zk…7hq2 · merged</span>
+<span style="font-size: 22px; font-weight: 700; color: #1A1A1F">57 <span style="font-size: 13px; font-weight: 500; color: #5F5D57">(7 were on both)</span></span>
+</div>
+</div>
+<fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 8px">
+<legend style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">How to switch</legend>
+<label style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; min-height: 44px; box-sizing: border-box; border-radius: 12px; background: #FFFFFF; border: 1px solid #3B4FD8; cursor: pointer">
+<input type="radio" name="merge" checked="checked" style="width: 20px; height: 20px; margin: 2px 0 0; accent-color: #3B4FD8; flex: none">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Merge both into <span style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px">molo1zk…7hq2</span> (recommended)</span><span style="font-size: 13px; color: #5F5D57">The old ID is retired and points to the new one, so support badges follow you too.</span></span>
+</label>
+<label style="display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; min-height: 44px; box-sizing: border-box; border-radius: 12px; background: #FFFFFF; border: 1px solid #E3DFD6; cursor: pointer">
+<input type="radio" name="merge" style="width: 20px; height: 20px; margin: 2px 0 0; accent-color: #3B4FD8; flex: none">
+<span style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">Switch without merging</span><span style="font-size: 13px; color: #5F5D57">This ID's progress stays with the old ID, <span style="font-family: 'JetBrains Mono', ui-monospace, monospace">molo1qx7w…s8ua5</span>.</span></span>
+</label>
+</fieldset>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #3B4FD8; color: #FFFFFF; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Merge and switch</button>
+<button type="button" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #1A1A1F; font-family: inherit; font-size: 15px; font-weight: 600; cursor: pointer">Cancel</button>
+</div>
+</div>
+</section>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 24px; align-items: start">
+
+<section aria-labelledby="int-h" style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 4px">
+<h2 id="int-h" style="margin: 0 0 12px; font-size: 20px; font-weight: 700">Integrations</h2>
+<div style="display: flex; align-items: center; gap: 16px; padding: 12px 14px; border-radius: 12px; background: #EFECE5">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+<span id="sw-all" style="font-weight: 600">All third-party integrations</span>
+<span style="font-size: 13px; color: #5F5D57">Off is the same as <span style="font-family: 'JetBrains Mono', ui-monospace, monospace">MOLO_INTEGRATIONS=off</span>. Nothing leaves this server.</span>
+</div>
+<button type="button" role="switch" aria-checked="{{ sw.all }}" aria-labelledby="sw-all" onClick="{{ toggleAll }}" style="width: 52px; height: 44px; border: none; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; flex: none">
+<span style="{{ styles.all.track }}"><span style="{{ styles.all.knob }}"></span></span></button>
+</div>
+<div style="display: flex; align-items: center; gap: 16px; padding: 14px; border-bottom: 1px solid #EFECE5">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+<span id="sw-ach" style="font-weight: 600">Achievements &amp; anonymous counters</span>
+<span style="font-size: 13px; color: #5F5D57">Signed counters to Molo Hub once an hour: devices, uptime, skills runs. No names, no content.</span>
+</div>
+<button type="button" role="switch" aria-checked="{{ sw.ach }}" aria-disabled="{{ sw.locked }}" aria-labelledby="sw-ach" onClick="{{ toggleAch }}" style="width: 52px; height: 44px; border: none; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; flex: none">
+<span style="{{ styles.ach.track }}"><span style="{{ styles.ach.knob }}"></span></span></button>
+</div>
+<div style="display: flex; align-items: center; gap: 16px; padding: 14px">
+<div style="flex: 1; display: flex; flex-direction: column; gap: 2px">
+<span id="sw-push" style="font-weight: 600">Push relay for phone notifications</span>
+<span style="font-size: 13px; color: #5F5D57">Wakes the Molo phone app through our relay. It sees a sealed blob and a device token, never the message.</span>
+</div>
+<button type="button" role="switch" aria-checked="{{ sw.push }}" aria-disabled="{{ sw.locked }}" aria-labelledby="sw-push" onClick="{{ togglePush }}" style="width: 52px; height: 44px; border: none; background: transparent; padding: 0; cursor: pointer; display: flex; align-items: center; flex: none">
+<span style="{{ styles.push.track }}"><span style="{{ styles.push.knob }}"></span></span></button>
+</div>
+<p style="{{ offNote }}">Shame you opted out of this wonderful feature. Molo will keep working just the same, only a little less proud of you.</p>
+<p style="margin: 8px 0 0; font-size: 13px; color: #5F5D57; line-height: 1.5">Browser notifications keep working either way: Web Push goes straight from your server to the browser's own push service.</p>
+</section>
+
+<section aria-labelledby="env-h" style="background: #FFFFFF; border: 1px solid #E3DFD6; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap">
+<h2 id="env-h" style="margin: 0; font-size: 20px; font-weight: 700; flex: 1 1 160px">Your Molo ID</h2>
+<span style="padding: 4px 10px; border-radius: 999px; background: #EFECE5; color: #5F5D57; font-size: 13px; font-weight: 600">Variant: set by the environment</span>
+</div>
+<div style="display: flex; gap: 12px; align-items: flex-start; padding: 14px; border-radius: 12px; background: #EFECE5">
+<span style="width: 36px; height: 36px; border-radius: 10px; background: #FFFFFF; display: flex; align-items: center; justify-content: center; flex: none">
+<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2"></rect><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"></path></svg>
+</span>
+<div style="display: flex; flex-direction: column; gap: 6px; min-width: 0">
+<code style="font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; word-break: break-all">MOLO_IDENTITY=file:/run/secrets/molo-id</code>
+<span style="font-size: 14px; color: #5F5D57; line-height: 1.45">Set by the environment. To change it, edit your server's configuration.</span>
+</div>
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="env-id" style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #5F5D57">Public ID</label>
+<input id="env-id" type="text" disabled="disabled" value="molo1qx7w9k3t5m2r8vjd0n4e6lqh2yfz9pc3s8ua5" style="min-height: 44px; box-sizing: border-box; padding: 0 14px; border: 1px dashed #E3DFD6; border-radius: 12px; background: #F6F4EF; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; color: #5F5D57; width: 100%">
+</div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<label for="env-phrase" style="font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: #5F5D57">Recovery phrase from another server</label>
+<textarea id="env-phrase" rows="2" disabled="disabled" placeholder="Managed by MOLO_IDENTITY" style="min-height: 64px; box-sizing: border-box; padding: 12px 14px; border: 1px dashed #E3DFD6; border-radius: 12px; background: #F6F4EF; font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; color: #5F5D57; resize: none; width: 100%"></textarea>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 12px">
+<button type="button" disabled="disabled" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: none; background: #EFECE5; color: #5F5D57; font-family: inherit; font-size: 15px; font-weight: 600; cursor: not-allowed">Use this ID</button>
+<button type="button" disabled="disabled" style="min-height: 44px; padding: 0 18px; border-radius: 12px; border: 1px solid #E3DFD6; background: #FFFFFF; color: #5F5D57; font-family: inherit; font-size: 15px; font-weight: 600; cursor: not-allowed">Reveal phrase</button>
+</div>
+</section>
+
+</div>
+
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+renderVals() {
+const s = this.state || {};
+const all = s.all !== false;
+const ach = all && s.ach !== false;
+const push = all && s.push !== false;
+const revealed = s.revealed === true;
+const sw = (on, dim) => ({
+track: "width: 44px; height: 26px; border-radius: 999px; position: relative; display: block; opacity: " + (dim ? "0.5" : "1") + "; background: " + (on ? "#3B4FD8" : "#CFCBC2") + ";",
+knob: "position: absolute; top: 3px; left: " + (on ? "21px" : "3px") + "; width: 20px; height: 20px; border-radius: 999px; background: #FFFFFF; box-shadow: 0 1px 3px rgba(26,26,31,0.2);"
+});
+return {
+sw: { all: String(all), ach: String(ach), push: String(push), locked: String(!all) },
+styles: { all: sw(all, false), ach: sw(ach, !all), push: sw(push, !all) },
+toggleAll: () => this.setState({ all: !all }),
+toggleAch: () => { if (all) this.setState({ ach: !ach }); },
+togglePush: () => { if (all) this.setState({ push: !push }); },
+offNote: "margin: 8px 0 0; padding: 12px 14px; border-radius: 12px; background: #EFECE5; color: #5F5D57; font-size: 14px; line-height: 1.5; display: " + (all ? "none" : "block") + ";",
+revealed: String(revealed),
+revealLabel: revealed ? "Hide" : "Reveal",
+toggleReveal: () => this.setState({ revealed: !revealed }),
+wordStyle: "font-family: 'JetBrains Mono', ui-monospace, monospace; font-size: 14px; font-weight: 500; user-select: none; filter: " + (revealed ? "none" : "blur(6px)") + ";",
+copyLabel: s.copied ? "Copied" : "Copy",
+copyId: () => this.setState({ copied: true })
+};
+}
+}
+</script>
+</body>
+</html>
