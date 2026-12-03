@@ -1,6 +1,6 @@
 # Molo mesh: главный узел, подчинённые узлы и клиенты
 
-Статус: план, 2026-12-04, ничего не реализовано. Закрывает требование мейнтейнера 5 от 2026-12-04 и заменяет пункт «relay-туннель для NAT» из [plan.md](plan.md) §5.5 и прежней P8. Фаза — P8 «Mesh» в plan.md §10. Остальные требования того же дня — [agent-platform.md](agent-platform.md).
+Статус: план, 2026-12-04; M0 (спайк `molo-link` и `internal/link`) сделан 2026-12-04, см. §10. Закрывает требование мейнтейнера 5 от 2026-12-04 и заменяет пункт «relay-туннель для NAT» из [plan.md](plan.md) §5.5 и прежней P8. Фаза — P8 «Mesh» в plan.md §10. Остальные требования того же дня — [agent-platform.md](agent-platform.md).
 
 ## 0. Решения
 
@@ -41,10 +41,10 @@
 Sidecar держит iroh endpoint с ключом узла и слушает `/run/molo/link.sock`. Одно unix-соединение = один QUIC bi-stream:
 
 ```
-DIAL <peer-id> <alpn> [target]\n   → splice
-LISTEN <alpn>\n                    → входящие потоки — новые unix-соединения с заголовком peer-id
-STATUS\n                           → по каждому peer: direct|relay, RTT, home relay
-TRUST <roster>\n                   → allowlist ключей; непрошедшие отклоняются до открытия потока, отозванные рвутся
+DIAL <peer-id> <alpn> [target]\n   → OK\n и splice | ERR <причина>\n
+LISTEN <alpn> <socket>\n           → OK\n; входящие потоки — новые unix-соединения на <socket> с заголовком "<peer-id> <target|->\n"
+STATUS\n                           → одна строка JSON: свой id, адреса, home relay; по каждому соединению direct|relay|none и RTT
+TRUST <id>[,<addr>…] …\n           → allowlist ключей с подсказками адреса; непрошедшие отклоняются до открытия потока, отозванные рвутся
 ```
 
 Rust живёт в этом репозитории, в каталоге `link/` (Cargo workspace): `molo-link` (sidecar), `molo-link-ffi` (uniffi для molo-apps, по тегу), `molo-link-relay` (iroh-relay с admission). Собирается в том же `images/Dockerfile` для amd64 и arm64 (`cargo-zigbuild` или сборочная стадия в Docker). Go-сторона — `internal/link` (клиент сокета, `RoundTripper`, roster) и `internal/nodes` (реестр, enrollment, страница Nodes).
@@ -115,5 +115,24 @@ Web-версии mesh почти не касается: браузер ходи�
 7. **Лицензия rowboat** — не копировать без перелицензирования.
 
 Размеры бинарей и доля успешных пробоев — оценки, подтверждаются в M0.
+
+## 10. M0: что сделано
+
+Спайк в дереве:
+
+- **`link/molo-link`** (Rust, iroh 1.6, edition 2024, toolchain в `mise.toml`). `molo-link --key FILE [--socket PATH] [--bind ADDR]… [--relay URL]…`: ключ — hex в файле с правами 0600, создаётся при первом запуске; сокет по умолчанию `/run/molo/link.sock`, права 0600. Протокол — §3, уточнения:
+  - `peer-id` — hex Ed25519-ключа iroh (base32 тоже принимается); ALPN обязан начинаться с `molo/`, иначе `ERR bad alpn` на unix-сокете и отказ в хуках iroh.
+  - На QUIC-потоке первой строкой идёт `<target|->\n`: поток виден получателю только после первых байт, и так `target` доходит до `LISTEN`-стороны. `target` — один токен без пробелов (≤ 255 байт).
+  - `LISTEN` держит регистрацию, пока открыто его unix-соединение; набор ALPN эндпоинта меняется вместе с ней (`set_alpns`).
+  - `TRUST` заменяет allowlist целиком; адреса — `ip:port` или URL relay. При удалении ключа его соединения закрываются (код 403), кэш исходящих соединений сбрасывается.
+  - Одно QUIC-соединение на пару (peer, ALPN) переиспользуется для всех `DIAL`.
+- **PQ.** Провайдер rustls — aws-lc-rs с единственной группой `X25519MLKEM768`, то есть режим `Required`: классический пир не проходит рукопожатие (тест `classical_key_exchange_is_refused`). Та же группа идёт в TLS к relay: свой `iroh-relay` и Go `crypto/tls` (за `/relay` в M1) её поддерживают. Из-за этого iroh собран без `tls-ring`.
+- **Без третьих сторон по умолчанию.** Пресет `Empty`: discovery выключен, relay выключен; `--relay` принимает только `https://` и `http://` на loopback. Portmapper (UPnP/PCP/NAT-PMP) включён.
+- **`internal/link`** (Go): `Client{Socket}` с `Dial`, `Listen` (net.Listener, соединения `*link.Conn` с `Peer` и `Target`), `Trust`, `Status` и `Transport(peer)` — `*http.Transport`, у которого хост `*.link` идёт на `LISTEN`-сторону пира, а любой другой `host:port` передаётся как `target`. С `contract.NewProviderClient` проверено тестом; `agentproxy` принимает его через поле `Transport`, но с ним ещё не проверялось.
+- **Тесты.** `cargo test`: dial/listen с заголовками, отказ недоверенным в обе стороны, отказ не-`molo/` ALPN, отзыв рвёт поток, отказ классическому обмену ключами, разбор roster и relay URL. Go: клиент против фейкового sidecar на Go (идёт в `make check`) и `TestTwoSidecarsCarryTheProviderContract` — два настоящих sidecar на loopback, main ходит в holtdroid `provider/fake` на sub через `contract.NewProviderClient` и `Transport`, `target` доходит до sub, после отзыва запрос не проходит.
+- **Сборка.** `make link` — release-бинарь; `make link-check` — `cargo fmt --check`, clippy `-D warnings`, `cargo test` и Go-тест с настоящими sidecar. В `make check` Rust не входит: холодная сборка iroh и aws-lc — минуты, а проверка Go-стороны там есть через фейковый sidecar. В CI — отдельная задача `link`; задача `check` ставит тулчейны без Rust (`MISE_DISABLE_TOOLS=rust`). `images/Dockerfile` собирает `molo-link` стадией на `$BUILDPLATFORM` через `cargo-zigbuild` под `x86_64/aarch64-unknown-linux-musl` (статический бинарь для distroless static) и кладёт в `/usr/local/bin/molo-link`; кросс-сборка проверена локально, сборка образа — нет.
+- **Размер** (release, `opt-level = "z"`, LTO, strip): 6.0 МБ linux/arm64, 7.3 МБ linux/amd64 (musl), 4.7 МБ darwin/arm64 — меньше оценки 10–15 МБ из §1.
+
+Не сделано из M0 и перенесено: управление через loopback relay (relay-сервера в дереве пока нет; `--relay` есть, но не проверен), замеры задержки и битрейта scrcpy напрямую и через relay, пробой за CGNAT и LTE. `molo` sidecar пока не запускает: бинарь лежит в образе, но в compose его нет — это M1 вместе с `molo node`.
 
 Источники: в репозитории rowboat — `baton/docs/TRANSPORTS.md`, `baton/crates/link-iroh/docs/README.md`, `baton/crates/identity/docs/README.md`, `baton/crates/ticket/docs/README.md`, `LICENSE.md`; holtdroid `agentproxy/agentproxy.go`, `contract/provider.go`, `contract/agent.go`. Внешние: [iroh-ffi](https://github.com/n0-computer/iroh-ffi), [iroh: языки](https://docs.iroh.computer/languages), [FFI updates (2025)](https://iroh.computer/blog/ffi-updates), [draft n0 QUIC NAT traversal](https://datatracker.ietf.org/doc/html/draft-bruynooghe-n0-quic-nat-traversal-00), [draft-seemann-quic-nat-traversal](https://datatracker.ietf.org/doc/draft-seemann-quic-nat-traversal/), [headscale](https://pkg.go.dev/github.com/juanfont/headscale@v0.29.0), [derper](https://pkg.go.dev/tailscale.com/cmd/derper).

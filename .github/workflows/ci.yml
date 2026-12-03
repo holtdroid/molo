@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       GOWORK: "off"
+      MISE_DISABLE_TOOLS: rust
     steps:
       - uses: actions/checkout@v5
       - uses: jdx/mise-action@v3
@@ -26,6 +27,25 @@ jobs:
           key: check-${{ runner.os }}-${{ hashFiles('go.sum', 'bun.lock') }}
           restore-keys: check-${{ runner.os }}-
       - run: mise exec -- make check
+
+  link:
+    runs-on: ubuntu-latest
+    env:
+      GOWORK: "off"
+      MISE_DISABLE_TOOLS: bun,sqlc
+    steps:
+      - uses: actions/checkout@v5
+      - uses: jdx/mise-action@v3
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+            ~/.cargo/registry
+            link/target
+          key: link-${{ runner.os }}-${{ hashFiles('go.sum', 'link/Cargo.lock') }}
+          restore-keys: link-${{ runner.os }}-
+      - run: mise exec -- make link-check
 
   image:
     if: github.workflow == 'ci'
