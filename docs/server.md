@@ -44,6 +44,8 @@
 | `provider.listen` | `:8081` | Адрес `molo provider` |
 | `devices.android` | `16` | Версия Android новых устройств. Если провайдер её не предлагает (`Capabilities.versions`), устройство получает его самую новую и в логе предупреждение; выбранная версия записывается в спеку устройства |
 | `devices.screen` | — | Экран новых устройств из `Capabilities.screens`; пусто — первый у провайдера |
+| `apps.maxUploadMb` (`MOLO_APPS__MAX_UPLOAD_MB`) | `1024` | Самая большая сборка, которую принимает `POST /api/v1/devices/{id}/apps`, в MiB |
+| `apps.uploadDir` | `uploads/` рядом с `database.path` (sqlite), `$TMPDIR/molo-uploads-<pid>` (memory) | Где сборка лежит, пока ставится. На старте сервер удаляет оттуда оставшиеся `upload-*.apk` |
 | `provider.docker.*` | `provider/docker` holtdroid | Его `Config`, ключи без учёта регистра: `slots` (2), `network`, `host`, `image` (`SessionImage` — образ `holtdroid-session` того же коммита, что в `go.mod`), `stateFile`, `redroid`, `resources`, `vpn`… Неизвестный ключ — ошибка |
 
 Ссылки (`sessionKey`, `identity`, секреты `provider.docker.vpn`) разрешает публичный пакет `secrets` holtdroid; литерал без схемы — само значение, пустой секрет — ошибка.
@@ -107,6 +109,10 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `DELETE /api/v1/mcp/tokens/{id}` | владелец | Отозвать токен |
 | `POST /api/v1/mcp/tokens/revoke-all` | недавний | Отозвать все токены → `{revoked}`; снимает `tokensReview` |
 | `DELETE /api/v1/mcp/tokens/review` | владелец | Оставить токены после recovery или смены пароля: снять `tokensReview` |
+| `GET /api/v1/devices/{id}/apps` | владелец | Приложения, которые поставил владелец (без системных): `[{package, versionCode?}]`; будит спящее устройство, см. «Приложения» |
+| `POST /api/v1/devices/{id}/apps` | владелец | Поставить сборку: тело запроса — APK (`application/vnd.android.package-archive` или `application/octet-stream`) или первый файл multipart-формы; больше `apps.maxUploadMb` — 413, не APK — 422, отказ устройства — 422 с причиной (`Failure [INSTALL_FAILED_…]`), на это устройство уже идёт установка — 409. Ответ 201 `{package, label?, versionName?, versionCode?, icon?}` (`icon` — PNG в base64). Ставит поверх той же сборки с сохранением данных |
+| `POST /api/v1/devices/{id}/apps/{package}/launch`, `…/stop` | владелец | Запустить (launcher activity через `monkey`), принудительно остановить (`am force-stop`) |
+| `DELETE /api/v1/devices/{id}/apps/{package}` | владелец | Удалить приложение с его данными (`pm uninstall`) |
 | `GET /api/v1/devices/{id}/agent-control`, `POST …` | владелец | Состояние агентов на устройстве; `{action: pause \| resume \| stop}` → `{state: running \| paused \| stopped}` |
 | `GET /api/v1/devices/{id}/activity` | владелец | SSE `activity`: что MCP-агенты и владелец делали на устройстве; `?since=<id>` или `Last-Event-ID` |
 | `POST /mcp` | токен MCP | MCP-сервер, см. «MCP» |
@@ -153,8 +159,17 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `POST` | `/v1/device/input`, `/v1/device/actions/{action}` | Ввод, кнопки и действия |
 | `GET`, `POST` | `/v1/clipboard`; `GET` `/v1/clipboard/events` | Буфер обмена |
 
-- Закрыто пока: app data, ADB (`/adb`, `/v1/adb/run`), Frida-скрипты, DevTools, WebDriver, установка APK, `PATCH /v1/device`, `/v1/device/act`, `/v1/device/ui`, туннели.
+- Закрыто пока: app data, ADB (`/adb`, `/v1/adb/run`), Frida-скрипты, DevTools, WebDriver, установка APK, `PATCH /v1/device`, `/v1/device/act`, `/v1/device/ui`, туннели. Сборки и приложения панель ставит и удаляет через UI API (`/api/v1/devices/{id}/apps`, «Приложения»): к агенту ходит сервер с фиксированными командами, браузеру ADB не открывается.
 - Устройство не запущено — 409, нет такого — 404, провайдер или агент недоступен — 502.
+
+## Приложения (`internal/apps`)
+
+Сервер сам ходит в агент текущего Run (`run.agentUrl` провайдера), как MCP, мимо allowlist браузерного прокси. Любой вызов сначала будит спящее или упавшее устройство и ждёт его агента до 45 с (`devices.Await`, тот же цикл, что у MCP; пробуждение on-demand считается в `devices.wakeups`); не успело — 409 «still starting».
+
+- **Список, запуск, стоп, удаление** — фиксированные команды через `/v1/adb/run` агента: `pm list packages -3 --show-versioncode`, `monkey --pct-syskeys 0 -p <пакет> -c android.intent.category.LAUNCHER 1`, `am force-stop <пакет>`, `pm uninstall <пакет>`. Имя пакета проверяется регуляркой `^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$` (до 255 символов) до того, как попасть в команду; это та же проверка, что у шага `launch` в `molo_do`. Подписи (label) в списке нет: из shell её дёшево не достать, поэтому панель показывает подпись и иконку только для сборок, поставленных в этой вкладке.
+- **Установка.** `contract.Install` агента holtdroid здесь не подходит: устройства Molo — сессии в device mode (решение holtdroid #229), и агент отвечает на `/v1/install` (и на `/v1/app/{action}`) `unsupported`, потому что у него нет «приложения под тестом»; фейковый провайдер ведёт себя так же. Поэтому сервер ставит сборку сам через ADB-туннель агента `GET /adb` (протокол транспорта adb в бинарных сообщениях WebSocket; агент пропускает его через свой фильтр сервисов): `CNXN` без авторизации (redroid её не просит; если adbd пришлёт `AUTH`, установка падает с понятной ошибкой), `OPEN exec:cmd package install -r -d -g -S <размер>`, файл идёт пакетами `WRTE` по размеру, согласованному в `CNXN` (до 256 KiB, в сообщениях WebSocket до 64 KiB), с ожиданием `OKAY` на каждый, затем вывод до `CLSE`. В выводе `Success` — 201, иначе 422 с последней строкой (`Failure [INSTALL_FAILED_…]`). Весь вызов — не дольше 10 минут. Так устройству не нужны адрес сервера и временная ссылка на файл, и ключ вроде `devices.serverUrl` не понадобился.
+- **Загрузка** — обычный `http.Handler` (не huma: huma буферизует тело) за той же проверкой cookie владельца и cross-origin; в OpenAPI операция `installApp` описана вручную, поэтому типы для панели генерируются как обычно. Тело читается потоком (`http.MaxBytesReader` на `apps.maxUploadMb` + 1 MiB под заголовки формы) во временный файл `upload-*.apk` в `apps.uploadDir`, `apk.Parse` из holtdroid проверяет, что это APK, и достаёт пакет, версию, подпись и иконку. Файл удаляется сразу после установки или отказа, а оставшиеся после падения процесса — при следующем старте. На одно устройство — одна установка за раз (409), состояние в памяти.
+- Тесты: `internal/apps` — проверка имён, разбор списка, команды, загрузки и протокол установки против фейкового adbd по WebSocket; `internal/server/apps_test.go` — весь путь через `provider/fake` holtdroid, в том числе до его adbd за `/adb` (фейк отвечает на `cmd package install` «unknown command», и это 422 с текстом устройства). Успешная установка на redroid end to end ещё не прогонялась.
 
 ## MCP (`internal/mcp`, `internal/tokens`, `internal/activity`)
 
@@ -162,8 +177,8 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 
 - `POST /mcp` — Streamable HTTP, stateless, ответы JSON; `Authorization: Bearer mo_…`, иначе 401 с `WWW-Authenticate: Bearer`. Инструменты: `molo_help`, `molo_look` (пресеты `assistant` и `viewer`), `molo_do` (только `assistant`). Подключение: `claude mcp add --transport http molo https://molo.example.dev/mcp --header "Authorization: Bearer $MOLO_TOKEN"`.
 - Токены — таблица `mcp_tokens` (миграция `00003`): id, имя, пресет, SHA-256 секрета, подсказка `mo_abcd…wxyz`, время создания и последнего использования (пишется не чаще раза в минуту; если запись не удалась, вызов всё равно проходит, а в лог идёт предупреждение). С `database.type: memory` токены пропадают при рестарте. Отзыв (одного или всех) удаляет и лимитеры токена.
-- Сервер говорит с агентом устройства сам, по `run.agentUrl` провайдера и Go-клиенту `contract.AgentClient`: `/v1/device/ui`, `/v1/device/input`, `/v1/device/actions/{action}`, `/v1/device/screenshot`, `/v1/device`, `/v1/app/open`, `/v1/status` и `/v1/adb/run` (только фиксированная команда `monkey` для шага `launch`). Allowlist `/d/{id}/agent` к этим вызовам не относится: он ограничивает браузер.
-- Спящее устройство будится вызовом `molo_do` или `molo_look ui|screen|state` (до 45 с); пробуждение on-demand считается в `devices.wakeups` один раз на Run (по `startedAt`), сколько бы агентов и вкладок ни будили его одновременно.
+- Сервер говорит с агентом устройства сам, по `run.agentUrl` провайдера и Go-клиенту `contract.AgentClient`: `/v1/device/ui`, `/v1/device/input`, `/v1/device/actions/{action}`, `/v1/device/screenshot`, `/v1/device`, `/v1/app/open`, `/v1/status` и `/v1/adb/run` (только фиксированные команды: `monkey` для шага `launch` и `pm list packages -3` для `molo_look apps`). Allowlist `/d/{id}/agent` к этим вызовам не относится: он ограничивает браузер.
+- Спящее устройство будится вызовом `molo_do` или `molo_look ui|screen|state|apps` (до 45 с); пробуждение on-demand считается в `devices.wakeups` один раз на Run (по `startedAt`), сколько бы агентов и вкладок ни будили его одновременно.
 - Лента активности и флаг паузы живут в памяти процесса (кольцо на 500 событий на устройство): рестарт сервера стирает ленту и снимает паузу и стоп, удаление устройства стирает его ленту и флаг. Для одного сервера это допустимо; второй реплики у Molo нет.
 - Лимиты на токен и audit-строка `mcp.tool` в логе — [mcp.md](mcp.md).
 
@@ -185,6 +200,7 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 - на телефоне (уже `md`) боковое меню на странице устройства скрыто, экран занимает всю высоту окна (`100dvh`) с отступами `safe-area-inset-*` (`viewport-fit=cover`), панель кнопок — внизу: «назад», «домой», «недавние», звук и «⋯» с остальным. Касания идут как pointer-события (`touch-action: none` на canvas);
 - открытие страницы один раз будит остановленное on-demand устройство (`POST /api/v1/devices/{id}/wake`; ref не даёт StrictMode вызвать его дважды); устройство, усыплённое на этой же странице, и always-on в `stopped` показывают «Asleep» с кнопкой Wake, `failed` — `reason` (или ошибку wake, например про занятые слоты) и «Try again» (снова wake);
 - пока устройство `starting`/`stopping`, панель опрашивает `GET /api/v1/devices/{id}` раз в секунду, запущенное — раз в 10 с, остановленное и упавшее не опрашивает; экран подключается только в `running`, новый Run (`startedAt`) — новое подключение, и статус прошлого подключения к нему не относится;
+- вкладка Apps (`components/apps-tab.tsx`): зона «Drop a build here or choose a file» (перетаскивание или выбор файла), загрузка через `XMLHttpRequest` (`web/src/api/upload.ts`: у `fetch` нет прогресса отправки) с полосой «Uploading N%», затем «Installing on the device…», итог или ошибка из `errors.ts`; ниже — список `GET …/apps` со строками «пакет · versionCode» и кнопками Open, Stop и Remove (удаление — с подтверждением в строке). Подпись и иконка показываются для сборок, поставленных в этой вкладке. Спящее устройство вкладка не будит («Wake the device to install and manage its apps.»), список запрашивается только в `running`;
 - вкладка Agent читает SSE активности; закрытый поток (ответ не 200, например 502 во время рестарта) переподключается сам с паузой 1 → 30 с и `?since=<последний id>`. Состояние паузы — `GET …/agent-control`: события `control` обновляют его, а каждое (пере)подключение потока перечитывает, так что после рестарта сервера панель не показывает старую паузу. Остальные вкладки (Location, Sensors, Files, DevTools, Frida) и кнопка Snapshot — только в режиме фикстур;
 - состояния поверх экрана — чистая функция `screenPhase`/`overlayFor` в `web/src/lib/screen.ts` (тесты рядом); в режиме фикстур (`VITE_MOLO_API=fixtures`, по умолчанию в `vite dev`) экран не подключается и показывает «Preview mode»; сценарий `first-run` начинается без устройств.
 
@@ -264,6 +280,7 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 - В панели: смена режима устройства, снапшоты, вкладки Location/Sensors/Files/DevTools, хост-метрики и общая лента активности (их API ещё нет).
 - `doctor` как публичная библиотека holtdroid (сейчас — `internal/doctor` в molo), проверка DNS-записи домена autocert, reflink и systemd-юнит, запускающий `doctor` при загрузке.
 - Установщик не ставит Docker и модули ядра сам, не настраивает файрвол; DNS-01 и wildcard-сертификаты; `X-Forwarded-Proto`/`Forwarded` не читаются (схема — из `publicUrl`).
+- Приложения: подписи в списке для сборок, поставленных не через панель, установка из нескольких файлов (split APK, `.apks`/`.xapk`), очистка данных, событие установки в ленте активности, успешная установка на redroid end to end.
 - MCP за пределами MVP: `molo_skill`, подтверждения, список запрета, веб/CDP, capabilities кроме `screen` и `input`, журнал активности в sqlite, stdio-мост.
 - Слияние ID в Hub (`POST /v1/merges`), удаление и экспорт данных в Hub, relay, проверка обновлений; счётчики уведомлений, экрана, MCP, навыков и снапшотов — вместе с этими функциями.
 - Litestream, pairing; подписанные теги образа (cosign) и проверка обновлений.

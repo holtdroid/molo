@@ -48,6 +48,7 @@ molo/
 ├─ internal/
 │  ├─ server/                 BFF: huma UI API /api/v1, раздача web/dist, autocert/tls, rate limit
 │  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on по намерению владельца раз в 30 с с бэкоффом (есть), кэш URL агента на 2 с (есть); кэш устройств в sqlite, планировщик режимов питания, «reaper = stop» (позже)
+│  ├─ apps/                   приложения на устройстве: список, запуск, стоп, удаление фиксированными командами, загрузка и установка сборок через ADB-туннель агента (есть)
 │  ├─ proxy/                  прокси к агенту поверх holtdroid agentproxy + allowlist маршрутов (web — есть; native/MCP — позже)
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities
