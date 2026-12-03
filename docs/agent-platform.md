@@ -363,7 +363,7 @@ run_queue     {id, device, script, params, priority, enqueuedAt, maxWaitUntil, s
 
 1. **Токены и пресеты**: что выдавать себе, облачному агенту и cron. Облачным — «Автоматизация» со сроком; права на изменения — отдельный токен.
 2. **Claude Code**: `claude mcp add --transport http molo https://molo.example.dev/mcp --header "Authorization: Bearer $MOLO_TOKEN"`; stdio-мост `molo mcp`. Claude Desktop и claude.ai — коннектор по URL с OAuth.
-3. **Cursor, VS Code** (`mcp.json` с `headers`), **Codex CLI** (`config.toml`, `[mcp_servers.molo]` с `url` и переменной токена [U, сверить имя ключа]).
+3. **Cursor, VS Code** (`mcp.json` с `headers`), **Codex CLI** (`config.toml`, `[mcp_servers.molo]` с `url` и `bearer_token_env_var`).
 4. **ChatGPT**: коннектор в developer mode, OAuth.
 5. **Облачные и фоновые агенты** (Claude Code on the web и scheduled tasks, Codex cloud, GitHub Actions, cron с `claude -p`): `.mcp.json` в репозитории с `${MOLO_TOKEN}`, секрет в окружении, домен в network allowlist. Совет: облачный агент пишет и чинит скрипты, регулярный запуск — расписание Molo, а не LLM каждый раз.
 6. **Примеры** с промптом и ожидаемыми вызовами: «каждый понедельник активируй акции и обнови карту»; «вот QR из письма, отсканируй в приложении магазина»; «собери программы лояльности в Wallet» (многодневная задача с заметками); «каждое утро — сводка непрочитанного на русском» (`ai.*` + `notify`); «почини сломавшийся скрипт» (`needs_repair` → `task.compare` → новая версия).

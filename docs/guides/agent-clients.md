@@ -136,7 +136,7 @@ url = "https://molo.example.dev/mcp"
 bearer_token_env_var = "MOLO_TOKEN"
 ```
 
-`codex mcp add --url …` is meant for OAuth servers; use the config file for a bearer token. Run `codex` with `MOLO_TOKEN` exported and check with `/mcp`.
+Codex's docs show `codex mcp add --url …` only with OAuth options, so edit the config file for a bearer token. Run `codex` with `MOLO_TOKEN` exported and check with `/mcp`.
 
 ## Any other MCP client
 

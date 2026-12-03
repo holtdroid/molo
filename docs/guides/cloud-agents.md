@@ -17,7 +17,7 @@ Until Molo has saved scripts and schedules of its own (*coming soon*: `molo_stud
 
 ## Claude Code on the web and routines
 
-Claude Code on the web and its scheduled routines run in a cloud environment with your repository checked out, and pick up the project's `.mcp.json`:
+Claude Code on the web and its scheduled routines run in a cloud environment with your repository checked out, and in a session with one repository they load the project's `.mcp.json`:
 
 ```json
 {
@@ -31,7 +31,7 @@ Claude Code on the web and its scheduled routines run in a cloud environment wit
 }
 ```
 
-In the environment settings, add `MOLO_TOKEN` as an environment variable and allow network access to your Molo domain. A routine's prompt can then be one of the [examples](agent-examples.md), with the result reported back in the session.
+In the environment settings, add `MOLO_TOKEN` as an environment variable, set **Network access** to **Limited** and add your Molo domain to **Allowed domains**. Everyone who can use the environment can read its variables, so keep the token in an environment of your own. A routine's prompt can then be one of the [examples](agent-examples.md), with the result reported back in the session.
 
 ## Codex cloud
 
@@ -39,7 +39,7 @@ Codex cloud tasks run in a container built from your environment settings, and a
 
 ## GitHub Actions on a cron
 
-A workflow that runs Claude Code headless every morning. The repository holds `.mcp.json` (as above) and the prompt; `ANTHROPIC_API_KEY` and `MOLO_TOKEN` are repository secrets.
+A workflow that runs Claude Code headless every morning. The repository holds `.mcp.json` (as above) and the prompt; `claude -p` loads the project's `.mcp.json` without the approval prompt it shows interactively. `ANTHROPIC_API_KEY` and `MOLO_TOKEN` are repository secrets.
 
 ```yaml
 name: Daily promo check
@@ -61,7 +61,6 @@ jobs:
           MOLO_TOKEN: ${{ secrets.MOLO_TOKEN }}
         run: |
           claude -p "$(cat prompts/daily-promo.md)" \
-            --mcp-config .mcp.json \
             --allowedTools "mcp__molo__molo_help,mcp__molo__molo_look,mcp__molo__molo_do" \
             > report.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
@@ -74,10 +73,10 @@ jobs:
 
 ## A plain cron job
 
-On any machine with Claude Code installed, `crontab -e`:
+On any machine with Claude Code installed, with the same `.mcp.json` in `~/molo-jobs`, `crontab -e`:
 
 ```
-0 7 * * * cd ~/molo-jobs && MOLO_TOKEN=mo_… claude -p "$(cat prompts/daily-promo.md)" --mcp-config .mcp.json --allowedTools "mcp__molo__molo_look,mcp__molo__molo_do" >> reports.log 2>&1
+0 7 * * * cd ~/molo-jobs && MOLO_TOKEN=mo_… claude -p "$(cat prompts/daily-promo.md)" --allowedTools "mcp__molo__molo_look,mcp__molo__molo_do" >> reports.log 2>&1
 ```
 
 Prefer reading the token from a file only you can read over writing it into the crontab.
