@@ -4,6 +4,7 @@ import { ApiError, type MoloApi, type ReminderInputs } from "./api"
 import type { pendingPaths } from "./pending"
 import type { paths } from "./schema"
 import type {
+  ActivityEvent,
   ErrorModel,
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
@@ -81,6 +82,18 @@ export function createHttpApi(baseUrl = ""): MoloApi {
           ? await c.POST("/api/v1/devices/{id}/wake", id(deviceId))
           : await c.POST("/api/v1/devices/{id}/sleep", id(deviceId)),
       ),
+
+    mcpTokens: async () => data(await c.GET("/api/v1/mcp/tokens")) ?? [],
+    createMcpToken: async (name, preset) => data(await c.POST("/api/v1/mcp/tokens", { body: { name, preset } })),
+    revokeMcpToken: async (tokenId) => done(await c.DELETE("/api/v1/mcp/tokens/{id}", id(tokenId))),
+    agentControl: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/agent-control", id(deviceId))).state,
+    setAgentControl: async (deviceId, action) =>
+      data(await c.POST("/api/v1/devices/{id}/agent-control", { ...id(deviceId), body: { action } })).state,
+    watchActivity: (deviceId, onEvent) => {
+      const source = new EventSource(`${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/activity`)
+      source.addEventListener("activity", (m: MessageEvent<string>) => onEvent(JSON.parse(m.data) as ActivityEvent))
+      return () => source.close()
+    },
 
     integrations: async () => data(await c.GET("/api/v1/integrations")),
     updateIntegrations: async (patch) => data(await c.PUT("/api/v1/integrations", { body: patch })),

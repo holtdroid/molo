@@ -13,6 +13,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
+	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/counters"
 	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/hub"
@@ -20,6 +21,7 @@ import (
 	"github.com/holtdroid/molo/internal/integrations"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
+	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/moloid"
 )
 
@@ -38,6 +40,9 @@ type Options struct {
 	Hub          *hub.Client
 	Reminders    *reminders.Store
 	Limiter      *owner.Limiter
+	Tokens       *tokens.Store
+	Activity     *activity.Hub
+	MCP          http.Handler
 	Logger       *slog.Logger
 	Now          func() time.Time
 }
@@ -78,6 +83,7 @@ func New(opts Options) *Server {
 	s.registerSupport(api)
 	s.registerReminders(api)
 	s.registerAgent(mux)
+	s.registerMCP(api, mux)
 	s.registerUI(mux)
 	s.handler = s.withRequest(mux)
 	return s

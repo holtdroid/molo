@@ -1,9 +1,9 @@
 import { Link } from "@tanstack/react-router"
-import { CameraIcon, HandIcon, MoonIcon, PauseIcon, SquareIcon, SunIcon } from "lucide-react"
+import { CameraIcon, HandIcon, MoonIcon, PauseIcon, PlayIcon, SquareIcon, SunIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useState } from "react"
 import type { Device } from "@/api/types"
 import { mode } from "@/api"
-import { useDevice, usePower } from "@/api/queries"
+import { useAgentControl, useDevice, useDeviceActivity, usePower, useSetAgentControl } from "@/api/queries"
 import { AgentFeed } from "@/components/agent-feed"
 import { DeviceStage, type ControlMode } from "@/components/device-screen"
 import { icon, Muted, Pill, QueryView, tap } from "@/components/kit"
@@ -12,6 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { controlState, currentTask, feedNotes } from "@/lib/activity"
 import { agentRunning, deviceSubtitle, isAwake, stateView } from "@/lib/device"
 import { devicePollMs, wakesOnOpen } from "@/lib/screen"
 import { cn } from "@/lib/utils"
@@ -42,40 +43,73 @@ function ControlToggle({ value, onChange }: { value: ControlMode; onChange: (v: 
 }
 
 function AgentTab({ device }: { device: Device }) {
-  const run = device.agent
-  if (!run) return <Muted className="text-[15px]">No agent is working on this device right now.</Muted>
+  const events = useDeviceActivity(device.id)
+  const stored = useAgentControl(device.id)
+  const setControl = useSetAgentControl(device.id)
+  const state = controlState(events) ?? stored.data ?? "running"
+  const notes = feedNotes(events)
+  const task = currentTask(events)
+  const agent = notes.at(-1)?.agent
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h3 className="m-0 text-[17px] font-semibold">{run.skill ?? "Agent session"}</h3>
-          <Muted>
-            {run.skill ? "Skill · " : ""}started by {run.agent} · {run.startedAt}
-          </Muted>
+          <h3 className="m-0 text-[17px] font-semibold">{task ?? "Agent activity"}</h3>
+          <Muted>{agent ? `by ${agent}` : "What MCP agents do here shows up live."}</Muted>
         </div>
-        <Pill tone="agent" dot>
-          {run.status === "running" ? "Running" : "Paused"}
+        <Pill tone={state === "running" ? "agent" : "warn"} dot>
+          {state === "running" ? "Agents allowed" : state === "paused" ? "Paused" : "Stopped"}
         </Pill>
       </div>
-      <Muted>
-        Step {run.step}
-        {run.steps ? ` of ~${run.steps}` : ""}
-      </Muted>
-      <AgentFeed notes={run.notes} current={run.step} />
+      {notes.length === 0 ? (
+        <Muted className="text-[15px]">No agent has acted on this device since the server started.</Muted>
+      ) : (
+        <AgentFeed notes={notes} />
+      )}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" className={tap}>
-          <PauseIcon {...icon} />
-          Pause
-        </Button>
-        <Button variant="outline" className={tap}>
-          <HandIcon {...icon} />
-          Take over
-        </Button>
-        <Button variant="destructive" className={tap}>
+        {state === "running" ? (
+          <>
+            <Button
+              variant="outline"
+              className={tap}
+              disabled={setControl.isPending}
+              onClick={() => setControl.mutate("pause")}
+            >
+              <PauseIcon {...icon} />
+              Pause
+            </Button>
+            <Button
+              variant="outline"
+              className={tap}
+              disabled={setControl.isPending}
+              onClick={() => setControl.mutate("pause")}
+            >
+              <HandIcon {...icon} />
+              Take over
+            </Button>
+          </>
+        ) : (
+          <Button
+            variant="outline"
+            className={tap}
+            disabled={setControl.isPending}
+            onClick={() => setControl.mutate("resume")}
+          >
+            <PlayIcon {...icon} />
+            Resume
+          </Button>
+        )}
+        <Button
+          variant="destructive"
+          className={tap}
+          disabled={setControl.isPending || state === "stopped"}
+          onClick={() => setControl.mutate("stop")}
+        >
           <SquareIcon {...icon} />
           Stop
         </Button>
       </div>
+      <Muted>Activity lives in the server&apos;s memory: a restart clears it and lets agents act again.</Muted>
     </div>
   )
 }

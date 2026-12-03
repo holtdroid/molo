@@ -1,0 +1,742 @@
+package mcp
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/holtdroid/holtdroid/contract"
+	"github.com/holtdroid/holtdroid/mcpfmt"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/devices"
+)
+
+const (
+	maxSteps       = 25
+	defaultTimeout = 30 * time.Second
+	resolveTimeout = 5 * time.Second
+	waitTimeout    = 10 * time.Second
+	maxWait        = 10 * time.Second
+	defaultHold    = 700
+	defaultSwipeMS = 300
+)
+
+var verbs = []string{"tap", "long_press", "swipe", "type", "key", "back", "home", "recents", "launch", "open_url", "wait_for"}
+
+var aliases = map[string]string{"open": "open", "wait": "wait_for"}
+
+var (
+	packageRe = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z0-9_]+)+$`)
+	keyRe     = regexp.MustCompile(`^[A-Za-z0-9_-]{1,32}$`)
+)
+
+var deviceKeys = map[string]contract.DeviceAction{
+	"back": contract.DeviceBack, "home": contract.DeviceHome, "recents": contract.DeviceRecents,
+	"notifications": contract.DeviceNotifications, "quick-settings": contract.DeviceQuickSettings,
+	"lock": contract.DeviceLock, "unlock": contract.DeviceUnlock, "volume-up": contract.DeviceVolumeUp,
+	"volume-down": contract.DeviceVolumeDown, "mute": contract.DeviceMute, "rotate": contract.DeviceRotateRight,
+	"rotate-left": contract.DeviceRotateLeft, "rotate-right": contract.DeviceRotateRight,
+}
+
+var inputKeys = map[string]string{"backspace": "DEL", "delete": "DEL", "esc": "ESCAPE"}
+
+type target struct {
+	sels  []Selector
+	point *[2]int
+}
+
+func (t target) String() string {
+	if t.point != nil {
+		return fmt.Sprintf("at=%d,%d", t.point[0], t.point[1])
+	}
+	var parts []string
+	for _, s := range t.sels {
+		parts = append(parts, s.String())
+	}
+	return strings.Join(parts, " | ")
+}
+
+type step struct {
+	verb     string
+	target   target
+	into     *target
+	from, to *target
+	text     string
+	dir      string
+	distance float64
+	count    int
+	holdMS   int
+	ms       int
+	gone     bool
+	submit   bool
+	note     string
+	optional bool
+	timeout  time.Duration
+}
+
+var commonKeys = []string{"note", "optional", "timeoutMs"}
+
+var stepOptions = map[string][]string{
+	"tap":        {"count", "holdMs"},
+	"long_press": {"holdMs"},
+	"swipe":      {"ms", "holdMs", "on", "distance"},
+	"type":       {"into", "submit"},
+	"wait_for":   {"gone"},
+}
+
+func parseSteps(raw []map[string]any) ([]step, error) {
+	if len(raw) == 0 || len(raw) > maxSteps {
+		return nil, fmt.Errorf("steps: 1 to %d steps", maxSteps)
+	}
+	out := make([]step, 0, len(raw))
+	for i, m := range raw {
+		st, err := parseStep(m)
+		if err != nil {
+			return nil, fmt.Errorf("step %d: %w (molo_help steps)", i+1, err)
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+func parseStep(m map[string]any) (step, error) {
+	var st step
+	for k := range m {
+		v := k
+		if a, ok := aliases[k]; ok {
+			v = a
+		}
+		if slices.Contains(verbs, v) || v == "open" {
+			if st.verb != "" {
+				return st, fmt.Errorf("one verb per step, got %s and %s", st.verb, k)
+			}
+			st.verb = v
+		}
+	}
+	if st.verb == "" {
+		return st, fmt.Errorf("no verb; verbs: %s", strings.Join(verbs, ", "))
+	}
+	key := st.verb
+	for _, k := range []string{"open", "wait"} {
+		if _, ok := m[k]; ok {
+			key = k
+		}
+	}
+	for k := range m {
+		if k != key && !slices.Contains(commonKeys, k) && !slices.Contains(stepOptions[st.verb], k) {
+			return st, fmt.Errorf("%s does not take %q", st.verb, k)
+		}
+	}
+	v := m[key]
+	st.note = clip(str(m["note"]), maxNote)
+	st.optional, _ = m["optional"].(bool)
+	if ms, ok := num(m["timeoutMs"]); ok {
+		st.timeout = time.Duration(min(max(ms, 0), 50000)) * time.Millisecond
+	}
+	var err error
+	switch st.verb {
+	case "tap", "long_press":
+		if st.target, err = parseTarget(v); err != nil {
+			return st, err
+		}
+		st.count = 1
+		if n, ok := num(m["count"]); ok {
+			st.count = min(max(n, 1), 3)
+		}
+		if n, ok := num(m["holdMs"]); ok {
+			st.holdMS = min(max(n, 1), 10000)
+		} else if b, _ := m["holdMs"].(bool); b || st.verb == "long_press" {
+			st.holdMS = defaultHold
+		}
+	case "swipe":
+		st.ms = defaultSwipeMS
+		if n, ok := num(m["ms"]); ok {
+			st.ms = min(max(n, 50), 5000)
+		}
+		if n, ok := num(m["holdMs"]); ok {
+			st.ms += min(max(n, 0), 5000)
+		}
+		switch sv := v.(type) {
+		case string:
+			st.dir = sv
+		case map[string]any:
+			if st.from, err = optTarget(sv["from"]); err != nil {
+				return st, err
+			}
+			if st.to, err = optTarget(sv["to"]); err != nil {
+				return st, err
+			}
+			if (st.from == nil) != (st.to == nil) {
+				return st, errors.New("swipe needs both from and to")
+			}
+			st.dir = str(sv["dir"])
+		default:
+			return st, errors.New(`swipe is "up|down|left|right" or {from, to}`)
+		}
+		if st.from == nil && !slices.Contains([]string{"up", "down", "left", "right"}, st.dir) {
+			return st, fmt.Errorf("swipe direction %q; use up, down, left or right", st.dir)
+		}
+		if on, err := optTarget(m["on"]); err != nil {
+			return st, err
+		} else if on != nil {
+			st.target = *on
+		}
+		st.distance = 0.5
+		if d, ok := m["distance"].(float64); ok && d > 0 && d <= 1 {
+			st.distance = d
+		}
+	case "type":
+		st.text, _ = v.(string)
+		if st.text == "" || utf8.RuneCountInString(st.text) > 4096 {
+			return st, errors.New("type needs 1 to 4096 characters of text")
+		}
+		if st.into, err = optTarget(m["into"]); err != nil {
+			return st, err
+		}
+		st.submit, _ = m["submit"].(bool)
+	case "key":
+		st.text = strings.ToLower(str(v))
+		if _, ok := deviceKeys[st.text]; !ok && !keyRe.MatchString(st.text) {
+			return st, fmt.Errorf("key %q", str(v))
+		}
+	case "back", "home", "recents":
+	case "launch":
+		st.text = str(v)
+		if !packageRe.MatchString(st.text) {
+			return st, fmt.Errorf("launch takes a package name like com.android.settings, not %q", st.text)
+		}
+	case "open_url":
+		st.text = str(v)
+		if err := checkURL(st.text); err != nil {
+			return st, err
+		}
+	case "open":
+		st.text = str(v)
+		if packageRe.MatchString(st.text) {
+			st.verb = "launch"
+		} else if err := checkURL(st.text); err != nil {
+			return st, fmt.Errorf("open takes a package name or a URL: %w", err)
+		} else {
+			st.verb = "open_url"
+		}
+	case "wait_for":
+		if wm, ok := v.(map[string]any); ok {
+			n, ok := num(wm["ms"])
+			if !ok || n < 0 {
+				return st, errors.New(`wait_for takes a selector or {"ms": n}`)
+			}
+			st.ms = min(n, int(maxWait/time.Millisecond))
+			break
+		}
+		if st.target, err = parseTarget(v); err != nil {
+			return st, err
+		}
+		st.gone, _ = m["gone"].(bool)
+	}
+	return st, nil
+}
+
+func checkURL(raw string) error {
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme == "" || len(raw) > 4096 {
+		return fmt.Errorf("%q is not a URL", raw)
+	}
+	switch strings.ToLower(u.Scheme) {
+	case "file", "javascript", "content", "data":
+		return fmt.Errorf("%s: URLs are not allowed", u.Scheme)
+	}
+	return nil
+}
+
+func str(v any) string {
+	s, _ := v.(string)
+	return strings.TrimSpace(s)
+}
+
+func num(v any) (int, bool) {
+	f, ok := v.(float64)
+	return int(f), ok
+}
+
+func optTarget(v any) (*target, error) {
+	if v == nil {
+		return nil, nil
+	}
+	t, err := parseTarget(v)
+	return &t, err
+}
+
+func parseTarget(v any) (target, error) {
+	switch tv := v.(type) {
+	case string:
+		sel, err := ParseSelector(tv)
+		if err == nil && len(sel.parts) == 1 && sel.parts[0].kind == matchAt {
+			return target{point: &[2]int{sel.parts[0].x, sel.parts[0].y}}, nil
+		}
+		return target{sels: []Selector{sel}}, err
+	case []any:
+		if len(tv) == 2 {
+			x, okX := tv[0].(float64)
+			y, okY := tv[1].(float64)
+			if okX && okY {
+				return target{point: &[2]int{int(x), int(y)}}, nil
+			}
+		}
+		var t target
+		for _, item := range tv {
+			s, ok := item.(string)
+			if !ok {
+				return t, errors.New("a selector list holds strings; coordinates are [x, y]")
+			}
+			sel, err := ParseSelector(s)
+			if err != nil {
+				return t, err
+			}
+			t.sels = append(t.sels, sel)
+		}
+		if len(t.sels) == 0 {
+			return t, errors.New("empty selector list")
+		}
+		return t, nil
+	case map[string]any:
+		x, okX := num(tv["x"])
+		y, okY := num(tv["y"])
+		if okX && okY && x >= 0 && y >= 0 {
+			return target{point: &[2]int{x, y}}, nil
+		}
+	}
+	return target{}, errors.New(`a target is a selector string, a list of fallbacks, [x, y] or {"x", "y"}`)
+}
+
+type run struct {
+	s        *Server
+	c        caller
+	a        *contract.AgentClient
+	dev      devices.Device
+	task     string
+	tree     *contract.UIHierarchy
+	deadline time.Time
+}
+
+type halt struct{ status, hint string }
+
+func (h *halt) Error() string { return h.status }
+
+func (r *run) halted() *halt {
+	switch r.s.opts.Activity.Control(r.dev.ID) {
+	case activity.Paused:
+		return &halt{"paused_by_owner", "the owner paused agents on this device; wait for them to resume, check molo_look activity"}
+	case activity.Stopped:
+		return &halt{"stopped_by_owner", "the owner stopped agents on this device; do not continue without a new instruction from the user"}
+	}
+	return nil
+}
+
+func (r *run) ui(ctx context.Context) (contract.UIHierarchy, error) {
+	if r.tree != nil {
+		return *r.tree, nil
+	}
+	h, err := r.a.UIHierarchy(ctx)
+	if err != nil {
+		return h, err
+	}
+	r.tree = &h
+	return h, nil
+}
+
+func (r *run) sleep(ctx context.Context, d time.Duration) error {
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(d):
+	}
+	if h := r.halted(); h != nil {
+		return h
+	}
+	return nil
+}
+
+// resolve waits for the first selector of t to match, refreshing the tree,
+// until timeout.
+func (r *run) resolve(ctx context.Context, t target, timeout time.Duration) (Target, error) {
+	if t.point != nil {
+		return Target{X: t.point[0], Y: t.point[1]}, nil
+	}
+	until := earliest(r.s.opts.Now().Add(timeout), r.deadline)
+	for {
+		h, err := r.ui(ctx)
+		if err != nil {
+			return Target{}, err
+		}
+		for _, sel := range t.sels {
+			if len(sel.Match(h)) > 0 {
+				return sel.Resolve(h)
+			}
+		}
+		if r.s.opts.Now().Add(r.s.opts.Poll).After(until) {
+			_, err := t.sels[0].Resolve(h)
+			return Target{}, err
+		}
+		r.tree = nil
+		if err := r.sleep(ctx, r.s.opts.Poll); err != nil {
+			return Target{}, err
+		}
+	}
+}
+
+func (r *run) screenSize(ctx context.Context) (int, int, error) {
+	h, err := r.ui(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	w, ht := 0, 0
+	for _, n := range h.Nodes {
+		if n.Parent < 0 {
+			w, ht = max(w, n.X+n.W), max(ht, n.Y+n.H)
+		}
+	}
+	if w > 0 && ht > 0 {
+		return w, ht, nil
+	}
+	st, err := r.a.Device(ctx)
+	if err != nil {
+		return 0, 0, err
+	}
+	if st.ScreenWidth == 0 || st.ScreenHeight == 0 {
+		return 0, 0, errors.New("the device reports no screen size; swipe with from and to")
+	}
+	return st.ScreenWidth, st.ScreenHeight, nil
+}
+
+func (r *run) exec(ctx context.Context, st step, ev *activity.Step) error {
+	timeout := cmp.Or(st.timeout, resolveTimeout)
+	tapAt := func(t Target) {
+		ev.At = []int{t.X, t.Y}
+		ev.Bounds = t.Bounds()
+	}
+	defer func() {
+		if st.verb != "wait_for" {
+			r.tree = nil
+		}
+	}()
+	switch st.verb {
+	case "tap", "long_press":
+		t, err := r.resolve(ctx, st.target, timeout)
+		if err != nil {
+			return err
+		}
+		tapAt(t)
+		if st.holdMS > 0 {
+			return r.a.DeviceInput(ctx, contract.DeviceInput{Kind: contract.InputLongPress, X: t.X, Y: t.Y, DurationMS: st.holdMS})
+		}
+		for i := range st.count {
+			if i > 0 {
+				time.Sleep(80 * time.Millisecond)
+			}
+			if err := r.a.DeviceInput(ctx, contract.DeviceInput{Kind: contract.InputTap, X: t.X, Y: t.Y}); err != nil {
+				return err
+			}
+		}
+		return nil
+	case "swipe":
+		var x1, y1, x2, y2 int
+		if st.from != nil {
+			f, err := r.resolve(ctx, *st.from, timeout)
+			if err != nil {
+				return err
+			}
+			to, err := r.resolve(ctx, *st.to, timeout)
+			if err != nil {
+				return err
+			}
+			x1, y1, x2, y2 = f.X, f.Y, to.X, to.Y
+		} else {
+			w, h, err := r.screenSize(ctx)
+			if err != nil {
+				return err
+			}
+			cx, cy, bw, bh := w/2, h/2, w, h
+			if len(st.target.sels) > 0 {
+				t, err := r.resolve(ctx, st.target, timeout)
+				if err != nil {
+					return err
+				}
+				cx, cy = t.X, t.Y
+				if t.Node != nil {
+					bw, bh = t.Node.Node.W, t.Node.Node.H
+				}
+			}
+			dx, dy := int(float64(bw)*st.distance/2), int(float64(bh)*st.distance/2)
+			switch st.dir {
+			case "up":
+				x1, y1, x2, y2 = cx, cy+dy, cx, cy-dy
+			case "down":
+				x1, y1, x2, y2 = cx, cy-dy, cx, cy+dy
+			case "left":
+				x1, y1, x2, y2 = cx+dx, cy, cx-dx, cy
+			case "right":
+				x1, y1, x2, y2 = cx-dx, cy, cx+dx, cy
+			}
+			x1, y1, x2, y2 = clamp(x1, w), clamp(y1, h), clamp(x2, w), clamp(y2, h)
+		}
+		ev.At = []int{x1, y1, x2, y2}
+		return r.a.DeviceInput(ctx, contract.DeviceInput{Kind: contract.InputSwipe, X: x1, Y: y1, X2: x2, Y2: y2, DurationMS: st.ms})
+	case "type":
+		ev.Chars = utf8.RuneCountInString(st.text)
+		if st.into != nil {
+			t, err := r.resolve(ctx, *st.into, timeout)
+			if err != nil {
+				return err
+			}
+			tapAt(t)
+			if err := r.a.DeviceInput(ctx, contract.DeviceInput{Kind: contract.InputTap, X: t.X, Y: t.Y}); err != nil {
+				return err
+			}
+		}
+		if err := r.a.DeviceInput(ctx, contract.DeviceInput{Kind: contract.InputText, Text: st.text}); err != nil {
+			return err
+		}
+		if st.submit {
+			return r.a.DeviceInput(ctx, contract.DeviceInput{Kind: contract.InputKey, Key: "ENTER"})
+		}
+		return nil
+	case "key":
+		if act, ok := deviceKeys[st.text]; ok {
+			return r.a.DeviceAction(ctx, act)
+		}
+		key := cmp.Or(inputKeys[st.text], strings.ToUpper(strings.ReplaceAll(st.text, "-", "_")))
+		return r.a.DeviceInput(ctx, contract.DeviceInput{Kind: contract.InputKey, Key: key})
+	case "back", "home", "recents":
+		return r.a.DeviceAction(ctx, deviceKeys[st.verb])
+	case "launch":
+		res, err := r.a.ADBRun(ctx, contract.ADBRunRequest{Cmd: "monkey -p " + st.text + " -c android.intent.category.LAUNCHER 1", TimeoutMS: 15000})
+		if err != nil {
+			return err
+		}
+		if res.ExitCode != 0 || strings.Contains(res.Output, "No activities found") {
+			return fmt.Errorf("%s is not installed or has no launcher activity", st.text)
+		}
+		return nil
+	case "open_url":
+		return r.a.OpenURL(ctx, st.text)
+	case "wait_for":
+		if len(st.target.sels) == 0 {
+			return r.sleep(ctx, time.Duration(st.ms)*time.Millisecond)
+		}
+		if !st.gone {
+			t, err := r.resolve(ctx, st.target, cmp.Or(st.timeout, waitTimeout))
+			if err == nil {
+				ev.Bounds = t.Bounds()
+			}
+			return err
+		}
+		until := earliest(r.s.opts.Now().Add(cmp.Or(st.timeout, waitTimeout)), r.deadline)
+		for {
+			r.tree = nil
+			h, err := r.ui(ctx)
+			if err != nil {
+				return err
+			}
+			if !slices.ContainsFunc(st.target.sels, func(s Selector) bool { return len(s.Match(h)) > 0 }) {
+				return nil
+			}
+			if r.s.opts.Now().Add(r.s.opts.Poll).After(until) {
+				return fmt.Errorf("%s is still on screen", st.target)
+			}
+			if err := r.sleep(ctx, r.s.opts.Poll); err != nil {
+				return err
+			}
+		}
+	}
+	return fmt.Errorf("unknown step %q", st.verb)
+}
+
+func earliest(a, b time.Time) time.Time {
+	if a.Before(b) {
+		return a
+	}
+	return b
+}
+
+func clamp(v, limit int) int { return min(max(v, 0), max(limit-1, 0)) }
+
+func (s *Server) do(ctx context.Context, c caller, in DoInput) *sdk.CallToolResult {
+	start := s.opts.Now()
+	steps, err := parseSteps(in.Steps)
+	if err != nil {
+		s.audit(c, "molo_do", "", "", start, err)
+		return errorResult(err.Error())
+	}
+	observe := cmp.Or(in.Observe, "diff")
+	if !slices.Contains([]string{"diff", "tree", "none"}, observe) {
+		s.audit(c, "molo_do", "", "", start, errors.New("bad observe"))
+		return errorResult(fmt.Sprintf("observe is diff, tree or none, not %q", observe))
+	}
+	if wait, ok := s.allow(s.limiter(c.token.ID).calls, len(steps)); !ok {
+		s.audit(c, "molo_do", "", "", start, errors.New("rate limited"))
+		return rateLimited(wait)
+	}
+	d, err := s.pick(ctx, in.Device)
+	if err != nil {
+		s.audit(c, "molo_do", "", "", start, err)
+		return errorResult(err.Error())
+	}
+	res, err := s.batch(ctx, c, d, in, steps, observe, start)
+	s.audit(c, "molo_do", "", d.ID, start, err)
+	return res
+}
+
+func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInput, steps []step, observe string, start time.Time) (*sdk.CallToolResult, error) {
+	r := &run{s: s, c: c, dev: d, task: clip(in.Task, maxTask)}
+	budget := start.Add(s.opts.Budget)
+	actor := c.actor()
+	note := clip(in.Note, maxNote)
+	call := s.opts.Activity.Publish(activity.Event{
+		Device: d.ID, Actor: actor, Type: activity.TypeCall, Tool: "molo_do", Task: r.task, Note: note, Status: activity.StatusRunning,
+	})
+	out := map[string]any{"ok": false, "completed": 0, "device": d.ID, "activityId": call.ID}
+	finish := func(status activity.Status, errText string, extra string) (*sdk.CallToolResult, error) {
+		s.opts.Activity.Publish(activity.Event{
+			Device: d.ID, Actor: actor, Type: activity.TypeCall, Tool: "molo_do", Task: r.task, Status: status,
+			Error: errText, MS: s.opts.Now().Sub(start).Milliseconds(),
+		})
+		var err error
+		if errText != "" {
+			err = errors.New(errText)
+		}
+		return jsonResult(status != activity.StatusOK, out, extra), err
+	}
+	if h := r.halted(); h != nil {
+		out["status"], out["hint"] = h.status, h.hint
+		return finish(statusOf(h), h.status, "")
+	}
+	a, err := s.agent(ctx, d, earliest(budget, start.Add(s.opts.WakeTimeout)))
+	if errors.Is(err, errWaking) {
+		out["status"], out["hint"] = "starting", "the device is waking up; call again in a few seconds"
+		return finish(activity.StatusFailed, "device starting", "")
+	}
+	if err != nil {
+		out["error"] = err.Error()
+		return finish(activity.StatusFailed, err.Error(), "")
+	}
+	r.a = a
+	timeout := defaultTimeout
+	if in.TimeoutMS > 0 {
+		timeout = time.Duration(in.TimeoutMS) * time.Millisecond
+	}
+	r.deadline = earliest(s.opts.Now().Add(timeout), budget)
+	ctx, cancel := context.WithDeadline(ctx, r.deadline.Add(2*time.Second))
+	defer cancel()
+
+	var before contract.UIHierarchy
+	if observe == "diff" {
+		if before, err = r.ui(ctx); err != nil {
+			out["error"] = "reading the screen: " + err.Error()
+			return finish(activity.StatusFailed, "reading the screen failed", "")
+		}
+	}
+	var failure error
+	for i, st := range steps {
+		if h := r.halted(); h != nil {
+			failure = h
+			out["failedStep"] = i + 1
+			break
+		}
+		ev := &activity.Step{Index: i + 1, Kind: st.verb, Selector: selectorOf(st)}
+		stepStart := s.opts.Now()
+		s.opts.Activity.Publish(activity.Event{
+			Device: d.ID, Actor: actor, Type: activity.TypeStep, Task: r.task, Note: st.note, Step: ev, Status: activity.StatusRunning,
+		})
+		err := r.exec(ctx, st, ev)
+		done := activity.Event{
+			Device: d.ID, Actor: actor, Type: activity.TypeStep, Task: r.task, Note: st.note, Step: ev,
+			Status: activity.StatusOK, MS: s.opts.Now().Sub(stepStart).Milliseconds(),
+		}
+		if err != nil {
+			done.Status, done.Error = activity.StatusFailed, err.Error()
+		}
+		s.opts.Activity.Publish(done)
+		if err != nil && st.optional && !isHalt(err) {
+			out["completed"] = out["completed"].(int) + 1
+			continue
+		}
+		if err != nil {
+			failure = err
+			out["failedStep"] = i + 1
+			break
+		}
+		out["completed"] = out["completed"].(int) + 1
+	}
+	var h *halt
+	switch {
+	case errors.As(failure, &h):
+		out["status"], out["hint"] = h.status, h.hint
+	case failure != nil:
+		out["error"] = failure.Error()
+		if errors.Is(failure, context.DeadlineExceeded) {
+			out["hint"] = "the batch ran out of time; split it or raise timeoutMs (≤50000)"
+		}
+	default:
+		out["ok"] = true
+	}
+	observed := ""
+	if observe != "none" {
+		r.tree = nil
+		octx, ocancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		after, err := r.ui(octx)
+		ocancel()
+		if err == nil {
+			formatted := mcpfmt.FormatUI(after, "", 0)
+			if observe == "diff" {
+				observed = mcpfmt.DiffUI(mcpfmt.FormatUI(before, "", 0), formatted)
+			} else {
+				observed = formatted.Text
+			}
+			observed = untrusted(observed)
+		}
+	}
+	switch {
+	case h != nil:
+		return finish(statusOf(h), h.status, observed)
+	case failure != nil:
+		return finish(activity.StatusFailed, failure.Error(), observed)
+	}
+	return finish(activity.StatusOK, "", observed)
+}
+
+func statusOf(h *halt) activity.Status {
+	if h.status == "stopped_by_owner" {
+		return activity.StatusStopped
+	}
+	return activity.StatusPaused
+}
+
+func isHalt(err error) bool {
+	var h *halt
+	return errors.As(err, &h)
+}
+
+func selectorOf(st step) string {
+	switch {
+	case st.into != nil:
+		return st.into.String()
+	case st.from != nil:
+		return st.from.String() + " -> " + st.to.String()
+	case st.target.point != nil || len(st.target.sels) > 0:
+		return st.target.String()
+	case st.verb == "launch", st.verb == "open_url", st.verb == "key":
+		return st.text
+	case st.dir != "":
+		return st.dir
+	}
+	return ""
+}

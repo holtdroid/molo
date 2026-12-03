@@ -51,6 +51,31 @@ func (q *Queries) BumpOwnerEpoch(ctx context.Context) error {
 	return err
 }
 
+const createMCPToken = `-- name: CreateMCPToken :exec
+INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at) VALUES (?, ?, ?, ?, ?, ?)
+`
+
+type CreateMCPTokenParams struct {
+	ID        string
+	Name      string
+	Preset    string
+	Hash      []byte
+	Hint      string
+	CreatedAt time.Time
+}
+
+func (q *Queries) CreateMCPToken(ctx context.Context, arg CreateMCPTokenParams) error {
+	_, err := q.db.ExecContext(ctx, createMCPToken,
+		arg.ID,
+		arg.Name,
+		arg.Preset,
+		arg.Hash,
+		arg.Hint,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const createOwner = `-- name: CreateOwner :exec
 INSERT INTO owner (id, handle, password_hash, created_at) VALUES (1, ?, ?, ?)
 `
@@ -114,6 +139,18 @@ type DeleteCounterParams struct {
 func (q *Queries) DeleteCounter(ctx context.Context, arg DeleteCounterParams) error {
 	_, err := q.db.ExecContext(ctx, deleteCounter, arg.Date, arg.Key)
 	return err
+}
+
+const deleteMCPToken = `-- name: DeleteMCPToken :execrows
+DELETE FROM mcp_tokens WHERE id = ?
+`
+
+func (q *Queries) DeleteMCPToken(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteMCPToken, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteMilestone = `-- name: DeleteMilestone :exec
@@ -190,6 +227,25 @@ func (q *Queries) GetIdentity(ctx context.Context) (MoloIdentity, error) {
 	return i, err
 }
 
+const getMCPTokenByHash = `-- name: GetMCPTokenByHash :one
+SELECT id, name, preset, hash, hint, created_at, last_used_at FROM mcp_tokens WHERE hash = ?
+`
+
+func (q *Queries) GetMCPTokenByHash(ctx context.Context, hash []byte) (McpToken, error) {
+	row := q.db.QueryRowContext(ctx, getMCPTokenByHash, hash)
+	var i McpToken
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Preset,
+		&i.Hash,
+		&i.Hint,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+	)
+	return i, err
+}
+
 const getOwner = `-- name: GetOwner :one
 SELECT id, handle, password_hash, epoch, created_at FROM owner WHERE id = 1
 `
@@ -243,6 +299,41 @@ func (q *Queries) ListCounterDays(ctx context.Context) ([]CounterDay, error) {
 	for rows.Next() {
 		var i CounterDay
 		if err := rows.Scan(&i.Date, &i.Key, &i.Value); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listMCPTokens = `-- name: ListMCPTokens :many
+SELECT id, name, preset, hash, hint, created_at, last_used_at FROM mcp_tokens ORDER BY created_at, id
+`
+
+func (q *Queries) ListMCPTokens(ctx context.Context) ([]McpToken, error) {
+	rows, err := q.db.QueryContext(ctx, listMCPTokens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []McpToken
+	for rows.Next() {
+		var i McpToken
+		if err := rows.Scan(
+			&i.ID,
+			&i.Name,
+			&i.Preset,
+			&i.Hash,
+			&i.Hint,
+			&i.CreatedAt,
+			&i.LastUsedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -420,6 +511,20 @@ type SubtractCounterParams struct {
 
 func (q *Queries) SubtractCounter(ctx context.Context, arg SubtractCounterParams) error {
 	_, err := q.db.ExecContext(ctx, subtractCounter, arg.Value, arg.Date, arg.Key)
+	return err
+}
+
+const useMCPToken = `-- name: UseMCPToken :exec
+UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?
+`
+
+type UseMCPTokenParams struct {
+	LastUsedAt *time.Time
+	ID         string
+}
+
+func (q *Queries) UseMCPToken(ctx context.Context, arg UseMCPTokenParams) error {
+	_, err := q.db.ExecContext(ctx, useMCPToken, arg.LastUsedAt, arg.ID)
 	return err
 }
 

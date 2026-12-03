@@ -254,6 +254,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/{id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live MCP activity on a device
+         * @description Kept in memory: recent events are replayed on connect, a restart loses them.
+         */
+        get: operations["deviceActivity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/agent-control": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getAgentControl"];
+        put?: never;
+        /** Pause, resume or stop MCP agents on a device */
+        post: operations["setAgentControl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/{id}/sleep": {
         parameters: {
             query?: never;
@@ -368,6 +405,38 @@ export interface paths {
         put: operations["setIntegrations"];
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listMcpTokens"];
+        put?: never;
+        post: operations["createMcpToken"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/tokens/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["revokeMcpToken"];
         options?: never;
         head?: never;
         patch?: never;
@@ -534,6 +603,33 @@ export interface components {
             /** Format: int64 */
             unlocked: number;
         };
+        Actor: {
+            /** @enum {string} */
+            kind: "agent" | "owner";
+            name: string;
+            /** @description id of the agent's MCP token */
+            token?: string;
+        };
+        AgentControl: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AgentControl.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            state: "running" | "paused" | "stopped";
+        };
+        AgentControlInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AgentControlInput.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            action: "pause" | "resume" | "stop";
+        };
         AuthStatus: {
             /**
              * Format: uri
@@ -566,6 +662,31 @@ export interface components {
             readonly $schema?: string;
             /** @description PublicKeyCredentialRequestOptions or ...CreationOptions in their JSON form */
             options: unknown;
+        };
+        CreateTokenInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/CreateTokenInput.json
+             */
+            readonly $schema?: string;
+            name: string;
+            /**
+             * @description assistant: look and act; viewer: look only. Defaults to assistant
+             * @enum {string}
+             */
+            preset?: "assistant" | "viewer";
+        };
+        CreatedToken: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/CreatedToken.json
+             */
+            readonly $schema?: string;
+            /** @description shown only now; the server keeps its hash */
+            secret: string;
+            token: components["schemas"]["Token"];
         };
         Device: {
             /**
@@ -638,6 +759,26 @@ export interface components {
              * @example https://example.com/errors/example
              */
             type: string;
+        };
+        Event: {
+            action?: string;
+            actor: components["schemas"]["Actor"];
+            /** Format: date-time */
+            at: string;
+            device: string;
+            error?: string;
+            /** Format: int64 */
+            id: number;
+            /** Format: int64 */
+            ms?: number;
+            note?: string;
+            /** @enum {string} */
+            status: "running" | "ok" | "failed" | "paused" | "stopped";
+            step?: components["schemas"]["Step"];
+            task?: string;
+            tool?: string;
+            /** @enum {string} */
+            type: "call" | "step" | "control";
         };
         FinishPasskeyLoginRequest: {
             /**
@@ -890,6 +1031,24 @@ export interface components {
             /** @description shortened ID for display */
             short?: string;
         };
+        Step: {
+            /** @description device pixels [x, y] of the touch */
+            at?: number[];
+            /** @description target element [x, y, w, h] in device pixels */
+            bounds?: number[];
+            /**
+             * Format: int64
+             * @description length of typed text; the text itself is never kept
+             */
+            chars?: number;
+            /**
+             * Format: int64
+             * @description 1-based position in the batch
+             */
+            index: number;
+            kind: string;
+            selector?: string;
+        };
         Support: {
             /** Format: int64 */
             oneTimeAt?: number;
@@ -926,6 +1085,19 @@ export interface components {
             sponsorsUrl: string;
             status?: components["schemas"]["SupportStatus"];
             tips: number[];
+        };
+        Token: {
+            capabilities: string[];
+            /** Format: date-time */
+            createdAt: string;
+            /** @description the secret's first and last characters */
+            hint: string;
+            id: string;
+            /** Format: date-time */
+            lastUsedAt?: string;
+            name: string;
+            /** @enum {string} */
+            preset: "assistant" | "viewer";
         };
         UseIdentityRequest: {
             /**
@@ -1490,6 +1662,119 @@ export interface operations {
             };
         };
     };
+    deviceActivity: {
+        parameters: {
+            query?: {
+                /** @description only events after this id */
+                since?: number;
+            };
+            header?: {
+                "Last-Event-ID"?: string;
+            };
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": {
+                        data: components["schemas"]["Event"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "activity";
+                        /** @description The event ID. */
+                        id?: number | string;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    }[];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAgentControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentControl"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setAgentControl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentControlInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentControl"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     sleepDevice: {
         parameters: {
             query?: never;
@@ -1722,6 +2007,97 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["State"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listMcpTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Token"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createMcpToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTokenInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreatedToken"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revokeMcpToken: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {
