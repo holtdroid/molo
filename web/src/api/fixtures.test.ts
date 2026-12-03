@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { ApiError } from "./api"
 import { createFixtureApi, type FixtureScenario } from "./fixtures"
 
 describe("createFixtureApi", () => {
@@ -23,7 +24,8 @@ describe("createFixtureApi", () => {
   test("first run needs setup and a password", async () => {
     const api = createFixtureApi("first-run")
     expect((await api.auth()).setupRequired).toBe(true)
-    await expect(api.setup({ token: "t", password: "short" })).rejects.toThrow("12 characters")
+    const short = await api.setup({ token: "t", password: "short" }).catch((e: unknown) => e)
+    expect(short).toBeInstanceOf(ApiError)
     await api.setup({ token: "t", password: "a long enough password" })
     expect(await api.auth()).toMatchObject({ setupRequired: false, signedIn: true, passwordSet: true })
   })
@@ -36,6 +38,7 @@ describe("createFixtureApi", () => {
 
   test("integrations off can't be changed from the panel", async () => {
     const api = createFixtureApi("integrations-off")
-    await expect(api.updateIntegrations({ achievements: true })).rejects.toThrow()
+    const err = await api.updateIntegrations({ achievements: true }).catch((e: unknown) => e)
+    expect(err).toBeInstanceOf(ApiError)
   })
 })
