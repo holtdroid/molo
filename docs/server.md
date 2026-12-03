@@ -13,7 +13,9 @@
 | `molo identity show` | Публичный ID сервера: из `MOLO_IDENTITY` или из sqlite |
 | `molo owner recover` | Ссылка `/recover#token=…` на час: новый пароль или passkey, все сессии выходят. Только sqlite |
 | `molo openapi` | OpenAPI UI API; `make openapi` пишет его в `web/openapi.json` |
+| `molo owner setup-link` | Новая ссылка `/setup#token=…` на 24 часа, пока владельца нет (прежние перестают работать); если владелец есть — ошибка. Только sqlite; её печатает `scripts/install.sh` |
 | `molo doctor [--json] [--slots N]` | Preflight хоста для устройств (см. «Doctor»); код выхода 1, если есть FAIL |
+| `molo health URL` | Код выхода 0, если URL ответил меньше 400 (редиректы не следуются), за 5 с; healthcheck контейнеров в distroless-образе без curl |
 
 ## Конфигурация
 
@@ -21,8 +23,14 @@
 
 | Ключ | По умолчанию | Что это |
 |---|---|---|
-| `listen` | `:8080` | Адрес HTTP-сервера |
-| `publicUrl` | `http://localhost:8080` | Адрес панели: RP ID для passkeys, ссылки setup/recover, флаг `Secure` у cookie |
+| `listen` | `:8080` | Адрес HTTP-сервера; с autocert на нём только HTTP-01 и редирект на `publicUrl` |
+| `publicUrl` | `http://localhost:8080` | Адрес панели: RP ID для passkeys, ссылки setup/recover, флаг `Secure` у cookie. С autocert — `https://<один из tls.autocert.domains>` |
+| `tls.listen` | `:8443` | Адрес HTTPS при autocert; должен отличаться от `listen` |
+| `tls.autocert.domains` (`MOLO_TLS__AUTOCERT__DOMAINS`) | — | Домены для сертификатов Let's Encrypt, в env через запятую; непустой список включает встроенный HTTPS. Только имена: без схемы, порта и `*` |
+| `tls.autocert.email` | — | Контакт для писем Let's Encrypt, необязателен |
+| `tls.autocert.cacheDir` | `/var/lib/molo/autocert` | Ключ аккаунта ACME и сертификаты (в томе с данными) |
+| `tls.autocert.directoryUrl` | — | Другой ACME-каталог (например, staging Let's Encrypt), только https; пусто — production Let's Encrypt |
+| `trustedProxies` (`MOLO_TRUSTED_PROXIES`) | — | CIDR или адреса обратных прокси, в env через запятую: только от них сервер верит `X-Forwarded-For` |
 | `sessionKey` | — | Не меньше 32 байт, литерал или `env:` / `file:`. Обязателен для sqlite: из него выводятся ключ cookie и ключ шифрования фразы Molo ID |
 | `sessionTtl` | `720h` | Срок сессии |
 | `database.type` | `memory` | `memory` или `sqlite` |
@@ -48,7 +56,7 @@
 - «Недавний вход» — не старше 5 минут: нужен для показа и замены фразы Molo ID, смены пароля, добавления и удаления passkey. Повторный вход тем же `login` или passkey его обновляет.
 - Каждый ответ несёт `Content-Security-Policy: frame-ancestors 'none'; base-uri 'self'; object-src 'none'`, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, при https-`publicUrl` ещё `Strict-Transport-Security`: панель с экраном устройства нельзя встроить в чужую страницу.
 - Изменяющие запросы (не GET/HEAD/OPTIONS) с чужого origin отклоняются с 403 (`http.CrossOriginProtection`: `Sec-Fetch-Site`, иначе `Origin` против `Host` и origin `publicUrl`), в том числе с соседних поддоменов, от которых SameSite=Lax не защищает. Запросы без этих заголовков (curl, CLI) проходят; `/mcp` исключён, там Bearer-токен, а не cookie.
-- Rate limit на setup, login и завершение passkey: 5 попыток подряд, потом одна в 12 секунд на IPv4-адрес или IPv6-сеть /64 (`x/time/rate`; клиенту обычно выдают целую /64, и смена адреса внутри неё лимит не обходит). IP — из соединения; доверия к `X-Forwarded-For` пока нет, так что за обратным прокси лимит общий на всех.
+- Rate limit на setup, login и завершение passkey: 5 попыток подряд, потом одна в 12 секунд на IPv4-адрес или IPv6-сеть /64 (`x/time/rate`; клиенту обычно выдают целую /64, и смена адреса внутри неё лимит не обходит). IP — из соединения, а если оно пришло с адреса из `trustedProxies` — самый правый адрес `X-Forwarded-For`, который сам не из `trustedProxies` (левые записи клиент может подделать). Без `trustedProxies` заголовок игнорируется, и за обратным прокси лимит общий на всех. Сработавший лимит пишет в лог `sign-in throttled` с этим адресом.
 - Нельзя удалить последний способ входа (единственный passkey без пароля).
 
 ## Molo ID (`moloid`, `internal/identity`)
@@ -161,17 +169,32 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 - состояния поверх экрана — чистая функция `screenPhase`/`overlayFor` в `web/src/lib/screen.ts` (тесты рядом); в режиме фикстур (`VITE_MOLO_API=fixtures`, по умолчанию в `vite dev`) экран не подключается и показывает «Preview mode»;
 - `make web-dev` проксирует `/api`, `/mcp` и `/d` (с WebSocket) на `MOLO_DEV_BACKEND`.
 
-## Деплой (`deploy/compose.yaml`, `images/Dockerfile`)
+## Деплой (`deploy/`, `images/Dockerfile`, `scripts/install.sh`)
 
-- Образ: distroless `static-debian12:nonroot` по digest, пользователь 65532, один бинарь `molo` с панелью; `linux/amd64` и `linux/arm64` (CI собирает оба). `make image` — локально.
-- Compose: `server` (порт `MOLO_PORT`, по умолчанию 8080; sqlite в томе `server-data`; `MOLO_SESSION_KEY` из secret-файла `session_key`) и `provider` (`docker.sock`, `group_add: DOCKER_GID` — группа сокета на хосте, `stat -c %g /var/run/docker.sock`; состояние в томе `provider-data`; только сеть `molo-devices`, куда же provider сажает контейнеры устройств). `MOLO_DEVICES__ANDROID`, `MOLO_IDENTITY` и `MOLO_INTEGRATIONS` — закомментированные примеры.
+Установка на VPS по шагам — [install.md](install.md).
+
+- Образ: distroless `static-debian12:nonroot` по digest, пользователь 65532, один бинарь `molo` с панелью; `linux/amd64` и `linux/arm64`. `make image` — локально.
+- Публикация (`.github/workflows/release.yml`): каждый push в `main` и тег `v*` сначала гоняет `ci.yml` (`make check`) как reusable workflow, затем собирает оба образа одним buildx (кросс-компиляция Go на `$BUILDPLATFORM`, без QEMU) и пушит `ghcr.io/holtdroid/molo:<полный sha>` и `:main`, на теге `vX.Y.Z` — ещё `:X.Y.Z` и `:latest` (у пре-релизов с `-` — без `latest`). Пуш — `GITHUB_TOKEN` с `packages: write` только в этом job; к образу прикладываются provenance (`mode=max`) и SBOM BuildKit. Attestations GitHub (`attest-build-provenance`) не используются: в приватном репозитории без Enterprise их нет. Пока репозиторий приватный, пакет тоже приватный, и на VPS нужен `docker login ghcr.io` с токеном `read:packages`. `ci.yml` на PR дополнительно собирает образ для двух архитектур без пуша.
+- Compose (`deploy/compose.yaml`): `server` и `provider` из образа `MOLO_IMAGE` (по умолчанию `ghcr.io/holtdroid/molo:latest`; `build:` остаётся для разработки). Значения — из `deploy/.env` (все переменные с пояснениями — `deploy/.env.example`); без `MOLO_PUBLIC_URL` compose не стартует.
+  - `server`: `MOLO_BIND:MOLO_HTTP_PORT` (по умолчанию `0.0.0.0:80`) → `:8080`; оверлей `compose.tls.yaml` (включается `COMPOSE_FILE=compose.yaml:compose.tls.yaml`) добавляет `MOLO_HTTPS_PORT` (443) → `:8443`. Внутри контейнера порты непривилегированные, `CAP_NET_BIND_SERVICE` не нужен. sqlite и кэш autocert — в томе `server-data`, `MOLO_SESSION_KEY` — secret-файл `session_key` (без него `docker compose up` падает на монтировании, пустой или короткий ключ — ошибка сервера с подсказкой `openssl rand -hex 32 > session_key`). В compose прокинуты `MOLO_TLS__AUTOCERT__*`, `MOLO_TRUSTED_PROXIES`, `MOLO_DEVICES__ANDROID`, `MOLO_INTEGRATIONS`, `MOLO_LOG_LEVEL`; `MOLO_IDENTITY` — закомментированный пример.
+  - `provider`: `docker.sock`, `group_add: DOCKER_GID` (группа сокета на хосте), состояние в томе `provider-data`, только сеть `molo-devices`, куда же он сажает контейнеры устройств.
+  - healthcheck обоих — `molo health` (`server`: `http://127.0.0.1:8080/api/v1/server`, с autocert это редирект 308 — тоже здоров; `provider`: `/v1/capabilities`); `server` ждёт здорового `provider`. Логи — `json-file`, 10 МБ × 5 файлов на контейнер.
+- `scripts/install.sh` (запускать на хосте из клона репозитория, лучше от root): проверяет Docker и compose-плагин (сам Docker не ставит), пишет `deploy/.env` из `.env.example` и флагов (`--domain`/`--email` — autocert, `--public-url`, `--trusted-proxies`, `--bind`, `--port`, `--slots`, `--image` или `MOLO_IMAGE`), `DOCKER_GID`, генерирует `session_key` (`/dev/urandom`, от root — владелец 65532 и `0400`), тянет образ, если его нет локально, копирует из него бинарь и запускает `molo doctor` на хосте (FAIL останавливает, `--skip-doctor` — нет), `docker compose up -d --no-build`, ждёт healthy и печатает ссылку из `molo owner setup-link`. Повторный запуск идемпотентен: `session_key` не трогается никогда (из него выводятся cookie и ключ фразы Molo ID), в `.env` меняются только переданные флагами значения и `DOCKER_GID`.
+
+Вручную:
 
 ```sh
 cd deploy
-openssl rand -hex 32 > session_key
-DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d
-docker compose logs server | grep "setup link"
+cp .env.example .env               # MOLO_PUBLIC_URL, домен или прокси, DOCKER_GID
+openssl rand -hex 32 > session_key && sudo chown 65532:65532 session_key && sudo chmod 400 session_key
+docker compose up -d
+docker compose exec server molo owner setup-link
 ```
+
+### HTTPS
+
+- **Встроенный (autocert)**: `tls.autocert.domains` включает `golang.org/x/crypto/acme/autocert` с Let's Encrypt (`AcceptTOS` — включение autocert означает согласие с Subscriber Agreement). На `listen` (:8080, снаружи 80) — ответы HTTP-01 для разрешённых доменов (для чужого `Host` — 403) и 308 на `publicUrl` с тем же путём для всего остального (адрес берётся из `publicUrl`, а не из `Host`, так что открытого редиректа нет); на `tls.listen` (:8443, снаружи 443) — HTTPS с TLS 1.2+, h2 и TLS-ALPN-01. Сертификат выпускается при первом TLS-рукопожатии с нужным SNI и продлевается сам; запросы с другим SNI или без него отклоняются без обращения к ACME. HSTS включается сам, раз `publicUrl` https.
+- **Свой обратный прокси** (Caddy, nginx, Traefik): autocert выключен, `MOLO_BIND=127.0.0.1` и `MOLO_HTTP_PORT=8080` (или своя сеть Docker), `publicUrl` — внешний https-адрес, `trustedProxies` — адреса прокси, как их видит контейнер (для прокси на хосте — шлюз сети Docker, например `172.16.0.0/12`). Прокси должен добавлять `X-Forwarded-For` и пропускать WebSocket (`/d/{id}/agent/*`) и SSE без буферизации.
 
 `deploy/compose.e2e.yaml` — оверлей для `scripts/e2e-lima.sh`, см. [e2e.md](e2e.md). E2e на настоящем redroid в Lima-VM проверяет эту же связку `server` + `provider`: устройство на контракте Device (wake отвечает `starting`, затем `running` за ~8–9 с), прокси к агенту (SSE `/v1/status`, WebSocket `/display/scrcpy`, 403 для `/v1/adb/run` и DevTools), сохранность `/data` между sleep и wake, reconcile always-on устройства после рестарта контейнера сервера (снова `running` через ~8 с). Последний прогон (2026-12-03, holtdroid `10d9b435a888`): `TestSmoke` — 36,5 с.
 
@@ -212,7 +235,8 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 
 - Снапшоты устройств (провайдеры holtdroid пока отвечают 501), eco/idle и расписания, кэш устройств в sqlite.
 - Маршруты агента для нативных клиентов, звук экрана в панели.
-- `doctor` как публичная библиотека holtdroid (сейчас — `internal/doctor` в molo), проверка autocert, reflink и systemd-юнит, запускающий `doctor` при загрузке.
+- `doctor` как публичная библиотека holtdroid (сейчас — `internal/doctor` в molo), проверка DNS-записи домена autocert, reflink и systemd-юнит, запускающий `doctor` при загрузке.
+- Установщик не ставит Docker и модули ядра сам, не настраивает файрвол; DNS-01 и wildcard-сертификаты; `X-Forwarded-Proto`/`Forwarded` не читаются (схема — из `publicUrl`).
 - MCP за пределами MVP: `molo_skill`, подтверждения, список запрета, веб/CDP, capabilities кроме `screen` и `input`, журнал активности в sqlite, stdio-мост.
 - Слияние ID в Hub (`POST /v1/merges`), удаление и экспорт данных в Hub, relay, проверка обновлений; счётчики уведомлений, экрана, MCP, навыков и снапшотов — вместе с этими функциями.
-- Litestream, autocert, pairing, публикация образа.
+- Litestream, pairing; подписанные теги образа (cosign) и проверка обновлений.

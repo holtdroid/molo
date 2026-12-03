@@ -89,6 +89,7 @@ func (h *harness) setupToken() string {
 type browser struct {
 	h       *harness
 	ip      string
+	xff     string
 	cookies map[string]*http.Cookie
 	auth    virtualwebauthn.Authenticator
 	creds   []virtualwebauthn.Credential
@@ -107,6 +108,9 @@ func (b *browser) do(method, path string, body any) *httptest.ResponseRecorder {
 	}
 	r := httptest.NewRequest(method, path, raw)
 	r.RemoteAddr = b.ip + ":4000"
+	if b.xff != "" {
+		r.Header.Set("X-Forwarded-For", b.xff)
+	}
 	if body != nil {
 		r.Header.Set("Content-Type", "application/json")
 	}

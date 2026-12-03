@@ -69,8 +69,10 @@ molo/
 │  └─ vendor/device-screen/   @holtdroid/device-screen из Go-модуля holtdroid (make device-screen, коммитится)
 ├─ deploy/
 │  ├─ compose.yaml            molo-server + molo-provider; образы holtdroid-session/redroid по тегу из go.mod
-│  └─ install.sh              однострочный установщик для VPS (Docker, модули ядра, compose, doctor)
+│  ├─ compose.tls.yaml        публикация HTTPS при autocert
+│  └─ .env.example            все переменные деплоя
 ├─ images/Dockerfile          distroless, один бинарь molo, non-root
+├─ scripts/install.sh         установщик для VPS из клона: .env, session_key, doctor из образа, compose up (Docker и модули ядра не ставит)
 ├─ docs/, design/             план, решения, дизайн (как сейчас)
 └─ mise.toml, Makefile        make check = golangci-lint + go test -race + tsc + oxlint + oxfmt + проверка тегов
 ```

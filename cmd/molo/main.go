@@ -48,7 +48,7 @@ func main() {
 	root.PersistentFlags().StringVar(&c.logLevel, "log-level", envOr("MOLO_LOG_LEVEL", "info"), "debug, info, warn or error")
 	root.PersistentFlags().StringVar(&c.logFormat, "log-format", envOr("MOLO_LOG_FORMAT", "json"), "json or text")
 
-	root.AddCommand(serverCmd(&c), devCmd(&c), providerCmd(&c), doctorCmd(), identityCmd(&c), ownerCmd(&c), openapiCmd())
+	root.AddCommand(serverCmd(&c), devCmd(&c), providerCmd(&c), doctorCmd(), healthCmd(), identityCmd(&c), ownerCmd(&c), openapiCmd())
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := root.ExecuteContext(ctx)
@@ -146,30 +146,42 @@ func serve(ctx context.Context, cfg config.Config) error {
 		return err
 	}
 	go app.Run(ctx)
-	slog.Info("molo server listening", "addr", cfg.Listen, "publicUrl", cfg.PublicURL, "database", cfg.Database.Type)
-	return listenAndServe(ctx, cfg.Listen, app.Handler())
+	srvs := server.HTTPServers(cfg, app.Handler())
+	if cfg.Autocert() {
+		slog.Info("molo server listening", "http", cfg.Listen, "https", cfg.TLS.Listen, "domains", cfg.TLS.Autocert.Domains,
+			"publicUrl", cfg.PublicURL, "database", cfg.Database.Type)
+	} else {
+		slog.Info("molo server listening", "addr", cfg.Listen, "publicUrl", cfg.PublicURL, "database", cfg.Database.Type,
+			"trustedProxies", len(cfg.TrustedProxies))
+	}
+	return listenAndServe(ctx, srvs...)
 }
 
-func listenAndServe(ctx context.Context, addr string, h http.Handler) error {
-	srv := &http.Server{
-		Addr:              addr,
-		Handler:           h,
-		ReadHeaderTimeout: 10 * time.Second,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
+func listenAndServe(ctx context.Context, srvs ...*http.Server) error {
+	errc := make(chan error, len(srvs))
+	for _, srv := range srvs {
+		srv.BaseContext = func(net.Listener) context.Context { return ctx }
+		go func() {
+			if srv.TLSConfig != nil {
+				errc <- srv.ListenAndServeTLS("", "")
+			} else {
+				errc <- srv.ListenAndServe()
+			}
+		}()
 	}
-	errc := make(chan error, 1)
-	go func() { errc <- srv.ListenAndServe() }()
+	var err error
 	select {
-	case err := <-errc:
-		return err
+	case err = <-errc:
 	case <-ctx.Done():
 	}
 	shutdown, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	if err := srv.Shutdown(shutdown); err != nil && !errors.Is(err, http.ErrServerClosed) {
-		return err
+	for _, srv := range srvs {
+		if serr := srv.Shutdown(shutdown); serr != nil && !errors.Is(serr, http.ErrServerClosed) && err == nil {
+			err = serr
+		}
 	}
-	return nil
+	return err
 }
 
 func providerCmd(c *common) *cobra.Command {
@@ -190,7 +202,7 @@ func providerCmd(c *common) *cobra.Command {
 				return err
 			}
 			slog.Info("molo provider listening", "addr", dcfg.Listen, "image", dcfg.Image, "slots", dcfg.Slots)
-			return listenAndServe(cmd.Context(), dcfg.Listen, h)
+			return listenAndServe(cmd.Context(), &http.Server{Addr: dcfg.Listen, Handler: h, ReadHeaderTimeout: 10 * time.Second})
 		},
 	}
 }

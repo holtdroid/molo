@@ -6,8 +6,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -29,18 +31,32 @@ const (
 )
 
 type Config struct {
-	Listen       string        `koanf:"listen"`
-	PublicURL    string        `koanf:"publicurl"`
-	SessionKey   string        `koanf:"sessionkey"`
-	SessionTTL   time.Duration `koanf:"sessionttl"`
-	Database     Database      `koanf:"database"`
-	Identity     string        `koanf:"identity"`
-	Integrations string        `koanf:"integrations"`
-	Hub          Endpoint      `koanf:"hub"`
-	Relay        Endpoint      `koanf:"relay"`
-	Secrets      Secrets       `koanf:"secrets"`
-	Provider     Provider      `koanf:"provider"`
-	Devices      Devices       `koanf:"devices"`
+	Listen         string        `koanf:"listen"`
+	PublicURL      string        `koanf:"publicurl"`
+	SessionKey     string        `koanf:"sessionkey"`
+	SessionTTL     time.Duration `koanf:"sessionttl"`
+	Database       Database      `koanf:"database"`
+	Identity       string        `koanf:"identity"`
+	Integrations   string        `koanf:"integrations"`
+	Hub            Endpoint      `koanf:"hub"`
+	Relay          Endpoint      `koanf:"relay"`
+	Secrets        Secrets       `koanf:"secrets"`
+	Provider       Provider      `koanf:"provider"`
+	Devices        Devices       `koanf:"devices"`
+	TLS            TLS           `koanf:"tls"`
+	TrustedProxies []string      `koanf:"trustedproxies"`
+}
+
+type TLS struct {
+	Listen   string   `koanf:"listen"`
+	Autocert Autocert `koanf:"autocert"`
+}
+
+type Autocert struct {
+	Domains      []string `koanf:"domains"`
+	Email        string   `koanf:"email"`
+	CacheDir     string   `koanf:"cachedir"`
+	DirectoryURL string   `koanf:"directoryurl"`
 }
 
 type Devices struct {
@@ -69,18 +85,22 @@ type Endpoint struct {
 
 func Defaults() map[string]any {
 	return map[string]any{
-		"listen":          ":8080",
-		"publicurl":       "http://localhost:8080",
-		"sessionttl":      "720h",
-		"database.type":   DatabaseMemory,
-		"database.path":   "/var/lib/molo/molo.db",
-		"integrations":    IntegrationsOn,
-		"hub.url":         "https://hub.molo.example.dev",
-		"relay.url":       "https://relay.molo.example.dev",
-		"provider.listen": ":8081",
-		"devices.android": "16",
+		"listen":                ":8080",
+		"publicurl":             "http://localhost:8080",
+		"sessionttl":            "720h",
+		"database.type":         DatabaseMemory,
+		"database.path":         "/var/lib/molo/molo.db",
+		"integrations":          IntegrationsOn,
+		"hub.url":               "https://hub.molo.example.dev",
+		"relay.url":             "https://relay.molo.example.dev",
+		"provider.listen":       ":8081",
+		"devices.android":       "16",
+		"tls.listen":            ":8443",
+		"tls.autocert.cachedir": "/var/lib/molo/autocert",
 	}
 }
+
+var listKeys = []string{"trustedproxies", "tls.autocert.domains"}
 
 var envAliases = map[string]string{
 	"huburl":   "hub.url",
@@ -123,7 +143,11 @@ func Load(path string) (Config, error) {
 	err := k.Load(env.Provider(".", env.Opt{
 		Prefix: EnvPrefix,
 		TransformFunc: func(key, value string) (string, any) {
-			return EnvKey(key), value
+			key = EnvKey(key)
+			if slices.Contains(listKeys, key) {
+				return key, splitList(value)
+			}
+			return key, value
 		},
 	}), nil)
 	if err != nil {
@@ -145,7 +169,7 @@ func (c Config) Validate() error {
 			errs = append(errs, errors.New("database.path is required for sqlite"))
 		}
 		if c.SessionKey == "" {
-			errs = append(errs, errors.New("sessionKey (MOLO_SESSION_KEY) is required with database.type sqlite"))
+			errs = append(errs, errors.New("sessionKey (MOLO_SESSION_KEY) is required with database.type sqlite: generate one with `openssl rand -hex 32 > session_key`"))
 		}
 	default:
 		errs = append(errs, fmt.Errorf("database.type must be memory or sqlite, not %q", c.Database.Type))
@@ -159,7 +183,90 @@ func (c Config) Validate() error {
 	if c.SessionTTL <= 0 {
 		errs = append(errs, errors.New("sessionTtl must be positive"))
 	}
+	if _, err := c.TrustedProxyPrefixes(); err != nil {
+		errs = append(errs, err)
+	}
+	if c.Autocert() {
+		errs = append(errs, c.validateAutocert()...)
+	}
 	return errors.Join(errs...)
+}
+
+func (c Config) Autocert() bool { return len(c.TLS.Autocert.Domains) > 0 }
+
+func (c Config) validateAutocert() []error {
+	var errs []error
+	for _, d := range c.TLS.Autocert.Domains {
+		if !validDomain(d) {
+			errs = append(errs, fmt.Errorf("tls.autocert.domains: %q is not a domain name (no scheme, port or wildcard)", d))
+		}
+	}
+	u, err := url.Parse(c.PublicURL)
+	if err == nil && (u.Scheme != "https" || !slices.Contains(c.TLS.Autocert.Domains, strings.ToLower(u.Hostname()))) {
+		errs = append(errs, fmt.Errorf("publicUrl must be https://<one of tls.autocert.domains> with autocert, not %q", c.PublicURL))
+	}
+	if c.TLS.Autocert.CacheDir == "" {
+		errs = append(errs, errors.New("tls.autocert.cacheDir is required with autocert"))
+	}
+	if c.TLS.Listen == "" || c.TLS.Listen == c.Listen {
+		errs = append(errs, errors.New("tls.listen must be set and differ from listen with autocert"))
+	}
+	if d := c.TLS.Autocert.DirectoryURL; d != "" {
+		if u, err := url.Parse(d); err != nil || u.Scheme != "https" || u.Host == "" {
+			errs = append(errs, fmt.Errorf("tls.autocert.directoryUrl must be an https URL, not %q", d))
+		}
+	}
+	return errs
+}
+
+func validDomain(d string) bool {
+	if d == "" || len(d) > 253 || d != strings.ToLower(d) || !strings.Contains(d, ".") {
+		return false
+	}
+	if _, err := netip.ParseAddr(d); err == nil {
+		return false
+	}
+	for label := range strings.SplitSeq(d, ".") {
+		if label == "" || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
+			return false
+		}
+		for _, r := range label {
+			if (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '-' {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// TrustedProxyPrefixes parses trustedProxies; a bare address is its own /32
+// or /128.
+func (c Config) TrustedProxyPrefixes() ([]netip.Prefix, error) {
+	out := make([]netip.Prefix, 0, len(c.TrustedProxies))
+	for _, s := range c.TrustedProxies {
+		s = strings.TrimSpace(s)
+		if p, err := netip.ParsePrefix(s); err == nil {
+			out = append(out, p.Masked())
+			continue
+		}
+		a, err := netip.ParseAddr(s)
+		if err != nil {
+			return nil, fmt.Errorf("trustedProxies: %q is not a CIDR or an IP address", s)
+		}
+		a = a.Unmap()
+		out = append(out, netip.PrefixFrom(a, a.BitLen()))
+	}
+	return out, nil
+}
+
+func splitList(v string) []string {
+	var out []string
+	for s := range strings.SplitSeq(v, ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 // Registry resolves env:, file: and, with secrets.openbao.address set,

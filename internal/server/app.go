@@ -43,10 +43,12 @@ type AppOptions struct {
 	HubHTTP *http.Client
 }
 
+const sessionKeyHint = "generate one with `openssl rand -hex 32 > session_key`"
+
 func SessionKey(ctx context.Context, cfg config.Config, logger *slog.Logger) ([]byte, error) {
 	if cfg.SessionKey == "" {
 		if cfg.Database.Type == config.DatabaseSQLite {
-			return nil, errors.New("sessionKey is required with database.type sqlite")
+			return nil, errors.New("sessionKey is required with database.type sqlite: " + sessionKeyHint)
 		}
 		logger.Warn("no sessionKey: using a random one, sign-ins end when the server restarts")
 		key := make([]byte, 32)
@@ -55,10 +57,10 @@ func SessionKey(ctx context.Context, cfg config.Config, logger *slog.Logger) ([]
 	}
 	v, err := config.Resolve(ctx, cfg.Registry(), cfg.SessionKey)
 	if err != nil {
-		return nil, fmt.Errorf("sessionKey: %w", err)
+		return nil, fmt.Errorf("sessionKey: %w (%s)", err, sessionKeyHint)
 	}
 	if len(v) < 32 {
-		return nil, errors.New("sessionKey: needs at least 32 bytes")
+		return nil, errors.New("sessionKey: needs at least 32 bytes (" + sessionKeyHint + ")")
 	}
 	return []byte(v), nil
 }
@@ -94,6 +96,10 @@ func OpenApp(ctx context.Context, cfg config.Config, opts AppOptions) (*App, err
 }
 
 func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, key []byte) (*App, error) {
+	proxies, err := cfg.TrustedProxyPrefixes()
+	if err != nil {
+		return nil, err
+	}
 	own, err := owner.New(d, owner.Options{PublicURL: cfg.PublicURL, SessionKey: key, SessionTTL: cfg.SessionTTL, Now: opts.Now})
 	if err != nil {
 		return nil, err
@@ -143,7 +149,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	srv = New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
-		Tokens: toks, Activity: act, MCP: agents.Handler(),
+		Tokens: toks, Activity: act, MCP: agents.Handler(), Proxies: proxies,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {

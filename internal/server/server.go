@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"slices"
 	"strings"
 	"time"
 
@@ -43,6 +44,7 @@ type Options struct {
 	Hub          *hub.Client
 	Reminders    *reminders.Store
 	Limiter      *owner.Limiter
+	Proxies      []netip.Prefix
 	Tokens       *tokens.Store
 	Activity     *activity.Hub
 	MCP          http.Handler
@@ -124,7 +126,7 @@ func (s *Server) withRequest(next http.Handler) http.Handler {
 		if strings.HasPrefix(s.opts.Origin, "https://") {
 			h.Set("Strict-Transport-Security", "max-age=31536000")
 		}
-		info := requestInfo{ip: clientKey(r.RemoteAddr)}
+		info := requestInfo{ip: clientKey(clientAddr(r, s.opts.Proxies))}
 		if c, err := r.Cookie(owner.CookieName); err == nil {
 			info.cookie = c.Value
 		}
@@ -132,13 +134,43 @@ func (s *Server) withRequest(next http.Handler) http.Handler {
 	})
 }
 
-// clientKey is the rate-limit key of a remote address: the address for
-// IPv4, its /64 for IPv6, where one client holds the whole prefix.
-func clientKey(remote string) string {
-	host, _, err := net.SplitHostPort(remote)
+// clientAddr is the connection's address or, when that is a trusted proxy,
+// the rightmost X-Forwarded-For entry that is not one.
+func clientAddr(r *http.Request, proxies []netip.Prefix) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
-		host = remote
+		host = r.RemoteAddr
 	}
+	addr, err := netip.ParseAddr(host)
+	if err != nil || !trusted(addr.Unmap(), proxies) {
+		return host
+	}
+	hops := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for _, raw := range slices.Backward(hops) {
+		hop, err := netip.ParseAddr(strings.TrimSpace(raw))
+		if err != nil {
+			return host
+		}
+		host = hop.Unmap().String()
+		if !trusted(hop.Unmap(), proxies) {
+			break
+		}
+	}
+	return host
+}
+
+func trusted(a netip.Addr, proxies []netip.Prefix) bool {
+	for _, p := range proxies {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// clientKey is the rate-limit key of an address: the address for IPv4, its
+// /64 for IPv6, where one client holds the whole prefix.
+func clientKey(host string) string {
 	addr, err := netip.ParseAddr(host)
 	if err != nil {
 		return host
@@ -178,7 +210,8 @@ func (s *Server) recentSession(ctx context.Context) (owner.Session, error) {
 }
 
 func (s *Server) throttle(ctx context.Context) error {
-	if !s.opts.Limiter.Allow(request(ctx).ip) {
+	if ip := request(ctx).ip; !s.opts.Limiter.Allow(ip) {
+		s.opts.Logger.Warn("sign-in throttled", "client", ip)
 		return huma.Error429TooManyRequests("too many attempts, wait a minute")
 	}
 	return nil

@@ -72,6 +72,44 @@ func TestLoad(t *testing.T) {
 			}
 		}, true},
 		{"missing file", filepath.Join(dir, "nope.yaml"), nil, nil, false},
+		{"autocert", "", map[string]string{
+			"MOLO_PUBLIC_URL": "https://molo.example.com", "MOLO_TLS__AUTOCERT__DOMAINS": "molo.example.com, www.example.com",
+			"MOLO_TLS__AUTOCERT__EMAIL": "owner@example.com",
+		}, func(t *testing.T, c Config) {
+			a := c.TLS.Autocert
+			if !c.Autocert() || len(a.Domains) != 2 || a.Domains[1] != "www.example.com" || a.Email != "owner@example.com" ||
+				a.CacheDir != "/var/lib/molo/autocert" || c.TLS.Listen != ":8443" {
+				t.Fatalf("%+v", c.TLS)
+			}
+		}, true},
+		{"autocert off by default", "", nil, func(t *testing.T, c Config) {
+			if c.Autocert() || len(c.TrustedProxies) != 0 {
+				t.Fatalf("%+v", c)
+			}
+		}, true},
+		{"autocert needs https public url", "", map[string]string{
+			"MOLO_PUBLIC_URL": "http://molo.example.com", "MOLO_TLS__AUTOCERT__DOMAINS": "molo.example.com",
+		}, nil, false},
+		{"autocert public url outside domains", "", map[string]string{
+			"MOLO_PUBLIC_URL": "https://other.example.com", "MOLO_TLS__AUTOCERT__DOMAINS": "molo.example.com",
+		}, nil, false},
+		{"autocert bad domain", "", map[string]string{
+			"MOLO_PUBLIC_URL": "https://molo.example.com", "MOLO_TLS__AUTOCERT__DOMAINS": "molo.example.com,*.example.com",
+		}, nil, false},
+		{"autocert same listen", "", map[string]string{
+			"MOLO_PUBLIC_URL": "https://molo.example.com", "MOLO_TLS__AUTOCERT__DOMAINS": "molo.example.com", "MOLO_TLS__LISTEN": ":8080",
+		}, nil, false},
+		{"autocert http directory", "", map[string]string{
+			"MOLO_PUBLIC_URL": "https://molo.example.com", "MOLO_TLS__AUTOCERT__DOMAINS": "molo.example.com",
+			"MOLO_TLS__AUTOCERT__DIRECTORY_URL": "http://acme.example.com/dir",
+		}, nil, false},
+		{"trusted proxies", "", map[string]string{"MOLO_TRUSTED_PROXIES": "172.16.0.0/12, 10.0.0.1,fd00::/8"}, func(t *testing.T, c Config) {
+			p, err := c.TrustedProxyPrefixes()
+			if err != nil || len(p) != 3 || p[1].String() != "10.0.0.1/32" || p[2].String() != "fd00::/8" {
+				t.Fatalf("%v %v", p, err)
+			}
+		}, true},
+		{"bad trusted proxy", "", map[string]string{"MOLO_TRUSTED_PROXIES": "proxy.example.com"}, nil, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -122,5 +160,29 @@ func TestResolve(t *testing.T) {
 				t.Fatalf("Resolve = %q, %v", got, err)
 			}
 		})
+	}
+}
+
+func TestValidDomain(t *testing.T) {
+	tests := []struct {
+		in string
+		ok bool
+	}{
+		{"molo.example.com", true},
+		{"a-b.example.com", true},
+		{"localhost", false},
+		{"Molo.example.com", false},
+		{"molo.example.com:443", false},
+		{"https://molo.example.com", false},
+		{"*.example.com", false},
+		{"-a.example.com", false},
+		{"a..example.com", false},
+		{"192.0.2.1", false},
+		{"", false},
+	}
+	for _, tt := range tests {
+		if got := validDomain(tt.in); got != tt.ok {
+			t.Errorf("validDomain(%q) = %v", tt.in, got)
+		}
 	}
 }

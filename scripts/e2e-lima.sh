@@ -66,7 +66,7 @@ compose() {
   gid="$(vm stat -c %g /var/run/docker.sock)"
   vm env \
     MOLO_IMAGE=molo:e2e \
-    MOLO_PORT="$PORT" \
+    MOLO_HTTP_PORT="$PORT" \
     MOLO_PUBLIC_URL="http://localhost:$PORT" \
     MOLO_SLOTS="${MOLO_SLOTS:-1}" \
     MOLO_E2E_SESSION_IMAGE="${SESSION_IMAGE:-unused}" \
