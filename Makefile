@@ -1,34 +1,50 @@
 GO      ?= go
+BUN     ?= bun
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build openapi sqlc check test lint fmt dev clean
+.PHONY: all build web web-dev openapi sqlc check test lint fmt dev clean
 
 all: build
 
-build:
+node_modules: package.json web/package.json bun.lock
+	$(BUN) install --frozen-lockfile && touch node_modules
+
+web: node_modules
+	$(BUN) run --cwd web build
+
+web-dev: node_modules
+	$(BUN) run --cwd web dev
+
+build: web
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/molo ./cmd/molo
 
-openapi:
+openapi: node_modules
 	$(GO) run ./cmd/molo openapi > web/openapi.json
+	$(BUN) run --cwd web openapi
 
 sqlc:
 	cd internal/db && sqlc generate
 
-test:
+test: node_modules
 	$(GO) test -race ./...
+	cd web && $(BUN) test
 
-lint:
+lint: node_modules
 	golangci-lint run ./...
+	$(BUN) run typecheck
+	$(BUN) run lint
+	$(BUN) run fmt:check
 
-fmt:
+fmt: node_modules
 	golangci-lint fmt ./...
+	$(BUN) run fmt
 
 check: openapi sqlc lint test build
-	git diff --exit-code -- web/openapi.json internal/db
+	git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts internal/db
 
 dev:
 	$(GO) run ./cmd/molo dev --log-format text
 
 clean:
-	rm -rf bin
+	rm -rf bin web/dist
