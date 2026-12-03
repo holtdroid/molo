@@ -66,11 +66,11 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, tokens: tokens.New(d, nil), hub: activity.New(0, nil), agent: &recorder{}}
+	e := &env{t: t, tokens: tokens.New(d, nil, nil), hub: activity.New(0, nil), agent: &recorder{}}
 	e.devices = devices.New(contract.NewProviderClient(base, nil), devices.Options{})
 	srv := mcp.New(mcp.Options{
 		Tokens: e.tokens, Devices: e.devices, Activity: e.hub, Poll: 10 * time.Millisecond, HTTP: &http.Client{Transport: e.agent},
-		OnWake: func(context.Context, devices.Device) { e.woken++ },
+		OnWake: func(context.Context, devices.Device, devices.Device) { e.woken++ },
 	})
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)

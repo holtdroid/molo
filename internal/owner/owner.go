@@ -203,6 +203,9 @@ func (s *Service) useToken(ctx context.Context, q *db.Queries, tok string, handl
 		if err := q.BumpOwnerEpoch(ctx); err != nil {
 			return err
 		}
+		if err := s.markReset(ctx, q); err != nil {
+			return err
+		}
 	}
 	return q.DeleteOwnerTokens(ctx, db.DeleteOwnerTokensParams{Kind: kind, ExpiresAt: s.now()})
 }
@@ -271,12 +274,40 @@ func (s *Service) ChangePassword(ctx context.Context, sess Session, password str
 		if err := q.SetOwnerPassword(ctx, &hash); err != nil {
 			return err
 		}
+		if err := s.markReset(ctx, q); err != nil {
+			return err
+		}
 		return q.BumpOwnerEpoch(ctx)
 	})
 	if err != nil {
 		return Session{}, err
 	}
 	return s.newSession(ctx)
+}
+
+const resetKey = "owner.credentials_reset_at"
+
+func (s *Service) markReset(ctx context.Context, q *db.Queries) error {
+	return q.PutSetting(ctx, db.PutSettingParams{Key: resetKey, Value: s.now().UTC().Format(time.RFC3339Nano)})
+}
+
+// CredentialsReset is when a recovery link or a password change last
+// replaced the owner's credentials, until ClearCredentialsReset: whoever
+// held the old ones may have made MCP tokens, which neither revokes.
+func (s *Service) CredentialsReset(ctx context.Context) (time.Time, bool, error) {
+	v, err := s.db.GetSetting(ctx, resetKey)
+	if db.IsNotFound(err) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	t, err := time.Parse(time.RFC3339Nano, v)
+	return t, err == nil, err
+}
+
+func (s *Service) ClearCredentialsReset(ctx context.Context) error {
+	return s.db.DeleteSetting(ctx, resetKey)
 }
 
 type Session struct {

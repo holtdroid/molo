@@ -25,6 +25,21 @@ type argonParams struct {
 
 var params = argonParams{memory: 64 << 10, time: 2, threads: 2}
 
+// MaxHashing caps concurrent argon2id runs: each takes 64 MiB, and sign-in
+// attempts from many addresses would otherwise exhaust a small host's memory.
+const MaxHashing = 2
+
+var (
+	hashing = make(chan struct{}, MaxHashing)
+	idKey   = argon2.IDKey
+)
+
+func deriveKey(p string, salt []byte, pr argonParams, n uint32) []byte {
+	hashing <- struct{}{}
+	defer func() { <-hashing }()
+	return idKey([]byte(p), salt, pr.time, pr.memory, pr.threads, n)
+}
+
 var (
 	ErrWeakPassword = fmt.Errorf("owner: the password needs %d to %d characters", MinPasswordLen, MaxPasswordLen)
 	errBadHash      = errors.New("owner: unreadable password hash")
@@ -42,7 +57,7 @@ func hashPassword(p string) (string, error) {
 	if _, err := rand.Read(salt); err != nil {
 		return "", err
 	}
-	key := argon2.IDKey([]byte(p), salt, params.time, params.memory, params.threads, 32)
+	key := deriveKey(p, salt, params, 32)
 	enc := base64.RawStdEncoding
 	return fmt.Sprintf("$argon2id$v=%d$m=%d,t=%d,p=%d$%s$%s", argon2.Version, params.memory, params.time, params.threads,
 		enc.EncodeToString(salt), enc.EncodeToString(key)), nil
@@ -70,6 +85,6 @@ func verifyPassword(hash, p string) (bool, error) {
 	if err != nil || len(want) == 0 {
 		return false, errBadHash
 	}
-	got := argon2.IDKey([]byte(p), salt, pr.time, pr.memory, pr.threads, uint32(len(want)))
+	got := deriveKey(p, salt, pr, uint32(len(want)))
 	return subtle.ConstantTimeCompare(got, want) == 1, nil
 }

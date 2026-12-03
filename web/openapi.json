@@ -457,6 +457,10 @@
           "android": {
             "type": "string"
           },
+          "asleep": {
+            "description": "an always-on device the owner put to sleep: it stays asleep until woken",
+            "type": "boolean"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -477,6 +481,10 @@
           "reason": {
             "description": "why the last run failed",
             "type": "string"
+          },
+          "retry": {
+            "$ref": "#/components/schemas/Retry",
+            "description": "an always-on device that keeps failing to start: the server retries it with a growing pause"
           },
           "screenId": {
             "description": "the provider's screen the device runs with; empty is its first",
@@ -812,6 +820,11 @@
             "description": "until then, sensitive actions need no new sign-in",
             "format": "date-time",
             "type": "string"
+          },
+          "tokensReview": {
+            "description": "a recovery link or a password change replaced the credentials at this time while older MCP tokens exist: ask the owner to review them; revoke-all or dismissing the review clears it",
+            "format": "date-time",
+            "type": "string"
           }
         },
         "required": [
@@ -1027,6 +1040,51 @@
           "support",
           "milestones",
           "memory"
+        ],
+        "type": "object"
+      },
+      "Retry": {
+        "additionalProperties": false,
+        "properties": {
+          "attempts": {
+            "description": "starts the server tried since the device last ran",
+            "format": "int64",
+            "type": "integer"
+          },
+          "nextAttemptAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "attempts",
+          "reason",
+          "nextAttemptAt"
+        ],
+        "type": "object"
+      },
+      "RevokedTokens": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/RevokedTokens.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "revoked": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "revoked"
         ],
         "type": "object"
       },
@@ -2845,6 +2903,71 @@
           }
         ],
         "summary": "Create an MCP token; needs a recent sign-in",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/mcp/tokens/review": {
+      "delete": {
+        "operationId": "dismissMcpTokensReview",
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Keep the MCP tokens after a recovery or password change",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/mcp/tokens/revoke-all": {
+      "post": {
+        "operationId": "revokeAllMcpTokens",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevokedTokens"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Revoke every MCP token; needs a recent sign-in",
         "tags": [
           "mcp"
         ]

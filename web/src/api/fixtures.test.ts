@@ -36,6 +36,14 @@ describe("createFixtureApi", () => {
     expect((await api.power("pixel-ish", "wake")).state).toBe("running")
   })
 
+  test("revoking all tokens clears the review", async () => {
+    const api = createFixtureApi("tokens-review")
+    expect((await api.me()).tokensReview).toBeString()
+    expect(await api.revokeAllMcpTokens()).toBe(2)
+    expect(await api.mcpTokens()).toEqual([])
+    expect((await api.me()).tokensReview).toBeUndefined()
+  })
+
   test("integrations off can't be changed from the panel", async () => {
     const api = createFixtureApi("integrations-off")
     const err = await api.updateIntegrations({ achievements: true }).catch((e: unknown) => e)

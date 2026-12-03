@@ -9,8 +9,10 @@ import {
   keys,
   useCreateMcpToken,
   useIntegrations,
+  useDismissMcpTokensReview,
   useMcpTokens,
   useMe,
+  useRevokeAllMcpTokens,
   useRevokeMcpToken,
   useSettings,
 } from "@/api/queries"
@@ -176,7 +178,36 @@ function NewToken({ onDone }: { onDone: () => void }) {
   )
 }
 
+function TokensReview({ since }: { since: string }) {
+  const revokeAll = useRevokeAllMcpTokens()
+  const dismiss = useDismissMcpTokensReview()
+  return (
+    <div role="alert" className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4">
+      <span className="font-semibold">Review your MCP tokens</span>
+      <Muted>
+        Your sign-in was replaced on {formatDate(since)}. Tokens made before that keep working: revoke any you don't
+        recognise, or all of them.
+      </Muted>
+      {revokeAll.error &&
+        (needsRecentSignIn(revokeAll.error) ? (
+          <ConfirmItsYou purpose="revoke every token" onConfirmed={() => revokeAll.mutate()} />
+        ) : (
+          <Muted className="text-destructive">{revokeAll.error.message}</Muted>
+        ))}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="destructive" className={tap} disabled={revokeAll.isPending} onClick={() => revokeAll.mutate()}>
+          Revoke all
+        </Button>
+        <Button variant="outline" className={tap} disabled={dismiss.isPending} onClick={() => dismiss.mutate()}>
+          Keep them
+        </Button>
+      </div>
+    </div>
+  )
+}
+
 function TokensPanel() {
+  const review = useMe().data?.tokensReview
   const tokens = useMcpTokens()
   const revoke = useRevokeMcpToken()
   const [creating, setCreating] = useState(false)
@@ -191,6 +222,7 @@ function TokensPanel() {
           </Button>
         )}
       </div>
+      {review && <TokensReview since={review} />}
       {creating && <NewToken onDone={() => setCreating(false)} />}
       <QueryView query={tokens}>
         {(list) =>

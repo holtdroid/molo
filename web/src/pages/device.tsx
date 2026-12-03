@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { currentTask, feedNotes } from "@/lib/activity"
-import { agentRunning, deviceSubtitle, isAwake, stateView } from "@/lib/device"
+import { agentRunning, deviceSubtitle, isAwake, retryNote, stateView } from "@/lib/device"
 import { devicePollMs, wakesOnOpen } from "@/lib/screen"
 import { cn } from "@/lib/utils"
 
@@ -191,6 +191,7 @@ function DeviceView({ device }: { device: Device }) {
             </Pill>
           </h1>
           <Muted>{deviceSubtitle(device)}</Muted>
+          {device.retry && <Muted className="text-destructive">{retryNote(device)}</Muted>}
         </div>
         <div className="flex flex-wrap items-center gap-2.5">
           <Button variant="outline" className={tap} disabled={!awake}>

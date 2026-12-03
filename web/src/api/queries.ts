@@ -75,6 +75,23 @@ export function useRevokeMcpToken() {
   })
 }
 
+export function useRevokeAllMcpTokens() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.revokeAllMcpTokens(),
+    onSuccess: () =>
+      Promise.all([qc.invalidateQueries({ queryKey: keys.mcpTokens }), qc.invalidateQueries({ queryKey: keys.me })]),
+  })
+}
+
+export function useDismissMcpTokensReview() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.dismissMcpTokensReview(),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.me }),
+  })
+}
+
 export function useSetAgentControl(id: string) {
   const qc = useQueryClient()
   return useMutation({

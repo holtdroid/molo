@@ -141,6 +141,15 @@ func (q *Queries) DeleteCounter(ctx context.Context, arg DeleteCounterParams) er
 	return err
 }
 
+const deleteDeviceSleep = `-- name: DeleteDeviceSleep :exec
+DELETE FROM device_sleep WHERE device_id = ?
+`
+
+func (q *Queries) DeleteDeviceSleep(ctx context.Context, deviceID string) error {
+	_, err := q.db.ExecContext(ctx, deleteDeviceSleep, deviceID)
+	return err
+}
+
 const deleteMCPToken = `-- name: DeleteMCPToken :execrows
 DELETE FROM mcp_tokens WHERE id = ?
 `
@@ -151,6 +160,33 @@ func (q *Queries) DeleteMCPToken(ctx context.Context, id string) (int64, error) 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const deleteMCPTokens = `-- name: DeleteMCPTokens :many
+DELETE FROM mcp_tokens RETURNING id
+`
+
+func (q *Queries) DeleteMCPTokens(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, deleteMCPTokens)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const deleteMilestone = `-- name: DeleteMilestone :exec
@@ -195,6 +231,15 @@ func (q *Queries) DeletePasskey(ctx context.Context, id []byte) (int64, error) {
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const deleteSetting = `-- name: DeleteSetting :exec
+DELETE FROM settings WHERE key = ?
+`
+
+func (q *Queries) DeleteSetting(ctx context.Context, key string) error {
+	_, err := q.db.ExecContext(ctx, deleteSetting, key)
+	return err
 }
 
 const deleteSpentCounter = `-- name: DeleteSpentCounter :exec
@@ -434,12 +479,53 @@ func (q *Queries) ListPasskeys(ctx context.Context) ([]Passkey, error) {
 	return items, nil
 }
 
+const listSleepingDevices = `-- name: ListSleepingDevices :many
+SELECT device_id FROM device_sleep ORDER BY device_id
+`
+
+func (q *Queries) ListSleepingDevices(ctx context.Context) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, listSleepingDevices)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var device_id string
+		if err := rows.Scan(&device_id); err != nil {
+			return nil, err
+		}
+		items = append(items, device_id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markOnline = `-- name: MarkOnline :exec
 INSERT INTO online_days (date) VALUES (?) ON CONFLICT (date) DO NOTHING
 `
 
 func (q *Queries) MarkOnline(ctx context.Context, date string) error {
 	_, err := q.db.ExecContext(ctx, markOnline, date)
+	return err
+}
+
+const putDeviceSleep = `-- name: PutDeviceSleep :exec
+INSERT INTO device_sleep (device_id, since) VALUES (?, ?) ON CONFLICT (device_id) DO NOTHING
+`
+
+type PutDeviceSleepParams struct {
+	DeviceID string
+	Since    time.Time
+}
+
+func (q *Queries) PutDeviceSleep(ctx context.Context, arg PutDeviceSleepParams) error {
+	_, err := q.db.ExecContext(ctx, putDeviceSleep, arg.DeviceID, arg.Since)
 	return err
 }
 

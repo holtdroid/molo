@@ -145,7 +145,16 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err := app.AnnounceSetup(ctx); err != nil {
 		return err
 	}
-	go app.Run(ctx)
+	ctx, cancel := context.WithCancel(ctx)
+	ran := make(chan struct{})
+	go func() {
+		defer close(ran)
+		app.Run(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-ran
+	}()
 	slog.Info("molo server listening", "addr", cfg.Listen, "publicUrl", cfg.PublicURL, "database", cfg.Database.Type)
 	return listenAndServe(ctx, cfg.Listen, app.Handler())
 }

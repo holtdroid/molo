@@ -18,7 +18,7 @@ func store(t *testing.T, now *time.Time) *tokens.Store {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = d.Close() })
-	return tokens.New(d, func() time.Time { return *now })
+	return tokens.New(d, func() time.Time { return *now }, nil)
 }
 
 func TestCreate(t *testing.T) {
@@ -121,5 +121,49 @@ func TestAuthenticateAndRevoke(t *testing.T) {
 	list, err := s.List(ctx)
 	if err != nil || len(list) != 1 || list[0].ID != other.ID {
 		t.Fatalf("list = %+v, %v", list, err)
+	}
+}
+
+func TestRevokeAllAndHooks(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		tokens  int
+		revoke  func(*tokens.Store, []tokens.Token) error
+		hooked  int
+		remains int
+	}{
+		{"one", 2, func(s *tokens.Store, l []tokens.Token) error { return s.Revoke(ctx, l[0].ID) }, 1, 1},
+		{"all", 3, func(s *tokens.Store, _ []tokens.Token) error {
+			n, err := s.RevokeAll(ctx)
+			if err == nil && n != 3 {
+				t.Errorf("revoked %d", n)
+			}
+			return err
+		}, 3, 0},
+		{"all of none", 0, func(s *tokens.Store, _ []tokens.Token) error { _, err := s.RevokeAll(ctx); return err }, 0, 0},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := store(t, &now)
+			var made []tokens.Token
+			for i := range tt.tokens {
+				tok, _, err := s.Create(ctx, "t"+strings.Repeat("x", i), tokens.PresetViewer)
+				if err != nil {
+					t.Fatal(err)
+				}
+				made = append(made, tok)
+			}
+			var hooked []string
+			s.OnRevoke(func(id string) { hooked = append(hooked, id) })
+			if err := tt.revoke(s, made); err != nil {
+				t.Fatal(err)
+			}
+			list, err := s.List(ctx)
+			if err != nil || len(list) != tt.remains || len(hooked) != tt.hooked {
+				t.Fatalf("list = %d, hooked = %v, %v", len(list), hooked, err)
+			}
+		})
 	}
 }
