@@ -1,9 +1,11 @@
 GO      ?= go
+CARGO   ?= cargo
 BUN     ?= bun
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
+LINK_TARGET := $(CURDIR)/link/target
 
-.PHONY: all build web web-dev device-screen openapi sqlc check test lint fmt dev work image e2e clean
+.PHONY: all build web web-dev device-screen openapi sqlc check test lint fmt dev work image e2e clean link link-check
 
 all: build
 
@@ -47,6 +49,16 @@ check: device-screen openapi sqlc lint test build
 	git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts internal/db web/vendor
 	test -z "$$(git ls-files --others --exclude-standard -- web/vendor)"
 
+link:
+	cd link && $(CARGO) build --release --locked --target-dir $(LINK_TARGET)
+
+link-check:
+	cd link && $(CARGO) fmt --check
+	cd link && $(CARGO) clippy --locked --all-targets --target-dir $(LINK_TARGET) -- -D warnings
+	cd link && $(CARGO) test --locked --target-dir $(LINK_TARGET)
+	cd link && $(CARGO) build --locked --target-dir $(LINK_TARGET)
+	MOLO_LINK_BIN=$(LINK_TARGET)/debug/molo-link $(GO) test -race -count=1 -run Sidecars ./internal/link
+
 dev:
 	$(GO) run ./cmd/molo dev --log-format text
 
@@ -60,4 +72,4 @@ image:
 	docker build -f images/Dockerfile --build-arg VERSION=$(VERSION) -t molo:dev .
 
 clean:
-	rm -rf bin web/dist
+	rm -rf bin web/dist link/target
