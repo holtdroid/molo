@@ -5,6 +5,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -139,7 +140,8 @@ func TestAgentControl(t *testing.T) {
 	if res := get("/api/v1/devices/nope/activity", true); res.StatusCode != http.StatusNotFound {
 		t.Fatalf("unknown device: %d", res.StatusCode)
 	}
-	res := get("/api/v1/devices/"+d.ID+"/activity?since=1", true)
+	first := h.app.opts.Activity.Since(d.ID, 0)[0].ID
+	res := get("/api/v1/devices/"+d.ID+"/activity?since="+strconv.FormatInt(first, 10), true)
 	if res.StatusCode != http.StatusOK || !strings.HasPrefix(res.Header.Get("Content-Type"), "text/event-stream") {
 		t.Fatalf("stream: %d %s", res.StatusCode, res.Header.Get("Content-Type"))
 	}
@@ -152,6 +154,6 @@ func TestAgentControl(t *testing.T) {
 	}
 	if len(data) != 2 || !strings.Contains(data[0], `"status":"running"`) || !strings.Contains(data[1], `"status":"stopped"`) ||
 		!strings.Contains(data[1], `"kind":"owner"`) {
-		t.Fatalf("events after id 1: %v", data)
+		t.Fatalf("events after the first: %v", data)
 	}
 }

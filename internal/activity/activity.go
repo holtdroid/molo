@@ -98,7 +98,7 @@ func New(size int, now func() time.Time) *Hub {
 	if now == nil {
 		now = time.Now
 	}
-	return &Hub{size: size, now: now, devices: map[string]*device{}}
+	return &Hub{size: size, now: now, next: now().UnixMicro(), devices: map[string]*device{}}
 }
 
 func (h *Hub) dev(id string) *device {
