@@ -1,0 +1,19 @@
+import type { Variable, VariableKind } from "@/api/types"
+
+export const MIN_SECRET_LENGTH = 4
+const NAME = /^[A-Z][A-Z0-9_]{0,63}$/
+const SLUG = /^[a-z0-9][a-z0-9-]{0,63}$/
+
+export function variableProblem(input: { name: string; kind: VariableKind; value: string; script?: string }) {
+  if (!NAME.test(input.name)) return "Use A–Z, 0–9 and _, starting with a letter, up to 64 characters."
+  if (input.script && !SLUG.test(input.script)) return "A script slug uses a–z, 0–9 and -, up to 64 characters."
+  if (input.kind === "secret" && input.value.length < MIN_SECRET_LENGTH)
+    return `A secret needs at least ${MIN_SECRET_LENGTH} characters so it can be masked.`
+  return null
+}
+
+export const variableKey = (v: Pick<Variable, "name" | "script">) => `${v.script ?? ""}/${v.name}`
+
+export function sortVariables(list: Variable[]) {
+  return [...list].sort((a, b) => (a.script ?? "").localeCompare(b.script ?? "") || a.name.localeCompare(b.name))
+}

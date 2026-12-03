@@ -77,3 +77,12 @@ type Setting struct {
 	Key   string
 	Value string
 }
+
+type Variable struct {
+	Scope      string
+	Name       string
+	Kind       string
+	Ciphertext []byte
+	KeyID      string
+	UpdatedAt  time.Time
+}

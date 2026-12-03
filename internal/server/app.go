@@ -28,6 +28,7 @@ import (
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
 	"github.com/holtdroid/molo/internal/tokens"
+	"github.com/holtdroid/molo/internal/vars"
 )
 
 // App is the server with everything it is built from.
@@ -141,9 +142,14 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		OnUnlock: func(ctx context.Context, unlocked []hubapi.Unlock) { srv.unlocked(ctx, unlocked) },
 	})
 	toks := tokens.New(d, opts.Now, opts.Logger)
+	vs, err := vars.New(ctx, d, key, opts.Now, opts.Logger)
+	if err != nil {
+		return nil, err
+	}
 	act := activity.New(activity.DefaultSize, opts.Now)
+	act.SetMask(vs.Mask)
 	agents := mcp.New(mcp.Options{
-		Tokens: toks, Devices: dev, Activity: act, Logger: opts.Logger, Version: opts.Version,
+		Tokens: toks, Devices: dev, Activity: act, Logger: opts.Logger, Version: opts.Version, Mask: vs.Mask,
 		OnWake: func(ctx context.Context, before, after devices.Device) { srv.countWake(ctx, before, after) },
 	})
 	uploads, err := apps.NewUploads(cfg.UploadDir(), cfg.MaxUpload())
@@ -153,7 +159,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	srv = New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
-		Tokens: toks, Activity: act, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads,
+		Tokens: toks, Variables: vs, Activity: act, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {

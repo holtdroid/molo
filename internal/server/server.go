@@ -28,6 +28,7 @@ import (
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
 	"github.com/holtdroid/molo/internal/tokens"
+	"github.com/holtdroid/molo/internal/vars"
 	"github.com/holtdroid/molo/moloid"
 )
 
@@ -48,6 +49,7 @@ type Options struct {
 	Limiter      *owner.Limiter
 	Proxies      []netip.Prefix
 	Tokens       *tokens.Store
+	Variables    *vars.Store
 	Activity     *activity.Hub
 	MCP          http.Handler
 	Uploads      *apps.Uploads
@@ -101,6 +103,7 @@ func New(opts Options) *Server {
 	s.registerApps(api, mux)
 	s.registerAgent(mux)
 	s.registerMCP(api, mux)
+	s.registerVariables(api)
 	s.registerUI(mux)
 	s.handler = s.withRequest(s.crossOrigin().Handler(mux))
 	return s

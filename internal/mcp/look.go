@@ -32,12 +32,12 @@ func (s *Server) look(ctx context.Context, c caller, in LookInput) *sdk.CallTool
 	l := s.limiter(c.token.ID)
 	if wait, ok := s.allow(l.calls, 1); !ok {
 		s.audit(c, "molo_look", action, "", start, errors.New("rate limited"))
-		return rateLimited(wait)
+		return s.rateLimited(wait)
 	}
 	if action == "screen" || action == "codes" {
 		if wait, ok := s.allow(l.shots, 1); !ok {
 			s.audit(c, "molo_look", action, "", start, errors.New("rate limited"))
-			return rateLimited(wait)
+			return s.rateLimited(wait)
 		}
 	}
 	res, device, err := s.lookAction(ctx, action, in)
@@ -64,7 +64,7 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 		for _, d := range list {
 			rows = append(rows, row{d.ID, d.Name, string(d.State), string(d.Mode)})
 		}
-		return jsonResult(false, rows), "", nil
+		return s.jsonResult(false, rows), "", nil
 	}
 	if !slices.Contains(lookActions, action) {
 		return nil, "", fmt.Errorf("unknown molo_look action %q; actions: %s (molo_help look)", action, strings.Join(lookActions, ", "))
@@ -79,12 +79,12 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 		if len(events) > limit {
 			events = events[len(events)-limit:]
 		}
-		return textResult(formatActivity(events)), d.ID, nil
+		return s.textResult(formatActivity(events)), d.ID, nil
 	}
 	deadline := s.opts.Now().Add(min(s.opts.WakeTimeout, s.opts.Budget))
 	a, err := s.agent(ctx, d, deadline, nil)
 	if errors.Is(err, errWaking) {
-		return jsonResult(false, map[string]any{"ok": false, "status": "starting", "device": d.ID, "hint": "the device is waking up; call again in a few seconds"}), d.ID, nil
+		return s.jsonResult(false, map[string]any{"ok": false, "status": "starting", "device": d.ID, "hint": "the device is waking up; call again in a few seconds"}), d.ID, nil
 	}
 	if err != nil {
 		return nil, d.ID, err
@@ -95,7 +95,7 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 		if err != nil {
 			return nil, d.ID, err
 		}
-		return textResult(untrusted(mcpfmt.FormatUI(h, in.Find, in.MaxNodes).Text)), d.ID, nil
+		return s.textResult(untrusted(mcpfmt.FormatUI(h, in.Find, in.MaxNodes).Text)), d.ID, nil
 	case "screen":
 		format := cmp.Or(in.Format, "jpeg")
 		if format != "jpeg" && format != "png" {
@@ -136,7 +136,7 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 				rows = append(rows, app)
 			}
 		}
-		return jsonResult(false, map[string]any{"device": d.ID, "apps": rows, "hint": "apps the owner installed; system apps are not listed. Start one with molo_do {\"launch\": package}"}), d.ID, nil
+		return s.jsonResult(false, map[string]any{"device": d.ID, "apps": rows, "hint": "apps the owner installed; system apps are not listed. Start one with molo_do {\"launch\": package}"}), d.ID, nil
 	case "state":
 		st, err := a.Device(ctx)
 		if err != nil {
@@ -145,7 +145,7 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 		if cur, err := s.opts.Devices.Get(ctx, d.ID); err == nil {
 			d = cur
 		}
-		return jsonResult(false, map[string]any{
+		return s.jsonResult(false, map[string]any{
 			"device": d.ID, "name": d.Name, "power": d.State,
 			"screen":   map[string]int{"width": st.ScreenWidth, "height": st.ScreenHeight, "rotation": st.Rotation},
 			"darkMode": st.DarkMode, "battery": st.BatteryLevel, "charging": st.Charging,

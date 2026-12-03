@@ -10,19 +10,22 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { useId, useState, type ReactNode } from "react"
-import type { McpPreset, Settings } from "@/api/types"
+import type { McpPreset, Settings, Variable, VariableKind } from "@/api/types"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/api"
 import { addPasskey, passkeysSupported } from "@/api/passkeys"
 import {
   keys,
   useCreateMcpToken,
+  useDeleteVariable,
   useDismissMcpTokensReview,
   useMcpTokens,
   useMe,
+  usePutVariable,
   useRevokeAllMcpTokens,
   useRevokeMcpToken,
   useSettings,
+  useVariables,
 } from "@/api/queries"
 import { ConfirmItsYou, needsRecentSignIn } from "@/components/confirm-its-you"
 import { icon, Muted, PageHeader, Panel, Pill, QueryView, tap } from "@/components/kit"
@@ -38,10 +41,12 @@ import { formatDate } from "@/lib/format"
 import { mcpClientConfigs, tokenPlaceholder } from "@/lib/mcp"
 import { defaultPasskeyName } from "@/lib/passkey-name"
 import { passwordProblem } from "@/lib/password"
+import { sortVariables, variableKey, variableProblem } from "@/lib/variables"
 
 const sections = [
   { id: "server", label: "Server" },
   { id: "mcp", label: "MCP access" },
+  { id: "variables", label: "Variables" },
   { id: "signin", label: "Sign-in" },
 ]
 
@@ -345,6 +350,215 @@ function McpSection({ s }: { s: Settings }) {
   )
 }
 
+const kinds: { value: VariableKind; label: string }[] = [
+  { value: "var", label: "Variable · readable by agents and scripts" },
+  { value: "secret", label: "Secret · write-only, masked as *** in every output" },
+]
+
+function VariableForm({ editing, onDone }: { editing?: Variable; onDone: () => void }) {
+  const save = usePutVariable()
+  const [name, setName] = useState(editing?.name ?? "")
+  const [kind, setKind] = useState<VariableKind>(editing?.kind ?? "var")
+  const [value, setValue] = useState(editing?.kind === "var" ? (editing.value ?? "") : "")
+  const [script, setScript] = useState(editing?.script ?? "")
+  const input = { name, kind, value, ...(script ? { script } : {}) }
+  const problem = variableProblem(input)
+  const submit = () => save.mutate(input, { onSuccess: onDone })
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!problem) submit()
+      }}
+    >
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(220px,100%),1fr))] gap-3">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="var-name">Name</Label>
+          <Input
+            id="var-name"
+            required
+            readOnly={editing !== undefined}
+            maxLength={64}
+            value={name}
+            onChange={(e) => setName(e.target.value.toUpperCase())}
+            placeholder="STORE_ID"
+            autoComplete="off"
+            spellCheck={false}
+            className="h-11 rounded-xl bg-card font-mono"
+          />
+        </div>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor="var-script">Script</Label>
+          <Input
+            id="var-script"
+            readOnly={editing !== undefined}
+            maxLength={64}
+            value={script}
+            onChange={(e) => setScript(e.target.value)}
+            placeholder="Every script"
+            autoComplete="off"
+            spellCheck={false}
+            className="h-11 rounded-xl bg-card font-mono"
+          />
+        </div>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="var-kind">Kind</Label>
+        <Select value={kind} onValueChange={(v) => setKind(v as VariableKind)}>
+          <SelectTrigger id="var-kind" className="h-11 w-full rounded-xl bg-card">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {kinds.map((k) => (
+              <SelectItem key={k.value} value={k.value}>
+                {k.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="var-value">{editing?.kind === "secret" ? "New value" : "Value"}</Label>
+        <Input
+          id="var-value"
+          type={kind === "secret" ? "password" : "text"}
+          autoComplete={kind === "secret" ? "new-password" : "off"}
+          spellCheck={false}
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+          className="h-11 rounded-xl bg-card font-mono"
+        />
+      </div>
+      {name !== "" && problem && !(kind === "secret" && value === "") && <Muted>{problem}</Muted>}
+      {save.error &&
+        (needsRecentSignIn(save.error) ? (
+          <ConfirmItsYou purpose="change a secret" onConfirmed={submit} />
+        ) : (
+          <Muted role="alert" className="text-danger">
+            {errorMessage(save.error)}
+          </Muted>
+        ))}
+      <div className="flex gap-2">
+        <Button type="submit" className={tap} disabled={problem !== null || save.isPending}>
+          Save
+        </Button>
+        <Button type="button" variant="outline" className={tap} onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function variableMeta(v: Variable) {
+  const updated = `updated ${formatDate(v.updatedAt)}`
+  if (v.unreadable) return `Sealed with another session key: set it again · ${updated}`
+  if (v.kind === "secret")
+    return (
+      <>
+        <span className="font-mono">••••••••</span> · {updated}
+      </>
+    )
+  return (
+    <>
+      <span className="font-mono break-all">{v.value || "(empty)"}</span> · {updated}
+    </>
+  )
+}
+
+function VariablesSection({ s }: { s: Settings }) {
+  const variables = useVariables()
+  const remove = useDeleteVariable()
+  const [editing, setEditing] = useState<Variable | "new" | null>(null)
+  const [removing, setRemoving] = useState<Variable | null>(null)
+  const removeIt = (v: Variable) => {
+    setRemoving(v)
+    remove.mutate({ name: v.name, script: v.script })
+  }
+  return (
+    <Section
+      id="variables"
+      title="Variables"
+      intro="Values your scripts read. Variables are visible to agents. Secrets are write-only: agents see only their names, and the value is replaced with *** in agent output and the activity feed (not in screenshots)."
+    >
+      <Panel className="flex flex-col gap-1 p-4">
+        <div className="flex items-center justify-between">
+          <span className="font-semibold">Variables and secrets</span>
+          {editing === null && (
+            <Button variant="outline" className={tap} onClick={() => setEditing("new")}>
+              <PlusIcon {...icon} />
+              New variable
+            </Button>
+          )}
+        </div>
+        {editing === "new" && <VariableForm onDone={() => setEditing(null)} />}
+        <QueryView query={variables}>
+          {(list) =>
+            list.length === 0 ? (
+              <Muted className="py-3">No variables yet.</Muted>
+            ) : (
+              <>
+                {sortVariables(list).map((v) =>
+                  editing !== null && editing !== "new" && variableKey(editing) === variableKey(v) ? (
+                    <VariableForm key={variableKey(v)} editing={v} onDone={() => setEditing(null)} />
+                  ) : (
+                    <Row
+                      key={variableKey(v)}
+                      title={
+                        <span className="flex flex-wrap items-center gap-2">
+                          <span className="font-mono">{v.name}</span>
+                          {v.kind === "secret" && <Pill tone="ink">secret</Pill>}
+                          {v.script && (
+                            <Pill tone="accent" className="font-mono">
+                              {v.script}
+                            </Pill>
+                          )}
+                        </span>
+                      }
+                      meta={variableMeta(v)}
+                      actions={
+                        <>
+                          <Button variant="ghost" className="h-11 rounded-xl" onClick={() => setEditing(v)}>
+                            Edit
+                          </Button>
+                          <Button
+                            variant="ghost"
+                            className="h-11 rounded-xl text-danger"
+                            disabled={remove.isPending}
+                            onClick={() => removeIt(v)}
+                          >
+                            Delete
+                          </Button>
+                        </>
+                      }
+                    />
+                  ),
+                )}
+              </>
+            )
+          }
+        </QueryView>
+        {remove.error &&
+          removing &&
+          (needsRecentSignIn(remove.error) ? (
+            <ConfirmItsYou purpose={`delete ${removing.name}`} onConfirmed={() => removeIt(removing)} />
+          ) : (
+            <Muted role="alert" className="text-danger">
+              {errorMessage(remove.error)}
+            </Muted>
+          ))}
+        <Muted>
+          {s.database === "memory"
+            ? "In memory: variables and secrets are gone after a restart. Set MOLO_DATABASE__TYPE=sqlite to keep them."
+            : "Stored encrypted with a key derived from the server's session key."}{" "}
+          A value set for a script overrides the server-wide one. Changing a secret needs a recent sign-in.
+        </Muted>
+      </Panel>
+    </Section>
+  )
+}
+
 function ServerSection({ s }: { s: Settings }) {
   const info = s.devices
   return (
@@ -424,6 +638,7 @@ export function SettingsPage() {
                 <>
                   <ServerSection s={s} />
                   <McpSection s={s} />
+                  <VariablesSection s={s} />
                 </>
               )}
             </QueryView>

@@ -1048,6 +1048,42 @@
         ],
         "type": "object"
       },
+      "PutVariableInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/PutVariableInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "kind": {
+            "description": "var: readable by agents and in the panel; secret: write-only, masked in every output",
+            "enum": [
+              "var",
+              "secret"
+            ],
+            "type": "string"
+          },
+          "script": {
+            "description": "script slug for a script-scoped value; empty for the server scope",
+            "type": "string"
+          },
+          "value": {
+            "description": "a secret needs at least 4 characters",
+            "maxLength": 32768,
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "value"
+        ],
+        "type": "object"
+      },
       "ReminderActionInputBody": {
         "additionalProperties": false,
         "properties": {
@@ -1865,6 +1901,52 @@
         "required": [
           "mode",
           "locked"
+        ],
+        "type": "object"
+      },
+      "Variable": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Variable.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "var",
+              "secret"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "script": {
+            "description": "script slug for a script-scoped value, which overrides the server one; empty for the server scope",
+            "type": "string"
+          },
+          "unreadable": {
+            "description": "sealed with another session key: set it again or run molo vars rekey",
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "value": {
+            "description": "plain variables only; a secret's value is never returned",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "updatedAt"
         ],
         "type": "object"
       }
@@ -4072,6 +4154,150 @@
         "summary": "Support page: prices and status from Molo Hub, or the abstract page when achievements are off",
         "tags": [
           "support"
+        ]
+      }
+    },
+    "/api/v1/variables": {
+      "get": {
+        "operationId": "listVariables",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Variable"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Variables and secrets; secret values are never returned",
+        "tags": [
+          "variables"
+        ]
+      }
+    },
+    "/api/v1/variables/{name}": {
+      "delete": {
+        "operationId": "deleteVariable",
+        "parameters": [
+          {
+            "description": "A–Z, 0–9 and _, starts with a letter",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "A–Z, 0–9 and _, starts with a letter",
+              "type": "string"
+            }
+          },
+          {
+            "description": "script slug; empty for the server scope",
+            "explode": false,
+            "in": "query",
+            "name": "script",
+            "schema": {
+              "description": "script slug; empty for the server scope",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a variable; a secret needs a recent sign-in",
+        "tags": [
+          "variables"
+        ]
+      },
+      "put": {
+        "operationId": "putVariable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutVariableInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Variable"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Create or replace a variable; a secret, or turning one into a variable, needs a recent sign-in",
+        "tags": [
+          "variables"
         ]
       }
     }

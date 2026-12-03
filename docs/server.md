@@ -12,6 +12,7 @@
 | `molo identity new` | Новая фраза и её `molo1…`; ничего не сохраняет, печатает строку для `MOLO_IDENTITY` |
 | `molo identity show` | Публичный ID сервера: из `MOLO_IDENTITY` или из sqlite |
 | `molo owner recover` | Ссылка `/recover#token=…` на час: новый пароль или passkey, все сессии выходят. Только sqlite |
+| `molo vars rekey --old-key <ссылка>` | Перешифровать переменные и секреты после смены `sessionKey`: `--old-key` — ссылка `env:` / `file:` на прежний ключ (литерал не принимается, чтобы ключ не попал в историю shell), новый берётся из конфигурации. Только sqlite |
 | `molo openapi` | OpenAPI UI API; `make openapi` пишет его в `web/openapi.json` |
 | `molo owner setup-link` | Новая ссылка `/setup#token=…` на 24 часа, пока владельца нет (прежние перестают работать); если владелец есть — ошибка. Только sqlite; её печатает `scripts/install.sh` |
 | `molo doctor [--json] [--slots N]` | Preflight хоста для устройств (см. «Doctor»); код выхода 1, если есть FAIL |
@@ -120,6 +121,9 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `DELETE /api/v1/devices/{id}/apps/{package}` | владелец | Удалить приложение с его данными (`pm uninstall`) |
 | `GET /api/v1/devices/{id}/agent-control`, `POST …` | владелец | Состояние агентов на устройстве; `{action: pause \| resume \| stop}` → `{state: running \| paused \| stopped}` |
 | `GET /api/v1/devices/{id}/activity` | владелец | SSE `activity`: что MCP-агенты, владелец и сервер (сон без дела) делали на устройстве; `?since=<id>` или `Last-Event-ID` |
+| `GET /api/v1/variables` | владелец | Переменные и секреты: `[{name, kind: var \| secret, script?, value?, updatedAt, unreadable?}]`; `value` — только у `var`, значение секрета не отдаётся никогда. См. «Переменные и секреты» |
+| `PUT /api/v1/variables/{name}` | владелец; недавний для секретов | `{kind, value, script?}` → переменная. Создать или заменить; секрет, превращение секрета в `var` и `var` в секрет — только с недавним входом (403). Имя `^[A-Z][A-Z0-9_]{0,63}$`, slug скрипта `^[a-z0-9][a-z0-9-]{0,63}$`, значение до 32 КБ, секрет не короче 4 символов, иначе 422 |
+| `DELETE /api/v1/variables/{name}?script=` | владелец; недавний для секретов | Удалить; без `script` — из области сервера; нет такой — 404 |
 | `POST /mcp` | токен MCP | MCP-сервер, см. «MCP» |
 | `/d/{id}/agent/…` | владелец | Прокси к агенту текущего Run (HTTP, SSE, WebSocket) по allowlist, см. «Прокси к агенту»; не запущено — 409 |
 | `GET /api/v1/achievements` | владелец | Каталог, разблокировки, прогресс и сводка; `state`: `on`, `paused`, `off`, `needs-persistence`. При `on` досрочно синхронизируется с Hub (не чаще раза в 10 минут) |
@@ -190,6 +194,16 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 - **Загрузка** — обычный `http.Handler` (не huma: huma буферизует тело) за той же проверкой cookie владельца и cross-origin; в OpenAPI операция `installApp` описана вручную, поэтому типы для панели генерируются как обычно. Тело читается потоком (`http.MaxBytesReader` на `apps.maxUploadMb` + 1 MiB под заголовки формы) во временный файл `upload-*.apk` в `apps.uploadDir`, `apk.Parse` из holtdroid проверяет, что это APK, и достаёт пакет, версию, подпись и иконку. Файл удаляется сразу после установки или отказа, а оставшиеся после падения процесса — при следующем старте. На одно устройство — одна установка за раз (409), состояние в памяти.
 - Тесты: `internal/apps` — проверка имён, разбор списка, команды, загрузки и протокол установки против фейкового adbd по WebSocket; `internal/server/apps_test.go` — весь путь через `provider/fake` holtdroid, в том числе до его adbd за `/adb` (фейк отвечает на `cmd package install` «unknown command», и это 422 с текстом устройства). End to end на redroid (`internal/e2e/apps_test.go`, [e2e.md](e2e.md)): установка APK на 1 MiB дважды подряд, список, запуск (activity сверху), стоп, удаление и установка на устройство, уснувшее без дела.
 
+## Переменные и секреты (`internal/vars`)
+
+Требование 8 из [agent-platform.md](agent-platform.md) §9; что из него ещё не сделано — ниже.
+
+- Таблица `variables` (миграция `00006`): `scope` (`server` или `script:<slug>`), `name`, `kind` (`var` или `secret`), `ciphertext`, `key_id`, `updated_at`. Значения обоих видов — AES-256-GCM ключом `HKDF(sessionKey, "molo-vars-at-rest")` (как фраза Molo ID, `owner.DeriveKey`); AAD связывает шифротекст с областью, именем и видом, поэтому подмена `kind` в базе не раскрывает секрет. `key_id` — первые 8 байт SHA-256 ключа: строки под другим ключом панель показывает как «Sealed with another session key», в лог идёт предупреждение со счётчиком, `molo vars rekey` их перешифровывает.
+- Области: `server` и `script` (slug скрипта); `Store.Get(ctx, script, name)` — резолвер для будущего рантайма скриптов: сначала область скрипта, потом сервера. Скриптов ещё нет, поэтому область `script` пока только хранится.
+- Маскирование: `Store.Mask` вырезает каждое вхождение значения секрета — как есть, base64 (std и url, с паддингом и без), hex (оба регистра), `QueryEscape`, `PathEscape` и экранирование JSON — и заменяет на `***`; перекрывающиеся и соседние вхождения сливаются в одно. Секрет короче 4 символов не сохраняется (422): такой маскировал бы обычный текст. Сейчас маска стоит на тексте всех ответов MCP (`molo_help`, `molo_look`, `molo_do`, включая ошибки; маска применяется до обрезки длинного ответа, чтобы не остался кусок секрета) и на `task`, `note`, селектор шага и `error` событий ленты активности; картинки (скриншоты) не маскируются.
+- Секреты не попадают в лог: пишутся только имя, вид и slug.
+- С `database.type: memory` переменные и секреты работают до рестарта (без `sessionKey` ключ ещё и случайный); панель это пишет.
+
 ## MCP (`internal/mcp`, `internal/tokens`, `internal/activity`)
 
 Что реализовано и чем отличается от проекта — [mcp.md](mcp.md) «Что уже сделано». Новых ключей конфигурации нет.
@@ -226,7 +240,7 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 - вкладка Snapshots (`components/snapshots-tab.tsx`): необязательная метка и «Take snapshot»; список снапшотов (новые сверху) с меткой или «Snapshot of <дата>», временем в UTC и размером, если он есть, и кнопками Restore и удаления. Работающее устройство перед снапшотом панель спрашивает «Put … to sleep?» и только после «Sleep and take snapshot» шлёт `sleep: true`; restore и удаление подтверждаются в строке (restore предупреждает, что текущие данные заменятся, и что устройство уснёт, если оно не спит), а 403 открывает «Confirm it's you». Пока идёт копия (свой запрос или `busy`), кнопки снапшотов и Wake/Sleep неактивны и видна строка «Taking a snapshot / Restoring a snapshot…»;
 - состояния поверх экрана — чистая функция `screenPhase`/`overlayFor` в `web/src/lib/screen.ts` (тесты рядом); в режиме фикстур (`VITE_MOLO_API=fixtures`, по умолчанию в `vite dev`) экран не подключается и показывает «Preview mode»; сценарий `first-run` начинается без устройств.
 
-Настройки (`pages/settings.tsx`) читают `GET /api/v1/settings`: раздел Server (версия, адрес, слоты и подсказка про `MOLO_SLOTS`, версии системы, тип базы с предупреждением для `memory`, ссылки на `/api/docs` и `/api/openapi.json`), MCP (адрес `mcpUrl`, токены, готовые конфиги для Claude Desktop через `mcp-remote`, Cursor, VS Code, Claude Code и прочих клиентов — `web/src/lib/mcp.ts`, с заглушкой `<your token>` в заголовке `Authorization`; после создания токена секрет и эти конфиги показываются вместе, у каждого — кнопка Copy) и Sign-in. Макетные разделы Approvals, Notifications и Storage убраны до появления их API.
+Настройки (`pages/settings.tsx`) читают `GET /api/v1/settings`: раздел Server (версия, адрес, слоты и подсказка про `MOLO_SLOTS`, версии системы, тип базы с предупреждением для `memory`, ссылки на `/api/docs` и `/api/openapi.json`), MCP (адрес `mcpUrl`, токены, готовые конфиги для Claude Desktop через `mcp-remote`, Cursor, VS Code, Claude Code и прочих клиентов — `web/src/lib/mcp.ts`, с заглушкой `<your token>` в заголовке `Authorization`; после создания токена секрет и эти конфиги показываются вместе, у каждого — кнопка Copy), Variables (список переменных и секретов: имя, `secret` и slug скрипта пилюлями, значение у `var` и `••••••••` с временем изменения у секрета; добавить, изменить — у секрета только новое значение, имя и область не меняются — и удалить; на 401/403 — «Confirm it's you») и Sign-in. Макетные разделы Approvals, Notifications и Storage убраны до появления их API.
 
 Строки интерфейса не называют платформу, формат пакетов и эмулятор (позиционирование в сторах, [plan.md](plan.md) §6): `web/src/lib/store-words.test.ts` проверяет все исходники `web/src` (кроме тестов и сгенерированных типов).
 
@@ -305,5 +319,6 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 - Приложения: подписи в списке для сборок, поставленных не через панель, установка из нескольких файлов (split APK, `.apks`/`.xapk`), очистка данных, событие установки в ленте активности.
 - MCP за пределами MVP: `molo_studio` и вся платформа агентов ([agent-platform.md](agent-platform.md)), подтверждения, список запрета, веб/CDP, capabilities кроме `screen` и `input`, журнал активности в sqlite, stdio-мост.
 - Слияние ID в Hub (`POST /v1/merges`), удаление и экспорт данных в Hub, relay, проверка обновлений; счётчики уведомлений, экрана, MCP и навыков — вместе с этими функциями.
+- Переменные ([agent-platform.md](agent-platform.md) §9): `vars.list` и `vars.request` в `molo_studio`, `vars.get` и `secret()` в скриптах, привязка секретов к пакетам и хостам (mcp.md §5.3), маскирование в DOM, `output`, `notify`, промптах AI и наблюдениях — вместе с этими функциями.
 - Mesh: `molo node`, подчинённые узлы, `molo-link` ([mesh.md](mesh.md)).
 - Litestream, pairing; подписанные теги образа (cosign) и проверка обновлений.

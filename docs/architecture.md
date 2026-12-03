@@ -44,7 +44,7 @@ molo/
 ├─ go.mod                     require github.com/holtdroid/holtdroid vX.Y.Z (точный тег)
 ├─ moloid/                    публичный: фраза BIP39 → HKDF → Ed25519, bech32m molo1…, подпись запросов (импортирует molo-hub)
 ├─ hubapi/                    публичный: типы протокола Molo Hub v1 (общие с molo-hub)
-├─ cmd/molo/                  cobra: server, provider, doctor, identity (show|new|import), owner recover, dev, openapi; позже node (mesh), script-host (внутренняя), vars rekey, mcp (stdio-мост)
+├─ cmd/molo/                  cobra: server, provider, doctor, identity (show|new|import), owner recover, vars rekey, dev, openapi; позже node (mesh), script-host (внутренняя), mcp (stdio-мост)
 ├─ internal/
 │  ├─ server/                 BFF: huma UI API /api/v1, раздача web/dist, autocert/tls, rate limit
 │  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on по намерению владельца раз в 30 с с бэкоффом (есть), кэш URL агента на 2 с (есть), сон on-demand без дела: «reaper = stop» по таймауту простоя (есть); кэш устройств в sqlite, eco и расписания (позже)
@@ -59,7 +59,7 @@ molo/
 │  ├─ scripthost/             `molo script-host`: goja, таблица API → привязки и molo.d.ts, JSON-RPC, лимиты
 │  ├─ runs/                   запуски скриптов, stage, needs_repair, дрейф, журнал
 │  ├─ tasks/                  задачи, заметки, наблюдения, ретенция
-│  ├─ vars/                   переменные и секреты (AES-GCM от sessionKey), маскирование
+│  ├─ vars/                   переменные и секреты (AES-GCM от sessionKey), резолвер Get(script, name), маскирование ответов MCP и ленты (есть); привязка к пакетам и хостам (позже)
 │  ├─ lease/                  lease и очередь на устройство, вытеснение
 │  ├─ scheduler/              cron и refresh с одобрением по sha коммита
 │  ├─ widgets/                схема блоков, SVG-санитайзер, HTML- и PNG-рендереры, Wallet

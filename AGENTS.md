@@ -27,7 +27,7 @@ committed.
 ```
 moloid/                 public: BIP39 phrase → HKDF → Ed25519, bech32m molo1… IDs, signing (imported by molo-hub)
 hubapi/                 public: Molo Hub v1 types, counter keys, request signing (shared with molo-hub)
-cmd/molo/               cobra: server, dev, provider, doctor, health, identity, owner, openapi
+cmd/molo/               cobra: server, dev, provider, doctor, health, identity, owner, vars, openapi
 internal/config/        koanf: defaults, YAML, MOLO_* environment
 internal/db/            goose migrations and sqlc queries (generated code committed)
 internal/owner/         single-owner sign-in: setup link, argon2id password, passkeys, session cookie, rate limit
@@ -43,6 +43,7 @@ internal/tokens/        MCP tokens mo_…: hashed secrets with a capability pres
 internal/mcp/           /mcp: molo_help, molo_look, molo_do over go-sdk (stateless), selectors, holtdroid mcpfmt and the Agent client
 internal/codes/         molo_look codes and images: QR and barcodes off a screenshot (gozxing, CPU budget), image nodes of the UI tree
 internal/activity/      per-device activity ring, SSE subscribers and the owner's pause/stop, in memory
+internal/vars/          variables and secrets: AES-GCM from sessionKey, resolver for scripts, masking of MCP output and the activity feed
 internal/provider/      holtdroid provider/docker for `molo provider`, provider/fake in process for `molo dev`
 internal/doctor/        `molo doctor`: host preflight checks over an injectable Env
 internal/e2e/           smoke test against a running Molo (build tag e2e, scripts/e2e-lima.sh)

@@ -22,11 +22,13 @@ import type {
   Skill,
   StorageInfo,
   SupportView,
+  Variable,
 } from "./types"
 import { noSlotMessage } from "@/lib/errors"
 import { shortId } from "@/lib/format"
 import { emptyMemory, remember, type VariantId } from "@/lib/support-card"
 import { supportLink } from "@/lib/support-link"
+import { variableKey, variableProblem } from "@/lib/variables"
 
 export const fixtureScenarios = [
   "default",
@@ -696,6 +698,11 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       createdAt: "2026-11-28T09:00:00Z",
     },
   ]
+  let variables: Variable[] = [
+    { name: "CITY", kind: "var", value: "Riga", updatedAt: "2026-11-30T09:00:00Z" },
+    { name: "STORE_ID", kind: "var", value: "greenleaf-0142", updatedAt: "2026-11-30T09:01:00Z" },
+    { name: "GM_PHONE", kind: "secret", script: "gm-login", updatedAt: "2026-12-01T18:20:00Z" },
+  ]
   let tokensReview: string | null = scenario === "tokens-review" ? new Date().toISOString() : null
   const control = new Map<string, AgentControlState>()
   const apps = new Map<string, DeviceApp[]>()
@@ -983,6 +990,30 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     async dismissMcpTokensReview() {
       await delay()
       tokensReview = null
+    },
+    async variables() {
+      await delay()
+      return structuredClone(variables)
+    },
+    async putVariable(input) {
+      await delay()
+      const problem = variableProblem(input)
+      if (problem) throw new ApiError(422, problem)
+      const v: Variable = {
+        name: input.name,
+        kind: input.kind,
+        ...(input.script ? { script: input.script } : {}),
+        ...(input.kind === "var" ? { value: input.value } : {}),
+        updatedAt: new Date().toISOString(),
+      }
+      variables = [...variables.filter((x) => variableKey(x) !== variableKey(v)), v]
+      return structuredClone(v)
+    },
+    async deleteVariable(name, script) {
+      await delay()
+      const key = variableKey({ name, script })
+      if (!variables.some((x) => variableKey(x) === key)) throw new ApiError(404, "variables: not found")
+      variables = variables.filter((x) => variableKey(x) !== key)
     },
     async agentControl(id) {
       await delay(40)

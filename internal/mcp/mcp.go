@@ -69,6 +69,7 @@ type Options struct {
 	CodeBudget  time.Duration
 	OnWake      func(ctx context.Context, before, after devices.Device)
 	Version     string
+	Mask        func(string) string
 }
 
 type Server struct {
@@ -185,9 +186,9 @@ func (s *Server) server(c caller) *sdk.Server {
 		text, err := help(c.token, in.Topic)
 		s.audit(c, "molo_help", in.Topic, "", start, err)
 		if err != nil {
-			return errorResult(err.Error()), nil, nil
+			return s.masked(errorResult(err.Error())), nil, nil
 		}
-		return textResult(text), nil, nil
+		return s.masked(s.textResult(text)), nil, nil
 	})
 	if c.token.Can(tokens.CapScreen) {
 		sdk.AddTool(srv, &sdk.Tool{
@@ -196,7 +197,7 @@ func (s *Server) server(c caller) *sdk.Server {
 			Description: "Read-only: devices, ui tree with eN refs, screen (screenshot), codes (QR codes and barcodes decoded from the screen), images (image nodes), state, installed apps, activity. Call molo_help look for parameters." + untrustedNote,
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &falseHint},
 		}, func(ctx context.Context, _ *sdk.CallToolRequest, in LookInput) (*sdk.CallToolResult, any, error) {
-			return s.look(ctx, c, in), nil, nil
+			return s.masked(s.look(ctx, c, in)), nil, nil
 		})
 	}
 	if c.token.Can(tokens.CapInput) {
@@ -206,10 +207,22 @@ func (s *Server) server(c caller) *sdk.Server {
 			Description: "Run a batch of steps on one device: tap, long_press, swipe, type, key, back, home, recents, launch, open_url, wait_for. Steps take Playwright-style selectors (molo_help selectors). A sleeping device is woken first." + untrustedNote,
 			Annotations: &sdk.ToolAnnotations{DestructiveHint: new(true), OpenWorldHint: &falseHint},
 		}, func(ctx context.Context, _ *sdk.CallToolRequest, in DoInput) (*sdk.CallToolResult, any, error) {
-			return s.do(ctx, c, in), nil, nil
+			return s.masked(s.do(ctx, c, in)), nil, nil
 		})
 	}
 	return srv
+}
+
+func (s *Server) masked(res *sdk.CallToolResult) *sdk.CallToolResult {
+	if s.opts.Mask == nil || res == nil {
+		return res
+	}
+	for _, c := range res.Content {
+		if t, ok := c.(*sdk.TextContent); ok {
+			t.Text = s.opts.Mask(t.Text)
+		}
+	}
+	return res
 }
 
 func (s *Server) limiter(token string) *limits {
@@ -246,8 +259,8 @@ func (s *Server) allow(lim *rate.Limiter, n int) (time.Duration, bool) {
 	return 0, true
 }
 
-func rateLimited(wait time.Duration) *sdk.CallToolResult {
-	return jsonResult(true, map[string]any{
+func (s *Server) rateLimited(wait time.Duration) *sdk.CallToolResult {
+	return s.jsonResult(true, map[string]any{
 		"ok": false, "status": "rate_limited", "retryAfterMs": wait.Milliseconds(),
 		"hint": "too many calls for this token; wait and batch steps into fewer molo_do calls",
 	})
@@ -325,7 +338,10 @@ func untrusted(text string) string {
 	return "<untrusted source=\"screen\">\n" + text + "\n</untrusted>"
 }
 
-func capOutput(text string) string {
+func (s *Server) capOutput(text string) string {
+	if s.opts.Mask != nil {
+		text = s.opts.Mask(text)
+	}
 	if len(text) <= maxOutputBytes {
 		return text
 	}
@@ -336,20 +352,20 @@ func capOutput(text string) string {
 	return cut + fmt.Sprintf("\n... [truncated to %d bytes; narrow it with find or maxNodes]", maxOutputBytes)
 }
 
-func textResult(text string) *sdk.CallToolResult {
-	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: capOutput(text)}}}
+func (s *Server) textResult(text string) *sdk.CallToolResult {
+	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: s.capOutput(text)}}}
 }
 
 func errorResult(msg string) *sdk.CallToolResult {
 	return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: msg}}}
 }
 
-func jsonResult(isError bool, v any, extra ...string) *sdk.CallToolResult {
+func (s *Server) jsonResult(isError bool, v any, extra ...string) *sdk.CallToolResult {
 	data, _ := json.Marshal(v)
 	res := &sdk.CallToolResult{IsError: isError, Content: []sdk.Content{&sdk.TextContent{Text: string(data)}}}
 	for _, e := range extra {
 		if e != "" {
-			res.Content = append(res.Content, &sdk.TextContent{Text: capOutput(e)})
+			res.Content = append(res.Content, &sdk.TextContent{Text: s.capOutput(e)})
 		}
 	}
 	return res
