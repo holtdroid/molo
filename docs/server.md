@@ -13,7 +13,7 @@
 | `molo identity show` | Публичный ID сервера: из `MOLO_IDENTITY` или из sqlite |
 | `molo owner recover` | Ссылка `/recover#token=…` на час: новый пароль или passkey, все сессии выходят. Только sqlite |
 | `molo openapi` | OpenAPI UI API; `make openapi` пишет его в `web/openapi.json` |
-| `molo doctor` | Заглушка до публичного `doctor` в holtdroid |
+| `molo doctor [--json] [--slots N]` | Preflight хоста для устройств (см. «Doctor»); код выхода 1, если есть FAIL |
 
 ## Конфигурация
 
@@ -127,6 +127,29 @@ DOCKER_GID=$(stat -c %g /var/run/docker.sock) MOLO_DEVICE_APK_URL=… MOLO_DEVIC
 docker compose logs server | grep "setup link"
 ```
 
+## Doctor (`internal/doctor`)
+
+`molo doctor` проверяет, что на этом хосте запустятся устройства, и печатает таблицу `CHECK / STATUS / DETAIL` со строками `fix:` под каждой проблемой; `--json` — то же JSON-объектом `{ok, results: [{check, status, detail, fix}]}`. Запускать на самом хосте (не в контейнере) от root: иначе тестовое монтирование binderfs и проверка портов 80/443 пропускаются. `--slots` (или `MOLO_SLOTS`, по умолчанию 2) — сколько устройств будет работать одновременно, для рекомендаций по памяти и диску. Не на Linux печатается только строка `arch`.
+
+| Проверка | FAIL | WARN |
+|---|---|---|
+| `arch` | не Linux, не x86_64/arm64 | — (на arm64 образы Android только 64-битные, AArch32 не нужен) |
+| `virtualization` | LXC, OpenVZ, WSL, systemd-nspawn (`systemd-detect-virt`, без него — `/proc/vz`, `container=lxc` у PID 1, флаг `hypervisor`) | doctor запущен в Docker/Podman-контейнере |
+| `kernel` | ядро старше 5.0 (нет binderfs) | — |
+| `binder` | нет binder; `binder_linux` установлен, но не загружен (`fix: modprobe …`, `apt install linux-modules-extra-<ядро>`) | binderfs есть в `/proc/filesystems`, но тестовое монтирование `mount -t binder` во временный каталог упало; нет binderfs, но есть `binder_linux` с `devices=` (provider-docker такой режим пока не умеет) |
+| `loop` | нет `/dev/loop-control` (provider-docker пробрасывает его в каждое устройство) | — |
+| `userfaultfd` | — | ядро без userfaultfd (нужен GC ART на Android 15–16) |
+| `cgroup` | — | cgroup v1: нет метрик CPU и памяти устройства |
+| `btrfs` | — | нет модуля btrfs (будущие sparse-образы устройств) |
+| `steal` | — | больше 10% CPU с загрузки украдено гипервизором |
+| `memory` | меньше 2 GB всего | доступно меньше 1 GB на устройство + 1 GB |
+| `disk` | меньше 4 GB свободно на `/var/lib/docker` (или `/`) — столько занимают образы | меньше 4 GB + 2 GB на устройство |
+| `docker` | сокет (`DOCKER_HOST=unix://…` или `/var/run/docker.sock`) недоступен или Docker API ниже 1.44 (Docker 25) | — |
+| `ports` | — | 80 или 443 заняты |
+| `dns` | не резолвится `ghcr.io`, откуда тянутся образы | — |
+
+Каждая проверка получает окружение `doctor.Env` (чтение файлов, запуск команд, монтирование, statfs, Docker, listen, DNS), поэтому все ветки покрыты табличными тестами на фейковом окружении. Прогон на Lima-VM — в [e2e.md](e2e.md).
+
 ## Разработка вместе с holtdroid
 
 `go.mod` пинит holtdroid псевдоверсией коммита (`go get github.com/holtdroid/holtdroid@<коммит>`), `provider.SessionImage` — образ сессии того же коммита (тест сверяет их). Чтобы править holtdroid и molo одновременно, рядом с `~/Developer/molo` нужен `~/Developer/holtdroid`:
@@ -140,6 +163,7 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 ## Ещё не сделано
 
 - Ресурс Device в контракте Provider вместо сессий (снапшоты, данные между wake/sleep, кэш устройств в sqlite), device mode агента без APK.
-- Прокси к агенту и экран в панели, `molo doctor`.
+- Прокси к агенту и экран в панели.
+- `doctor` как публичная библиотека holtdroid (сейчас — `internal/doctor` в molo), проверка autocert, reflink и systemd-юнит, запускающий `doctor` при загрузке.
 - Слияние ID в Hub (`POST /v1/merges`), удаление и экспорт данных в Hub, relay, проверка обновлений; счётчики уведомлений, экрана, MCP, навыков и снапшотов — вместе с этими функциями.
 - Litestream, autocert, pairing, MCP, публикация образа.

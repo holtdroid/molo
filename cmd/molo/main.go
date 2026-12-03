@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/holtdroid/molo/internal/config"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/doctor"
 	"github.com/holtdroid/molo/internal/provider"
 	"github.com/holtdroid/molo/internal/server"
 	"github.com/holtdroid/molo/web"
@@ -211,13 +213,38 @@ func providerCmd(c *common) *cobra.Command {
 }
 
 func doctorCmd() *cobra.Command {
-	return &cobra.Command{
+	var (
+		asJSON bool
+		slots  int
+	)
+	cmd := &cobra.Command{
 		Use:   "doctor",
-		Short: "Check the host for running devices (not implemented yet: needs holtdroid's doctor)",
-		RunE: func(*cobra.Command, []string) error {
-			return errors.New("molo doctor is not implemented yet")
+		Short: "Check that this host can run devices: virtualization, binder, loop, cgroups, memory, disk, Docker, ports, DNS",
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			rs := doctor.Run(cmd.Context(), doctor.System(), doctor.Options{Slots: slots})
+			write := doctor.WriteText
+			if asJSON {
+				write = doctor.WriteJSON
+			}
+			if err := write(cmd.OutOrStdout(), rs); err != nil {
+				return err
+			}
+			if doctor.Failed(rs) {
+				return errors.New("the host can't run devices yet: fix the failed checks")
+			}
+			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&asJSON, "json", false, "print the results as JSON")
+	cmd.Flags().IntVar(&slots, "slots", envInt("MOLO_SLOTS", 2), "devices you plan to run at once, for the memory and disk recommendations")
+	return cmd
+}
+
+func envInt(key string, fallback int) int {
+	if n, err := strconv.Atoi(os.Getenv(key)); err == nil {
+		return n
+	}
+	return fallback
 }
 
 func openapiCmd() *cobra.Command {

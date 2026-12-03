@@ -62,7 +62,7 @@ molo/
 │  ├─ reminders/              правила карточки поддержки (monetization.md §4), память карточек и вехи
 │  ├─ integrations/           MOLO_INTEGRATIONS=off: единый выключатель hub, relay и проверки обновлений
 │  ├─ provider/               `molo provider`: holtdroid provider/docker + Device-операции + reconcile
-│  ├─ doctor/                 Molo-специфичные проверки поверх holtdroid doctor
+│  ├─ doctor/                 preflight хоста (`molo doctor`); переедет в holtdroid `doctor`, здесь останутся порты, DNS, autocert
 │  ├─ config/                 koanf: YAML + env MOLO_*
 │  └─ db/                     goose-миграции и sqlc (своя схема), Litestream через holtdroid litedb
 ├─ web/                       React 19 + Vite + TanStack, свой дизайн «Milk & Ink», embed в бинарь
