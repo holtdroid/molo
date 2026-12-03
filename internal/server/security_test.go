@@ -85,3 +85,31 @@ func jsonBody(v any) io.Reader {
 	data, _ := json.Marshal(v)
 	return bytes.NewReader(data)
 }
+
+func TestCredentialChangesSignOutOtherSessions(t *testing.T) {
+	tests := []struct {
+		name   string
+		change func(b *browser) *httptest.ResponseRecorder
+	}{
+		{"password change", func(b *browser) *httptest.ResponseRecorder {
+			return b.do(http.MethodPut, "/api/v1/auth/password", map[string]any{"password": "a brand new password"})
+		}},
+		{"passkey removal", func(b *browser) *httptest.ResponseRecorder {
+			b.expect(b.register(map[string]any{}), http.StatusNoContent)
+			keys := decode[Me](b.h.t, b.do(http.MethodGet, "/api/v1/me", nil)).Passkeys
+			return b.do(http.MethodDelete, "/api/v1/auth/passkeys/"+keys[0].ID, nil)
+		}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h := newHarness(t, nil)
+			owner := signedInBrowser(t, h)
+			thief := h.browser()
+			thief.ip = "203.0.113.9"
+			thief.expect(thief.do(http.MethodPost, "/api/v1/auth/login", map[string]any{"password": "long enough password"}), http.StatusNoContent)
+			owner.expect(tt.change(owner), http.StatusNoContent)
+			thief.expect(thief.do(http.MethodGet, "/api/v1/me", nil), http.StatusUnauthorized)
+			owner.expect(owner.do(http.MethodGet, "/api/v1/me", nil), http.StatusOK)
+		})
+	}
+}

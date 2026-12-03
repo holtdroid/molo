@@ -1961,7 +1961,14 @@
         ],
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -1979,7 +1986,7 @@
             "session": []
           }
         ],
-        "summary": "Remove a passkey; needs a recent sign-in",
+        "summary": "Remove a passkey; needs a recent sign-in and signs out every other session",
         "tags": [
           "auth"
         ]
@@ -2000,7 +2007,14 @@
         },
         "responses": {
           "204": {
-            "description": "No Content"
+            "description": "No Content",
+            "headers": {
+              "Set-Cookie": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "default": {
             "content": {
@@ -2018,7 +2032,7 @@
             "session": []
           }
         ],
-        "summary": "Set or change the password; needs a recent sign-in",
+        "summary": "Set or change the password; needs a recent sign-in and signs out every other session",
         "tags": [
           "auth"
         ]

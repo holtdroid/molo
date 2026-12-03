@@ -167,7 +167,7 @@ func TestSetupAndLogin(t *testing.T) {
 	if again.Recent(c.now()) {
 		t.Fatal("old sign-in counts as recent")
 	}
-	if err := s.ChangePassword(ctx, again, "another long password"); !errors.Is(err, ErrReauth) {
+	if _, err := s.ChangePassword(ctx, again, "another long password"); !errors.Is(err, ErrReauth) {
 		t.Fatalf("ChangePassword without re-auth: %v", err)
 	}
 
@@ -285,7 +285,7 @@ func TestPasskeys(t *testing.T) {
 	if !signed.Recent(c.now()) {
 		t.Fatal("passkey sign-in isn't recent")
 	}
-	if err := s.DeletePasskey(ctx, signed, keys[0].ID); !errors.Is(err, ErrLastCredential) {
+	if _, err := s.DeletePasskey(ctx, signed, keys[0].ID); !errors.Is(err, ErrLastCredential) {
 		t.Fatalf("deleted the last credential: %v", err)
 	}
 
@@ -314,7 +314,7 @@ func TestPasskeys(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if err := s.DeletePasskey(ctx, tt.sess, tt.id); !errors.Is(err, tt.err) {
+			if _, err := s.DeletePasskey(ctx, tt.sess, tt.id); !errors.Is(err, tt.err) {
 				t.Fatalf("err = %v, want %v", err, tt.err)
 			}
 		})

@@ -255,19 +255,28 @@ func (s *Service) Login(ctx context.Context, password string) (Session, error) {
 	return s.newSession(ctx)
 }
 
-// ChangePassword needs a recent sign-in.
-func (s *Service) ChangePassword(ctx context.Context, sess Session, password string) error {
+// ChangePassword needs a recent sign-in; every other session signs out.
+func (s *Service) ChangePassword(ctx context.Context, sess Session, password string) (Session, error) {
 	if !sess.Recent(s.now()) {
-		return ErrReauth
+		return Session{}, ErrReauth
 	}
 	if err := checkPassword(password); err != nil {
-		return err
+		return Session{}, err
 	}
 	hash, err := hashPassword(password)
 	if err != nil {
-		return err
+		return Session{}, err
 	}
-	return s.db.SetOwnerPassword(ctx, &hash)
+	err = s.db.Tx(ctx, func(q *db.Queries) error {
+		if err := q.SetOwnerPassword(ctx, &hash); err != nil {
+			return err
+		}
+		return q.BumpOwnerEpoch(ctx)
+	})
+	if err != nil {
+		return Session{}, err
+	}
+	return s.newSession(ctx)
 }
 
 type Session struct {
