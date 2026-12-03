@@ -1,8 +1,10 @@
 package vars
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"net/url"
 	"slices"
 	"strings"
@@ -36,6 +38,8 @@ func NewMasker(values []string) *Masker {
 			strings.ToUpper(hex.EncodeToString(b)),
 			url.QueryEscape(v),
 			url.PathEscape(v),
+			jsonEscape(v, true),
+			jsonEscape(v, false),
 		} {
 			if !seen[form] {
 				seen[form] = true
@@ -44,6 +48,14 @@ func NewMasker(values []string) *Masker {
 		}
 	}
 	return m
+}
+
+func jsonEscape(v string, html bool) string {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(html)
+	_ = enc.Encode(v)
+	return strings.TrimSuffix(strings.TrimPrefix(strings.TrimSuffix(buf.String(), "\n"), `"`), `"`)
 }
 
 func (m *Masker) Empty() bool { return m == nil || len(m.patterns) == 0 }

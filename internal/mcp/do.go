@@ -587,7 +587,7 @@ func (s *Server) do(ctx context.Context, c caller, in DoInput) *sdk.CallToolResu
 	}
 	if wait, ok := s.allow(s.limiter(c.token.ID).calls, len(steps)); !ok {
 		s.audit(c, "molo_do", "", "", start, errors.New("rate limited"))
-		return rateLimited(wait)
+		return s.rateLimited(wait)
 	}
 	d, err := s.pick(ctx, in.Device)
 	if err != nil {
@@ -624,7 +624,7 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 		if errText != "" {
 			err = errors.New(errText)
 		}
-		return jsonResult(status != activity.StatusOK, out, extra), err
+		return s.jsonResult(status != activity.StatusOK, out, extra), err
 	}
 	if h := r.halted(); h != nil {
 		out["status"], out["hint"] = h.status, h.hint

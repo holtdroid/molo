@@ -186,7 +186,7 @@ func (s *Server) server(c caller) *sdk.Server {
 		if err != nil {
 			return s.masked(errorResult(err.Error())), nil, nil
 		}
-		return s.masked(textResult(text)), nil, nil
+		return s.masked(s.textResult(text)), nil, nil
 	})
 	if c.token.Can(tokens.CapScreen) {
 		sdk.AddTool(srv, &sdk.Tool{
@@ -257,8 +257,8 @@ func (s *Server) allow(lim *rate.Limiter, n int) (time.Duration, bool) {
 	return 0, true
 }
 
-func rateLimited(wait time.Duration) *sdk.CallToolResult {
-	return jsonResult(true, map[string]any{
+func (s *Server) rateLimited(wait time.Duration) *sdk.CallToolResult {
+	return s.jsonResult(true, map[string]any{
 		"ok": false, "status": "rate_limited", "retryAfterMs": wait.Milliseconds(),
 		"hint": "too many calls for this token; wait and batch steps into fewer molo_do calls",
 	})
@@ -336,7 +336,10 @@ func untrusted(text string) string {
 	return "<untrusted source=\"screen\">\n" + text + "\n</untrusted>"
 }
 
-func capOutput(text string) string {
+func (s *Server) capOutput(text string) string {
+	if s.opts.Mask != nil {
+		text = s.opts.Mask(text)
+	}
 	if len(text) <= maxOutputBytes {
 		return text
 	}
@@ -347,20 +350,20 @@ func capOutput(text string) string {
 	return cut + fmt.Sprintf("\n... [truncated to %d bytes; narrow it with find or maxNodes]", maxOutputBytes)
 }
 
-func textResult(text string) *sdk.CallToolResult {
-	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: capOutput(text)}}}
+func (s *Server) textResult(text string) *sdk.CallToolResult {
+	return &sdk.CallToolResult{Content: []sdk.Content{&sdk.TextContent{Text: s.capOutput(text)}}}
 }
 
 func errorResult(msg string) *sdk.CallToolResult {
 	return &sdk.CallToolResult{IsError: true, Content: []sdk.Content{&sdk.TextContent{Text: msg}}}
 }
 
-func jsonResult(isError bool, v any, extra ...string) *sdk.CallToolResult {
+func (s *Server) jsonResult(isError bool, v any, extra ...string) *sdk.CallToolResult {
 	data, _ := json.Marshal(v)
 	res := &sdk.CallToolResult{IsError: isError, Content: []sdk.Content{&sdk.TextContent{Text: string(data)}}}
 	for _, e := range extra {
 		if e != "" {
-			res.Content = append(res.Content, &sdk.TextContent{Text: capOutput(e)})
+			res.Content = append(res.Content, &sdk.TextContent{Text: s.capOutput(e)})
 		}
 	}
 	return res

@@ -34,6 +34,8 @@ func TestMask(t *testing.T) {
 		{"self overlap", []string{"aaaa"}, "aaaaaa", "***"},
 		{"unicode", []string{"пароль"}, "мой пароль тут", "мой *** тут"},
 		{"no match", []string{secret}, "nothing here", "nothing here"},
+		{"json escaped", []string{`a"b\c<d>&`}, `{"v":"a\"b\\c\u003cd\u003e\u0026"}`, `{"v":"***"}`},
+		{"json escaped without html", []string{`a"b<d>`}, `{"v":"a\"b<d>"}`, `{"v":"***"}`},
 	}
 	for _, tt := range tests {
 		if got := NewMasker(tt.secrets).Mask(tt.in); got != tt.want {

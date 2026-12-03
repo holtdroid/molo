@@ -480,7 +480,7 @@ function VariablesSection({ s }: { s: Settings }) {
     <Section
       id="variables"
       title="Variables"
-      intro="Values your scripts read. Variables are visible to agents. Secrets are write-only: agents see only their names, and the value is replaced with *** in screens, logs and the activity feed."
+      intro="Values your scripts read. Variables are visible to agents. Secrets are write-only: agents see only their names, and the value is replaced with *** in agent output and the activity feed (not in screenshots)."
     >
       <Panel className="flex flex-col gap-1 p-4">
         <div className="flex items-center justify-between">

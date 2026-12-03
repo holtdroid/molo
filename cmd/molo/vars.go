@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 
+	"github.com/holtdroid/holtdroid/secrets"
 	"github.com/spf13/cobra"
 
 	"github.com/holtdroid/molo/internal/config"
@@ -17,7 +18,7 @@ func varsCmd(c *common) *cobra.Command {
 	var oldKey string
 	rekey := &cobra.Command{
 		Use:   "rekey",
-		Short: "Re-encrypt variables and secrets after a sessionKey change; --old-key takes the previous key or an env:/file: reference",
+		Short: "Re-encrypt variables and secrets after a sessionKey change; --old-key takes an env:/file: reference to the previous key",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := config.Load(c.configPath)
 			if err != nil {
@@ -26,8 +27,8 @@ func varsCmd(c *common) *cobra.Command {
 			if cfg.Database.Type != config.DatabaseSQLite {
 				return errors.New("vars rekey needs database.type sqlite")
 			}
-			if oldKey == "" {
-				return errors.New("--old-key is required")
+			if !secrets.IsRef(oldKey) {
+				return errors.New("--old-key takes a reference, env:NAME or file:/path, so the key stays out of shell history")
 			}
 			ctx := cmd.Context()
 			key, err := server.SessionKey(ctx, cfg, slog.Default())
@@ -51,7 +52,7 @@ func varsCmd(c *common) *cobra.Command {
 			return err
 		},
 	}
-	rekey.Flags().StringVar(&oldKey, "old-key", "", "the previous sessionKey: a literal, env:NAME or file:/path")
+	rekey.Flags().StringVar(&oldKey, "old-key", "", "the previous sessionKey as env:NAME or file:/path")
 	cmd.AddCommand(rekey)
 	return cmd
 }

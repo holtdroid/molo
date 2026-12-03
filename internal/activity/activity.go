@@ -113,7 +113,7 @@ func (h *Hub) dev(id string) *device {
 	return d
 }
 
-// SetMask sets what scrubs the agent's task, note and error text before an
+// SetMask sets what scrubs the agent's task, note, selector and error text before an
 // event is kept.
 func (h *Hub) SetMask(mask func(string) string) {
 	h.mu.Lock()
@@ -131,6 +131,11 @@ func (h *Hub) Publish(e Event) Event {
 	e.At = h.now().UTC()
 	if h.mask != nil {
 		e.Task, e.Note, e.Error = h.mask(e.Task), h.mask(e.Note), h.mask(e.Error)
+		if e.Step != nil {
+			step := *e.Step
+			step.Selector = h.mask(step.Selector)
+			e.Step = &step
+		}
 	}
 	d := h.dev(e.Device)
 	d.events = append(d.events, e)

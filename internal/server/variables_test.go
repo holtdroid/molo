@@ -55,9 +55,9 @@ func TestVariables(t *testing.T) {
 	b.expect(b.do(http.MethodDelete, "/api/v1/variables/GM_PHONE?script=gm-login", nil), http.StatusNoContent)
 	put("NEW_SECRET", map[string]any{"kind": "secret", "value": "abcdefgh"}, http.StatusOK)
 
-	e := h.app.opts.Activity.Publish(activity.Event{Device: "dev_x", Type: activity.TypeCall, Note: "typing " + secretValue, Status: activity.StatusOK})
-	if e.Note != "typing ***" {
-		t.Fatalf("activity note = %q", e.Note)
+	e := h.app.opts.Activity.Publish(activity.Event{Device: "dev_x", Type: activity.TypeCall, Note: "typing " + secretValue, Step: &activity.Step{Selector: `text="` + secretValue + `"`}, Status: activity.StatusOK})
+	if e.Note != "typing ***" || e.Step.Selector != `text="***"` {
+		t.Fatalf("activity = %q %q", e.Note, e.Step.Selector)
 	}
 
 	tok := decode[CreatedToken](t, b.do(http.MethodPost, "/api/v1/mcp/tokens", map[string]any{"name": "Claude"}))

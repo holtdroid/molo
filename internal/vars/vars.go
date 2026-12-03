@@ -76,6 +76,7 @@ type Store struct {
 	now    func() time.Time
 	logger *slog.Logger
 
+	write  sync.Mutex
 	mu     sync.RWMutex
 	masker *Masker
 }
@@ -249,6 +250,8 @@ func (s *Store) Put(ctx context.Context, in Input) (Variable, error) {
 		return Variable{}, err
 	}
 	row := db.Variable{Scope: sc, Name: in.Name, Kind: string(in.Kind), Ciphertext: enc, KeyID: s.keyID, UpdatedAt: s.now().UTC()}
+	s.write.Lock()
+	defer s.write.Unlock()
 	if err := s.db.PutVariable(ctx, db.PutVariableParams(row)); err != nil {
 		return Variable{}, err
 	}
@@ -259,6 +262,8 @@ func (s *Store) Put(ctx context.Context, in Input) (Variable, error) {
 }
 
 func (s *Store) Delete(ctx context.Context, script, name string) error {
+	s.write.Lock()
+	defer s.write.Unlock()
 	n, err := s.db.DeleteVariable(ctx, db.DeleteVariableParams{Scope: scope(script), Name: name})
 	if err != nil {
 		return err
