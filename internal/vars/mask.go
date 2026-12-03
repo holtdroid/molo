@@ -1,0 +1,85 @@
+package vars
+
+import (
+	"encoding/base64"
+	"encoding/hex"
+	"net/url"
+	"slices"
+	"strings"
+)
+
+// MinSecretLen is the shortest secret value: anything shorter would mask
+// ordinary text all over trees and logs.
+const MinSecretLen = 4
+
+const Masked = "***"
+
+type Masker struct {
+	patterns []string
+}
+
+func NewMasker(values []string) *Masker {
+	seen := map[string]bool{}
+	m := &Masker{}
+	for _, v := range values {
+		if len(v) < MinSecretLen {
+			continue
+		}
+		b := []byte(v)
+		for _, form := range []string{
+			v,
+			base64.StdEncoding.EncodeToString(b),
+			base64.RawStdEncoding.EncodeToString(b),
+			base64.URLEncoding.EncodeToString(b),
+			base64.RawURLEncoding.EncodeToString(b),
+			hex.EncodeToString(b),
+			strings.ToUpper(hex.EncodeToString(b)),
+			url.QueryEscape(v),
+			url.PathEscape(v),
+		} {
+			if !seen[form] {
+				seen[form] = true
+				m.patterns = append(m.patterns, form)
+			}
+		}
+	}
+	return m
+}
+
+func (m *Masker) Empty() bool { return m == nil || len(m.patterns) == 0 }
+
+// Mask replaces every occurrence of a secret, raw or encoded, with ***;
+// overlapping and adjacent occurrences collapse into one.
+func (m *Masker) Mask(s string) string {
+	if m.Empty() || s == "" {
+		return s
+	}
+	var spans [][2]int
+	for _, p := range m.patterns {
+		for i := 0; i <= len(s)-len(p); {
+			j := strings.Index(s[i:], p)
+			if j < 0 {
+				break
+			}
+			spans = append(spans, [2]int{i + j, i + j + len(p)})
+			i += j + 1
+		}
+	}
+	if len(spans) == 0 {
+		return s
+	}
+	slices.SortFunc(spans, func(a, b [2]int) int { return a[0] - b[0] })
+	var out strings.Builder
+	pos := 0
+	for k := 0; k < len(spans); {
+		start, end := spans[k][0], spans[k][1]
+		for k++; k < len(spans) && spans[k][0] <= end; k++ {
+			end = max(end, spans[k][1])
+		}
+		out.WriteString(s[pos:start])
+		out.WriteString(Masked)
+		pos = end
+	}
+	out.WriteString(s[pos:])
+	return out.String()
+}

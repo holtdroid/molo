@@ -48,7 +48,7 @@ func main() {
 	root.PersistentFlags().StringVar(&c.logLevel, "log-level", envOr("MOLO_LOG_LEVEL", "info"), "debug, info, warn or error")
 	root.PersistentFlags().StringVar(&c.logFormat, "log-format", envOr("MOLO_LOG_FORMAT", "json"), "json or text")
 
-	root.AddCommand(serverCmd(&c), devCmd(&c), providerCmd(&c), doctorCmd(), healthCmd(), identityCmd(&c), ownerCmd(&c), openapiCmd())
+	root.AddCommand(serverCmd(&c), devCmd(&c), providerCmd(&c), doctorCmd(), healthCmd(), identityCmd(&c), ownerCmd(&c), varsCmd(&c), openapiCmd())
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	err := root.ExecuteContext(ctx)

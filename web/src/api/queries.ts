@@ -13,6 +13,7 @@ import type {
   NewDevice,
   PowerAction,
   ReminderAction,
+  VariableInput,
 } from "./types"
 
 export const keys = {
@@ -33,6 +34,7 @@ export const keys = {
   support: ["support"] as const,
   reminder: ["reminder"] as const,
   mcpTokens: ["mcp-tokens"] as const,
+  variables: ["variables"] as const,
   agentControl: (id: string) => ["agent-control", id] as const,
   apps: (id: string) => ["apps", id] as const,
   snapshotCopy: (id: string) => ["snapshot-copy", id] as const,
@@ -66,6 +68,7 @@ export const useSupport = () => useQuery({ queryKey: keys.support, queryFn: () =
 export const useReminder = () => useQuery({ queryKey: keys.reminder, queryFn: () => api.reminder(), retry: false })
 
 export const useMcpTokens = () => useQuery({ queryKey: keys.mcpTokens, queryFn: () => api.mcpTokens() })
+export const useVariables = () => useQuery({ queryKey: keys.variables, queryFn: () => api.variables() })
 export const useAgentControl = (id: string) =>
   useQuery({ queryKey: keys.agentControl(id), queryFn: () => api.agentControl(id) })
 
@@ -88,6 +91,22 @@ export function useInstallApp(id: string) {
     mutationFn: ({ file, onProgress }: { file: Blob; onProgress: (fraction: number) => void }) =>
       api.installApp(id, file, onProgress),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.apps(id) }),
+  })
+}
+
+export function usePutVariable() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: VariableInput) => api.putVariable(input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.variables }),
+  })
+}
+
+export function useDeleteVariable() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ name, script }: { name: string; script?: string }) => api.deleteVariable(name, script),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.variables }),
   })
 }
 

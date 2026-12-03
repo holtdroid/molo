@@ -707,6 +707,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/variables": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Variables and secrets; secret values are never returned */
+        get: operations["listVariables"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/variables/{name}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Create or replace a variable; a secret, or turning one into a variable, needs a recent sign-in */
+        put: operations["putVariable"];
+        post?: never;
+        /** Delete a variable; a secret needs a recent sign-in */
+        delete: operations["deleteVariable"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1129,6 +1164,23 @@ export interface components {
             /** @description 12-word recovery phrase; looks like a wallet phrase but isn't one */
             phrase: string;
         };
+        PutVariableInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/PutVariableInput.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description var: readable by agents and in the panel; secret: write-only, masked in every output
+             * @enum {string}
+             */
+            kind: "var" | "secret";
+            /** @description script slug for a script-scoped value; empty for the server scope */
+            script?: string;
+            /** @description a secret needs at least 4 characters */
+            value: string;
+        };
         ReminderActionInputBody: {
             /**
              * Format: uri
@@ -1458,6 +1510,25 @@ export interface components {
             mode: "stored" | "env" | "none" | "off";
             /** @description shortened ID for display */
             short?: string;
+        };
+        Variable: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Variable.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            kind: "var" | "secret";
+            name: string;
+            /** @description script slug for a script-scoped value, which overrides the server one; empty for the server scope */
+            script?: string;
+            /** @description sealed with another session key: set it again or run molo vars rekey */
+            unreadable?: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+            /** @description plain variables only; a secret's value is never returned */
+            value?: string;
         };
     };
     responses: never;
@@ -3027,6 +3098,103 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SupportView"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listVariables: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Variable"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putVariable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutVariableInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Variable"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteVariable: {
+        parameters: {
+            query?: {
+                /** @description script slug; empty for the server scope */
+                script?: string;
+            };
+            header?: never;
+            path: {
+                /** @description A–Z, 0–9 and _, starts with a letter */
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

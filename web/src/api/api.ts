@@ -36,6 +36,8 @@ import type {
   StorageInfo,
   SupportView,
   UseIdentityResult,
+  Variable,
+  VariableInput,
 } from "./types"
 import type { Milestone, ReminderMemory } from "@/lib/support-card"
 
@@ -80,6 +82,9 @@ export interface MoloApi {
   revokeMcpToken(id: string): Promise<void>
   revokeAllMcpTokens(): Promise<number>
   dismissMcpTokensReview(): Promise<void>
+  variables(): Promise<Variable[]>
+  putVariable(input: VariableInput): Promise<Variable>
+  deleteVariable(name: string, script?: string): Promise<void>
   agentControl(deviceId: string): Promise<AgentControlState>
   setAgentControl(deviceId: string, action: AgentControlAction): Promise<AgentControlState>
   watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void, onOpen?: () => void): () => void

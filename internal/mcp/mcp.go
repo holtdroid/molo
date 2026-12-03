@@ -68,6 +68,7 @@ type Options struct {
 	Poll        time.Duration
 	OnWake      func(ctx context.Context, before, after devices.Device)
 	Version     string
+	Mask        func(string) string
 }
 
 type Server struct {
@@ -183,9 +184,9 @@ func (s *Server) server(c caller) *sdk.Server {
 		text, err := help(c.token, in.Topic)
 		s.audit(c, "molo_help", in.Topic, "", start, err)
 		if err != nil {
-			return errorResult(err.Error()), nil, nil
+			return s.masked(errorResult(err.Error())), nil, nil
 		}
-		return textResult(text), nil, nil
+		return s.masked(textResult(text)), nil, nil
 	})
 	if c.token.Can(tokens.CapScreen) {
 		sdk.AddTool(srv, &sdk.Tool{
@@ -194,7 +195,7 @@ func (s *Server) server(c caller) *sdk.Server {
 			Description: "Read-only: devices, ui tree with eN refs, screen (screenshot), state, installed apps, activity. Call molo_help look for parameters." + untrustedNote,
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &falseHint},
 		}, func(ctx context.Context, _ *sdk.CallToolRequest, in LookInput) (*sdk.CallToolResult, any, error) {
-			return s.look(ctx, c, in), nil, nil
+			return s.masked(s.look(ctx, c, in)), nil, nil
 		})
 	}
 	if c.token.Can(tokens.CapInput) {
@@ -204,10 +205,22 @@ func (s *Server) server(c caller) *sdk.Server {
 			Description: "Run a batch of steps on one device: tap, long_press, swipe, type, key, back, home, recents, launch, open_url, wait_for. Steps take Playwright-style selectors (molo_help selectors). A sleeping device is woken first." + untrustedNote,
 			Annotations: &sdk.ToolAnnotations{DestructiveHint: new(true), OpenWorldHint: &falseHint},
 		}, func(ctx context.Context, _ *sdk.CallToolRequest, in DoInput) (*sdk.CallToolResult, any, error) {
-			return s.do(ctx, c, in), nil, nil
+			return s.masked(s.do(ctx, c, in)), nil, nil
 		})
 	}
 	return srv
+}
+
+func (s *Server) masked(res *sdk.CallToolResult) *sdk.CallToolResult {
+	if s.opts.Mask == nil || res == nil {
+		return res
+	}
+	for _, c := range res.Content {
+		if t, ok := c.(*sdk.TextContent); ok {
+			t.Text = s.opts.Mask(t.Text)
+		}
+	}
+	return res
 }
 
 func (s *Server) limiter(token string) *limits {

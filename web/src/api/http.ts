@@ -181,6 +181,11 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     revokeMcpToken: async (tokenId) => done(await c.DELETE("/api/v1/mcp/tokens/{id}", id(tokenId))),
     revokeAllMcpTokens: async () => data(await c.POST("/api/v1/mcp/tokens/revoke-all")).revoked,
     dismissMcpTokensReview: async () => done(await c.DELETE("/api/v1/mcp/tokens/review")),
+    variables: async () => data(await c.GET("/api/v1/variables")) ?? [],
+    putVariable: async ({ name, kind, value, script }) =>
+      data(await c.PUT("/api/v1/variables/{name}", { params: { path: { name } }, body: { kind, value, script } })),
+    deleteVariable: async (name, script) =>
+      done(await c.DELETE("/api/v1/variables/{name}", { params: { path: { name }, query: script ? { script } : {} } })),
     agentControl: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/agent-control", id(deviceId))).state,
     setAgentControl: async (deviceId, action) =>
       data(await c.POST("/api/v1/devices/{id}/agent-control", { ...id(deviceId), body: { action } })).state,

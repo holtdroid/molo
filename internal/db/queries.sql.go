@@ -265,6 +265,23 @@ func (q *Queries) DeleteSpentCounter(ctx context.Context, arg DeleteSpentCounter
 	return err
 }
 
+const deleteVariable = `-- name: DeleteVariable :execrows
+DELETE FROM variables WHERE scope = ? AND name = ?
+`
+
+type DeleteVariableParams struct {
+	Scope string
+	Name  string
+}
+
+func (q *Queries) DeleteVariable(ctx context.Context, arg DeleteVariableParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteVariable, arg.Scope, arg.Name)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const getIdentity = `-- name: GetIdentity :one
 SELECT id, public_id, phrase_enc, created_at FROM molo_identity WHERE id = 1
 `
@@ -337,6 +354,29 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
 	var value string
 	err := row.Scan(&value)
 	return value, err
+}
+
+const getVariable = `-- name: GetVariable :one
+SELECT scope, name, kind, ciphertext, key_id, updated_at FROM variables WHERE scope = ? AND name = ?
+`
+
+type GetVariableParams struct {
+	Scope string
+	Name  string
+}
+
+func (q *Queries) GetVariable(ctx context.Context, arg GetVariableParams) (Variable, error) {
+	row := q.db.QueryRowContext(ctx, getVariable, arg.Scope, arg.Name)
+	var i Variable
+	err := row.Scan(
+		&i.Scope,
+		&i.Name,
+		&i.Kind,
+		&i.Ciphertext,
+		&i.KeyID,
+		&i.UpdatedAt,
+	)
+	return i, err
 }
 
 const listCounterDays = `-- name: ListCounterDays :many
@@ -542,6 +582,40 @@ func (q *Queries) ListSleepingDevices(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const listVariables = `-- name: ListVariables :many
+SELECT scope, name, kind, ciphertext, key_id, updated_at FROM variables ORDER BY scope, name
+`
+
+func (q *Queries) ListVariables(ctx context.Context) ([]Variable, error) {
+	rows, err := q.db.QueryContext(ctx, listVariables)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Variable
+	for rows.Next() {
+		var i Variable
+		if err := rows.Scan(
+			&i.Scope,
+			&i.Name,
+			&i.Kind,
+			&i.Ciphertext,
+			&i.KeyID,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const markOnline = `-- name: MarkOnline :exec
 INSERT INTO online_days (date) VALUES (?) ON CONFLICT (date) DO NOTHING
 `
@@ -608,6 +682,33 @@ type PutSettingParams struct {
 
 func (q *Queries) PutSetting(ctx context.Context, arg PutSettingParams) error {
 	_, err := q.db.ExecContext(ctx, putSetting, arg.Key, arg.Value)
+	return err
+}
+
+const putVariable = `-- name: PutVariable :exec
+INSERT INTO variables (scope, name, kind, ciphertext, key_id, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (scope, name) DO UPDATE SET kind = excluded.kind, ciphertext = excluded.ciphertext,
+    key_id = excluded.key_id, updated_at = excluded.updated_at
+`
+
+type PutVariableParams struct {
+	Scope      string
+	Name       string
+	Kind       string
+	Ciphertext []byte
+	KeyID      string
+	UpdatedAt  time.Time
+}
+
+func (q *Queries) PutVariable(ctx context.Context, arg PutVariableParams) error {
+	_, err := q.db.ExecContext(ctx, putVariable,
+		arg.Scope,
+		arg.Name,
+		arg.Kind,
+		arg.Ciphertext,
+		arg.KeyID,
+		arg.UpdatedAt,
+	)
 	return err
 }
 

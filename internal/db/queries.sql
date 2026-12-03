@@ -123,3 +123,17 @@ ON CONFLICT (device_id) DO UPDATE SET timeout_seconds = excluded.timeout_seconds
 
 -- name: DeleteDeviceIdle :exec
 DELETE FROM device_idle WHERE device_id = ?;
+
+-- name: ListVariables :many
+SELECT * FROM variables ORDER BY scope, name;
+
+-- name: GetVariable :one
+SELECT * FROM variables WHERE scope = ? AND name = ?;
+
+-- name: PutVariable :exec
+INSERT INTO variables (scope, name, kind, ciphertext, key_id, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (scope, name) DO UPDATE SET kind = excluded.kind, ciphertext = excluded.ciphertext,
+    key_id = excluded.key_id, updated_at = excluded.updated_at;
+
+-- name: DeleteVariable :execrows
+DELETE FROM variables WHERE scope = ? AND name = ?;
