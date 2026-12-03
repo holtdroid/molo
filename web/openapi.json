@@ -169,10 +169,7 @@
             "items": {
               "$ref": "#/components/schemas/ErrorDetail"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "instance": {
             "description": "A URI reference that identifies the specific occurrence of the problem.",
@@ -336,10 +333,7 @@
             "items": {
               "$ref": "#/components/schemas/Passkey"
             },
-            "type": [
-              "array",
-              "null"
-            ]
+            "type": "array"
           },
           "passwordSet": {
             "type": "boolean"
@@ -1142,10 +1136,7 @@
                   "items": {
                     "$ref": "#/components/schemas/Device"
                   },
-                  "type": [
-                    "array",
-                    "null"
-                  ]
+                  "type": "array"
                 }
               }
             },

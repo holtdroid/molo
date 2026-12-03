@@ -430,7 +430,7 @@ export interface components {
              */
             detail?: string;
             /** @description Optional list of individual error details */
-            errors?: components["schemas"]["ErrorDetail"][] | null;
+            errors?: components["schemas"]["ErrorDetail"][];
             /**
              * Format: uri
              * @description A URI reference that identifies the specific occurrence of the problem.
@@ -513,7 +513,7 @@ export interface components {
             authTime: string;
             /** Format: date-time */
             expires: string;
-            passkeys: components["schemas"]["Passkey"][] | null;
+            passkeys: components["schemas"]["Passkey"][];
             passwordSet: boolean;
             /**
              * Format: date-time
@@ -1007,7 +1007,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Device"][] | null;
+                    "application/json": components["schemas"]["Device"][];
                 };
             };
             /** @description Error */

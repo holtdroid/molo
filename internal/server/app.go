@@ -14,7 +14,6 @@ import (
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
 	"github.com/holtdroid/molo/internal/owner"
-	"github.com/holtdroid/molo/internal/secrets"
 )
 
 // App is the server with everything it is built from.
@@ -31,7 +30,7 @@ type AppOptions struct {
 	Devices devices.Provider
 }
 
-func SessionKey(cfg config.Config, logger *slog.Logger) ([]byte, error) {
+func SessionKey(ctx context.Context, cfg config.Config, logger *slog.Logger) ([]byte, error) {
 	if cfg.SessionKey == "" {
 		if cfg.Database.Type == config.DatabaseSQLite {
 			return nil, errors.New("sessionKey is required with database.type sqlite")
@@ -41,7 +40,7 @@ func SessionKey(cfg config.Config, logger *slog.Logger) ([]byte, error) {
 		_, err := rand.Read(key)
 		return key, err
 	}
-	v, err := secrets.Resolve(cfg.SessionKey)
+	v, err := config.Resolve(ctx, cfg.Registry(), cfg.SessionKey)
 	if err != nil {
 		return nil, fmt.Errorf("sessionKey: %w", err)
 	}
@@ -65,7 +64,7 @@ func OpenApp(ctx context.Context, cfg config.Config, opts AppOptions) (*App, err
 	if opts.Now == nil {
 		opts.Now = time.Now
 	}
-	key, err := SessionKey(cfg, opts.Logger)
+	key, err := SessionKey(ctx, cfg, opts.Logger)
 	if err != nil {
 		return nil, err
 	}
@@ -91,7 +90,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		return nil, err
 	}
 	ident, err := identity.New(ctx, identity.Options{
-		DB: d, AtRestKey: atRest, Env: cfg.Identity, IntegrationsOff: cfg.IntegrationsOff(), Logger: opts.Logger, Now: opts.Now,
+		DB: d, AtRestKey: atRest, Env: cfg.Identity, Secrets: cfg.Registry(), IntegrationsOff: cfg.IntegrationsOff(), Logger: opts.Logger, Now: opts.Now,
 	})
 	if err != nil {
 		return nil, err

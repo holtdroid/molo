@@ -3,6 +3,7 @@
 package config
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
@@ -10,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/holtdroid/holtdroid/secrets"
 	"github.com/knadh/koanf/parsers/yaml"
 	"github.com/knadh/koanf/providers/confmap"
 	"github.com/knadh/koanf/providers/env/v2"
@@ -36,6 +38,20 @@ type Config struct {
 	Integrations string        `koanf:"integrations"`
 	Hub          Endpoint      `koanf:"hub"`
 	Relay        Endpoint      `koanf:"relay"`
+	Secrets      Secrets       `koanf:"secrets"`
+	Provider     Provider      `koanf:"provider"`
+}
+
+type Secrets struct {
+	OpenBao secrets.OpenBaoConfig `koanf:"openbao"`
+}
+
+type Provider struct {
+	URL         string         `koanf:"url"`
+	Listen      string         `koanf:"listen"`
+	ArtifactURL string         `koanf:"artifacturl"`
+	Package     string         `koanf:"package"`
+	Docker      map[string]any `koanf:"docker"`
 }
 
 type Database struct {
@@ -49,14 +65,15 @@ type Endpoint struct {
 
 func Defaults() map[string]any {
 	return map[string]any{
-		"listen":        ":8080",
-		"publicurl":     "http://localhost:8080",
-		"sessionttl":    "720h",
-		"database.type": DatabaseMemory,
-		"database.path": "/var/lib/molo/molo.db",
-		"integrations":  IntegrationsOn,
-		"hub.url":       "https://hub.molo.example.dev",
-		"relay.url":     "https://relay.molo.example.dev",
+		"listen":          ":8080",
+		"publicurl":       "http://localhost:8080",
+		"sessionttl":      "720h",
+		"database.type":   DatabaseMemory,
+		"database.path":   "/var/lib/molo/molo.db",
+		"integrations":    IntegrationsOn,
+		"hub.url":         "https://hub.molo.example.dev",
+		"relay.url":       "https://relay.molo.example.dev",
+		"provider.listen": ":8081",
 	}
 }
 
@@ -137,7 +154,40 @@ func (c Config) Validate() error {
 	if c.SessionTTL <= 0 {
 		errs = append(errs, errors.New("sessionTtl must be positive"))
 	}
+	if c.Provider.URL != "" && (c.Provider.ArtifactURL == "" || c.Provider.Package == "") {
+		errs = append(errs, errors.New("provider.artifactUrl and provider.package are required with provider.url until holtdroid's Device contract"))
+	}
 	return errors.Join(errs...)
+}
+
+// Registry resolves env:, file: and, with secrets.openbao.address set,
+// openbao: references.
+func (c Config) Registry() *secrets.Registry {
+	reg := secrets.NewRegistry()
+	if c.Secrets.OpenBao.Address != "" {
+		reg.Register("openbao", secrets.NewOpenBao(c.Secrets.OpenBao, reg, nil))
+	}
+	return reg
+}
+
+// Resolve returns a reference's value, or v itself when it is not one.
+// Errors never carry the value.
+func Resolve(ctx context.Context, reg *secrets.Registry, v string) (string, error) {
+	if !secrets.IsRef(v) {
+		return v, nil
+	}
+	if reg == nil {
+		reg = secrets.NewRegistry()
+	}
+	val, err := reg.Resolve(ctx, secrets.Ref(v))
+	if err != nil {
+		return "", err
+	}
+	val = strings.TrimSpace(val)
+	if val == "" {
+		return "", fmt.Errorf("%s secret is empty", secrets.Ref(v).Scheme())
+	}
+	return val, nil
 }
 
 func (c Config) IntegrationsOff() bool { return c.Integrations == IntegrationsOff }

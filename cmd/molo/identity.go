@@ -9,7 +9,6 @@ import (
 
 	"github.com/holtdroid/molo/internal/config"
 	"github.com/holtdroid/molo/internal/db"
-	"github.com/holtdroid/molo/internal/secrets"
 	"github.com/holtdroid/molo/internal/server"
 	"github.com/holtdroid/molo/moloid"
 )
@@ -51,7 +50,7 @@ func publicID(ctx context.Context, cfg config.Config) (string, error) {
 	case cfg.IntegrationsOff():
 		return "", errors.New("integrations are off: the server has no Molo ID")
 	case cfg.Identity != "":
-		phrase, err := secrets.Resolve(cfg.Identity)
+		phrase, err := config.Resolve(ctx, cfg.Registry(), cfg.Identity)
 		if err != nil {
 			return "", err
 		}

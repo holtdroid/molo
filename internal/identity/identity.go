@@ -13,8 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/holtdroid/holtdroid/secrets"
+
+	"github.com/holtdroid/molo/internal/config"
 	"github.com/holtdroid/molo/internal/db"
-	"github.com/holtdroid/molo/internal/secrets"
 	"github.com/holtdroid/molo/moloid"
 )
 
@@ -44,6 +46,7 @@ type Options struct {
 	DB              *db.DB
 	AtRestKey       []byte
 	Env             string
+	Secrets         *secrets.Registry
 	IntegrationsOff bool
 	Hub             Hub
 	Logger          *slog.Logger
@@ -75,7 +78,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 		}
 		s.mode = ModeOff
 	case opts.Env != "":
-		phrase, err := secrets.Resolve(opts.Env)
+		phrase, err := config.Resolve(ctx, opts.Secrets, opts.Env)
 		if err != nil {
 			return nil, fmt.Errorf("MOLO_IDENTITY: %w", err)
 		}
