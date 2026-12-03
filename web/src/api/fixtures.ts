@@ -3,6 +3,8 @@ import { ApiError } from "./api"
 import type {
   Achievement,
   AchievementsView,
+  ActivityEvent,
+  AgentControlState,
   AgentNote,
   AuthStatus,
   Device,
@@ -10,6 +12,7 @@ import type {
   IdentityStatus,
   InboxItem,
   Integrations,
+  McpToken,
   Me,
   Passkey,
   ServerInfo,
@@ -366,35 +369,6 @@ function settingsFor(integrations: Integrations): Settings {
     version: "0.9.4",
     mcpUrl: "https://lab.example.dev/mcp",
     agentActive: true,
-    tokens: [
-      {
-        id: "t1",
-        name: "Claude Desktop",
-        hint: "molo_tk_7f3a…c21e",
-        devices: "all",
-        lastUsed: "2 min ago",
-        scopes: [
-          { name: "screen", risky: false },
-          { name: "input", risky: false },
-          { name: "web", risky: false },
-          { name: "skills.write", risky: false },
-          { name: "location", risky: true },
-          { name: "frida", risky: true },
-        ],
-      },
-      {
-        id: "t2",
-        name: "CI · test-shop pipeline",
-        hint: "molo_tk_19b0…4d7a",
-        devices: "Pixel-ish 6.1″",
-        lastUsed: "yesterday",
-        scopes: [
-          { name: "screen", risky: false },
-          { name: "input", risky: false },
-          { name: "install", risky: false },
-        ],
-      },
-    ],
     approvals: { payments: true, messages: true, installs: false },
     notifications: [
       { id: "p1", name: "iPhone 15", channel: "Relay · paired Nov 12" },
@@ -609,6 +583,59 @@ const lastBatch = {
   ],
 }
 
+const secondsAgo = (s: number) => new Date(Date.now() - s * 1000).toISOString()
+
+function fixtureActivity(device: string): ActivityEvent[] {
+  const agent = { kind: "agent" as const, name: "Claude via MCP", token: "t1" }
+  const at = (s: number) => secondsAgo(60 - s)
+  const task = "Activate this week's promotions"
+  return [
+    {
+      id: 1,
+      at: at(0),
+      device,
+      actor: agent,
+      type: "call",
+      tool: "molo_do",
+      status: "running",
+      task,
+      note: "Opening Greenleaf Market",
+    },
+    {
+      id: 2,
+      at: at(2),
+      device,
+      actor: agent,
+      type: "step",
+      status: "ok",
+      task,
+      step: { index: 1, kind: "launch", selector: "greenleaf.market" },
+    },
+    {
+      id: 3,
+      at: at(9),
+      device,
+      actor: agent,
+      type: "step",
+      status: "ok",
+      task,
+      note: "Offers tab",
+      step: { index: 2, kind: "tap", selector: "text=Offers", at: [540, 2210] },
+    },
+    {
+      id: 4,
+      at: at(15),
+      device,
+      actor: agent,
+      type: "step",
+      status: "ok",
+      task,
+      note: "Activating the milk discount",
+      step: { index: 3, kind: "tap", selector: "text~=Milk >> role=button", at: [880, 1270] },
+    },
+  ]
+}
+
 const delay = (ms = 120) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 const PHRASE = "maple orbit candle river pocket silent amber fossil cradle velvet harbor tunnel"
@@ -640,6 +667,26 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
           },
         ]
   const devices = initialDevices()
+  let tokens: McpToken[] = [
+    {
+      id: "t1",
+      name: "Claude Desktop",
+      preset: "assistant",
+      capabilities: ["screen", "input"],
+      hint: "mo_7f3a…c21e",
+      createdAt: "2026-11-20T09:00:00Z",
+      lastUsedAt: new Date().toISOString(),
+    },
+    {
+      id: "t2",
+      name: "CI · read-only checks",
+      preset: "viewer",
+      capabilities: ["screen"],
+      hint: "mo_19b0…4d7a",
+      createdAt: "2026-11-28T09:00:00Z",
+    },
+  ]
+  const control = new Map<string, AgentControlState>()
   if (scenario === "reminder") for (const d of devices) d.agent = undefined
   const off = scenario === "integrations-off"
   let integrations: Integrations = {
@@ -771,6 +818,44 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       d.ramGb = action === "wake" ? 2.1 : 0
       if (action === "sleep") d.agent = undefined
       return structuredClone(d)
+    },
+    async mcpTokens() {
+      await delay()
+      return structuredClone(tokens)
+    },
+    async createMcpToken(name, preset) {
+      await delay()
+      if (!name.trim()) throw new ApiError(422, "a name has 1 to 64 characters")
+      const secret = `mo_fixture${Math.random().toString(36).slice(2)}secret`
+      const token: McpToken = {
+        id: `t${tokens.length + 1}`,
+        name: name.trim(),
+        preset,
+        capabilities: preset === "viewer" ? ["screen"] : ["screen", "input"],
+        hint: `${secret.slice(0, 7)}…${secret.slice(-4)}`,
+        createdAt: new Date().toISOString(),
+      }
+      tokens = [...tokens, token]
+      return { token, secret }
+    },
+    async revokeMcpToken(id) {
+      await delay()
+      tokens = tokens.filter((t) => t.id !== id)
+    },
+    async agentControl(id) {
+      await delay(40)
+      return control.get(id) ?? "running"
+    },
+    async setAgentControl(id, action) {
+      await delay(40)
+      const state = action === "pause" ? "paused" : action === "stop" ? "stopped" : "running"
+      control.set(id, state)
+      return state
+    },
+    watchActivity(id, onEvent) {
+      const events = scenario === "reminder" ? [] : fixtureActivity(id)
+      const timers = events.map((e, i) => setTimeout(() => onEvent(e), 150 * (i + 1)))
+      return () => timers.forEach(clearTimeout)
     },
     async integrations() {
       await delay()

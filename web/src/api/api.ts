@@ -1,6 +1,10 @@
 import type {
   AchievementsView,
+  ActivityEvent,
+  AgentControlAction,
+  AgentControlState,
   AgentNote,
+  CreatedMcpToken,
   AuthenticationResponseJSON,
   AuthStatus,
   Device,
@@ -11,6 +15,8 @@ import type {
   Integrations,
   LastBatch,
   IntegrationsPatch,
+  McpPreset,
+  McpToken,
   Me,
   PowerAction,
   PublicKeyCredentialCreationOptionsJSON,
@@ -52,6 +58,13 @@ export interface MoloApi {
   devices(): Promise<Device[]>
   device(id: string): Promise<Device>
   power(id: string, action: PowerAction): Promise<Device>
+
+  mcpTokens(): Promise<McpToken[]>
+  createMcpToken(name: string, preset: McpPreset): Promise<CreatedMcpToken>
+  revokeMcpToken(id: string): Promise<void>
+  agentControl(deviceId: string): Promise<AgentControlState>
+  setAgentControl(deviceId: string, action: AgentControlAction): Promise<AgentControlState>
+  watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void): () => void
 
   integrations(): Promise<Integrations>
   updateIntegrations(patch: IntegrationsPatch): Promise<Integrations>

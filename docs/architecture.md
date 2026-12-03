@@ -51,9 +51,9 @@ molo/
 │  ├─ proxy/                  прокси к агенту поверх holtdroid agentproxy + allowlist маршрутов (web — есть; native/MCP — позже)
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities
-│  ├─ tokens/                 MCP-токены mo_… с capabilities и allowlist устройств
-│  ├─ mcp/                    molo_look / molo_do / molo_skill / molo_help поверх holtdroid mcpfmt
-│  ├─ activity/               поток активности агента (SSE) и оверлей
+│  ├─ tokens/                 MCP-токены mo_… с пресетом capabilities (есть); allowlist устройств (позже)
+│  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_skill (позже)
+│  ├─ activity/               поток активности агента (SSE) и пауза/стоп в памяти (есть); оверлей (позже)
 │  ├─ skills/                 JS-навыки (goja), секреты-дескрипторы, расписания
 │  ├─ notify/                 inbox, RFC 8291, Web Push (VAPID), UnifiedPush, клиент molo-relay
 │  ├─ identity/               хранение Molo ID поверх moloid, MOLO_IDENTITY, импорт и слияние

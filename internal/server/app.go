@@ -14,6 +14,7 @@ import (
 	"github.com/holtdroid/holtdroid/contract"
 
 	"github.com/holtdroid/molo/hubapi"
+	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/config"
 	"github.com/holtdroid/molo/internal/counters"
 	"github.com/holtdroid/molo/internal/db"
@@ -21,8 +22,10 @@ import (
 	"github.com/holtdroid/molo/internal/hub"
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
+	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
+	"github.com/holtdroid/molo/internal/tokens"
 )
 
 // App is the server with everything it is built from.
@@ -127,9 +130,20 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Version: opts.Version, Now: opts.Now, Logger: opts.Logger,
 		OnUnlock: func(ctx context.Context, unlocked []hubapi.Unlock) { srv.unlocked(ctx, unlocked) },
 	})
+	toks := tokens.New(d, opts.Now)
+	act := activity.New(activity.DefaultSize, opts.Now)
+	agents := mcp.New(mcp.Options{
+		Tokens: toks, Devices: dev, Activity: act, Logger: opts.Logger, Version: opts.Version,
+		OnWake: func(ctx context.Context, before devices.Device) {
+			if before.Mode == devices.ModeOnDemand {
+				srv.count(ctx, "devices.wakeups", 1)
+			}
+		},
+	})
 	srv = New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
+		Tokens: toks, Activity: act, MCP: agents.Handler(),
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {

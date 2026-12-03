@@ -1,15 +1,24 @@
 import { Link } from "@tanstack/react-router"
 import { ChevronRightIcon, FingerprintIcon, KeyRoundIcon, PlusIcon } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
-import type { Settings } from "@/api/types"
+import type { McpPreset, Settings } from "@/api/types"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/api"
 import { addPasskey, passkeysSupported } from "@/api/passkeys"
-import { keys, useIntegrations, useMe, useSettings } from "@/api/queries"
+import {
+  keys,
+  useCreateMcpToken,
+  useIntegrations,
+  useMcpTokens,
+  useMe,
+  useRevokeMcpToken,
+  useSettings,
+} from "@/api/queries"
 import { icon, Muted, PageHeader, Panel, Pill, QueryView, tap } from "@/components/kit"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { formatDate } from "@/lib/format"
@@ -87,6 +96,143 @@ const clientConfigs = (url: string) => ({
   other: `URL:    ${url}\nHeader: Authorization: Bearer <token>\nTransport: streamable HTTP`,
 })
 
+const presets: { value: McpPreset; label: string; hint: string }[] = [
+  { value: "assistant", label: "Assistant", hint: "sees screens and acts: taps, types, launches apps" },
+  { value: "viewer", label: "Viewer", hint: "sees screens only" },
+]
+
+function NewToken({ onDone }: { onDone: () => void }) {
+  const create = useCreateMcpToken()
+  const [name, setName] = useState("")
+  const [preset, setPreset] = useState<McpPreset>("assistant")
+  const secret = create.data?.secret
+  if (secret) {
+    return (
+      <div className="flex flex-col gap-2 rounded-xl bg-surface-2 p-4">
+        <span className="font-semibold">Copy the token now: it is shown only once.</span>
+        <Input readOnly value={secret} aria-label="New token" className="h-11 rounded-xl font-mono" />
+        <div className="flex gap-2">
+          <Button className={tap} onClick={() => void navigator.clipboard.writeText(secret)}>
+            Copy
+          </Button>
+          <Button variant="outline" className={tap} onClick={onDone}>
+            Done
+          </Button>
+        </div>
+      </div>
+    )
+  }
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        create.mutate({ name, preset })
+      }}
+    >
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="token-name">Name</Label>
+        <Input
+          id="token-name"
+          required
+          maxLength={64}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Claude Code · laptop"
+          className="h-11 rounded-xl"
+        />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="token-preset">Access</Label>
+        <Select value={preset} onValueChange={(v) => setPreset(v as McpPreset)}>
+          <SelectTrigger id="token-preset" className="h-11 w-full rounded-xl">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {presets.map((p) => (
+              <SelectItem key={p.value} value={p.value}>
+                {p.label} · {p.hint}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      {create.error && <Muted className="text-destructive">{create.error.message}</Muted>}
+      <div className="flex gap-2">
+        <Button type="submit" className={tap} disabled={create.isPending}>
+          Create token
+        </Button>
+        <Button type="button" variant="outline" className={tap} onClick={onDone}>
+          Cancel
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function TokensPanel() {
+  const tokens = useMcpTokens()
+  const revoke = useRevokeMcpToken()
+  const [creating, setCreating] = useState(false)
+  return (
+    <Panel className="flex flex-col gap-1 p-4">
+      <div className="flex items-center justify-between">
+        <span className="font-semibold">Tokens</span>
+        {!creating && (
+          <Button variant="outline" className={tap} onClick={() => setCreating(true)}>
+            <PlusIcon {...icon} />
+            New token
+          </Button>
+        )}
+      </div>
+      {creating && <NewToken onDone={() => setCreating(false)} />}
+      <QueryView query={tokens}>
+        {(list) =>
+          list.length === 0 ? (
+            <Muted className="py-3">No tokens yet. Agents need one to connect.</Muted>
+          ) : (
+            <>
+              {list.map((t) => (
+                <div key={t.id} className="flex flex-col gap-2 border-b border-border py-3 last:border-0">
+                  <Row
+                    title={t.name}
+                    meta={
+                      <>
+                        <span className="font-mono">{t.hint}</span> · Last used{" "}
+                        {t.lastUsedAt ? formatDate(t.lastUsedAt) : "never"}
+                      </>
+                    }
+                    actions={
+                      <Button
+                        variant="destructive"
+                        className="h-11 rounded-xl"
+                        disabled={revoke.isPending}
+                        onClick={() => revoke.mutate(t.id)}
+                      >
+                        Revoke
+                      </Button>
+                    }
+                  />
+                  <div className="flex flex-wrap gap-1.5">
+                    {t.capabilities.map((c) => (
+                      <Pill key={c} tone="accent" className="font-mono">
+                        {c}
+                      </Pill>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </>
+          )
+        }
+      </QueryView>
+      <Muted>
+        Tokens are stored hashed and work on every device. Revoking one cuts its agent off at the next call.
+      </Muted>
+    </Panel>
+  )
+}
+
 function McpSection({ s }: { s: Settings }) {
   const [copied, setCopied] = useState(false)
   const configs = clientConfigs(s.mcpUrl)
@@ -116,48 +262,7 @@ function McpSection({ s }: { s: Settings }) {
           </Button>
         </div>
       </div>
-      <Panel className="flex flex-col gap-1 p-4">
-        <div className="flex items-center justify-between">
-          <span className="font-semibold">Tokens</span>
-          <Button variant="outline" className={tap}>
-            <PlusIcon {...icon} />
-            New token
-          </Button>
-        </div>
-        {s.tokens.map((t) => (
-          <div key={t.id} className="flex flex-col gap-2 border-b border-border py-3 last:border-0">
-            <Row
-              title={t.name}
-              meta={
-                <>
-                  <span className="font-mono">{t.hint}</span> · Devices: {t.devices} · Last used {t.lastUsed}
-                </>
-              }
-              actions={
-                <>
-                  <Button variant="ghost" className="h-11 rounded-xl">
-                    Edit scopes
-                  </Button>
-                  <Button variant="destructive" className="h-11 rounded-xl">
-                    Revoke
-                  </Button>
-                </>
-              }
-            />
-            <div className="flex flex-wrap gap-1.5">
-              {t.scopes.map((sc) => (
-                <Pill key={sc.name} tone={sc.risky ? "warn" : "accent"} className="font-mono">
-                  {sc.name}
-                </Pill>
-              ))}
-            </div>
-          </div>
-        ))}
-        <Muted>
-          Scopes in amber reach risky tools (fake location, Frida). They are available only through MCP and this browser
-          panel, never in the mobile app.
-        </Muted>
-      </Panel>
+      <TokensPanel />
       <div className="flex flex-col gap-2">
         <span className="font-semibold">Client setup</span>
         <Tabs defaultValue="claude-desktop">
@@ -175,8 +280,8 @@ function McpSection({ s }: { s: Settings }) {
           ))}
         </Tabs>
         <Muted>
-          Tools: molo_look, molo_do, molo_skill, molo_help. Each call takes an optional note shown to you while the
-          agent works.
+          Tools: molo_look, molo_do, molo_help. Each call takes an optional note shown to you while the agent works;
+          pause or stop it from the device&apos;s Agent tab.
         </Muted>
       </div>
     </Section>

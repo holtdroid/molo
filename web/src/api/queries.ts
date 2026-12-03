@@ -1,6 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useState } from "react"
+import { appendEvent } from "@/lib/activity"
 import { api } from "./index"
-import type { IntegrationsPatch, PowerAction, ReminderAction } from "./types"
+import type {
+  ActivityEvent,
+  AgentControlAction,
+  IntegrationsPatch,
+  McpPreset,
+  PowerAction,
+  ReminderAction,
+} from "./types"
 
 export const keys = {
   auth: ["auth"] as const,
@@ -19,6 +28,8 @@ export const keys = {
   achievements: ["achievements"] as const,
   support: ["support"] as const,
   reminder: ["reminder"] as const,
+  mcpTokens: ["mcp-tokens"] as const,
+  agentControl: (id: string) => ["agent-control", id] as const,
 }
 
 export const useAuth = () => useQuery({ queryKey: keys.auth, queryFn: () => api.auth() })
@@ -37,6 +48,40 @@ export const useIdentity = () => useQuery({ queryKey: keys.identity, queryFn: ()
 export const useAchievements = () => useQuery({ queryKey: keys.achievements, queryFn: () => api.achievements() })
 export const useSupport = () => useQuery({ queryKey: keys.support, queryFn: () => api.support() })
 export const useReminder = () => useQuery({ queryKey: keys.reminder, queryFn: () => api.reminder(), retry: false })
+
+export const useMcpTokens = () => useQuery({ queryKey: keys.mcpTokens, queryFn: () => api.mcpTokens() })
+export const useAgentControl = (id: string) =>
+  useQuery({ queryKey: keys.agentControl(id), queryFn: () => api.agentControl(id) })
+
+export function useCreateMcpToken() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ name, preset }: { name: string; preset: McpPreset }) => api.createMcpToken(name, preset),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.mcpTokens }),
+  })
+}
+
+export function useRevokeMcpToken() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.revokeMcpToken(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.mcpTokens }),
+  })
+}
+
+export function useSetAgentControl(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (action: AgentControlAction) => api.setAgentControl(id, action),
+    onSuccess: (state) => qc.setQueryData(keys.agentControl(id), state),
+  })
+}
+
+export function useDeviceActivity(id: string): ActivityEvent[] {
+  const [events, setEvents] = useState<ActivityEvent[]>([])
+  useEffect(() => api.watchActivity(id, (e) => setEvents((list) => appendEvent(list, e))), [id])
+  return events
+}
 
 export function usePower() {
   const qc = useQueryClient()

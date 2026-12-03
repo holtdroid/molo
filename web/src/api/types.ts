@@ -21,6 +21,12 @@ export type ServerDevice = Schemas["Device"]
 export type DeviceMode = ServerDevice["mode"]
 export type DeviceState = ServerDevice["state"]
 export type ErrorModel = Schemas["ErrorModel"]
+export type McpToken = Schemas["Token"]
+export type McpPreset = McpToken["preset"]
+export type CreatedMcpToken = Schemas["CreatedToken"]
+export type AgentControlState = Schemas["AgentControl"]["state"]
+export type AgentControlAction = Schemas["AgentControlInput"]["action"]
+export type ActivityEvent = Schemas["Event"]
 
 export type SetupInput = { token: string; password: string }
 
@@ -134,15 +140,6 @@ export type StorageInfo = {
   snapshots: Snapshot[]
 }
 
-export type McpToken = {
-  id: string
-  name: string
-  hint: string
-  devices: string
-  lastUsed: string
-  scopes: { name: string; risky: boolean }[]
-}
-
 export type NotificationTarget = { id: string; name: string; channel: string }
 
 export type Settings = {
@@ -151,7 +148,6 @@ export type Settings = {
   version: string
   mcpUrl: string
   agentActive: boolean
-  tokens: McpToken[]
   approvals: { payments: boolean; messages: boolean; installs: boolean }
   notifications: NotificationTarget[]
   relay?: string

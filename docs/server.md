@@ -88,6 +88,11 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `GET /api/v1/devices`, `POST /api/v1/devices` | владелец | Список; создать `{name, mode: always-on \| on-demand}` (always-on сразу запускается; не запустился — устройство удаляется, 409 при нехватке слотов) |
 | `GET /api/v1/devices/{id}`, `DELETE /api/v1/devices/{id}` | владелец | Устройство; удалить вместе с данными |
 | `POST /api/v1/devices/{id}/wake`, `…/sleep` | владелец | Запустить (ответ обычно `starting`), остановить с сохранением данных |
+| `GET /api/v1/mcp/tokens`, `POST /api/v1/mcp/tokens` | владелец | Токены MCP; создать `{name, preset: assistant \| viewer}` → `{token, secret}`, секрет только в этом ответе |
+| `DELETE /api/v1/mcp/tokens/{id}` | владелец | Отозвать токен |
+| `GET /api/v1/devices/{id}/agent-control`, `POST …` | владелец | Состояние агентов на устройстве; `{action: pause \| resume \| stop}` → `{state: running \| paused \| stopped}` |
+| `GET /api/v1/devices/{id}/activity` | владелец | SSE `activity`: что MCP-агенты и владелец делали на устройстве; `?since=<id>` или `Last-Event-ID` |
+| `POST /mcp` | токен MCP | MCP-сервер, см. «MCP» |
 | `/d/{id}/agent/…` | владелец | Прокси к агенту текущего Run (HTTP, SSE, WebSocket) по allowlist, см. «Прокси к агенту»; не запущено — 409 |
 | `GET /api/v1/achievements` | владелец | Каталог, разблокировки, прогресс и сводка; `state`: `on`, `paused`, `off`, `needs-persistence`. При `on` досрочно синхронизируется с Hub (не чаще раза в 10 минут) |
 | `POST /api/v1/achievements/sync` | владелец | То же явно: отправить накопленное сейчас |
@@ -129,6 +134,17 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 - Закрыто пока: app data, ADB (`/adb`, `/v1/adb/run`), Frida-скрипты, DevTools, WebDriver, установка APK, `PATCH /v1/device`, `/v1/device/act`, `/v1/device/ui`, туннели.
 - Устройство не запущено — 409, нет такого — 404, провайдер или агент недоступен — 502.
 
+## MCP (`internal/mcp`, `internal/tokens`, `internal/activity`)
+
+Что реализовано и чем отличается от проекта — [mcp.md](mcp.md) «Что уже сделано». Новых ключей конфигурации нет.
+
+- `POST /mcp` — Streamable HTTP, stateless, ответы JSON; `Authorization: Bearer mo_…`, иначе 401 с `WWW-Authenticate: Bearer`. Инструменты: `molo_help`, `molo_look` (пресеты `assistant` и `viewer`), `molo_do` (только `assistant`). Подключение: `claude mcp add --transport http molo https://molo.example.dev/mcp --header "Authorization: Bearer $MOLO_TOKEN"`.
+- Токены — таблица `mcp_tokens` (миграция `00003`): id, имя, пресет, SHA-256 секрета, подсказка `mo_abcd…wxyz`, время создания и последнего использования (пишется не чаще раза в минуту). С `database.type: memory` токены пропадают при рестарте.
+- Сервер говорит с агентом устройства сам, по `run.agentUrl` провайдера и Go-клиенту `contract.AgentClient`: `/v1/device/ui`, `/v1/device/input`, `/v1/device/actions/{action}`, `/v1/device/screenshot`, `/v1/device`, `/v1/app/open`, `/v1/status` и `/v1/adb/run` (только фиксированная команда `monkey` для шага `launch`). Allowlist `/d/{id}/agent` к этим вызовам не относится: он ограничивает браузер.
+- Спящее устройство будится вызовом `molo_do` или `molo_look ui|screen|state` (до 45 с); пробуждение on-demand считается в `devices.wakeups`.
+- Лента активности и флаг паузы живут в памяти процесса (кольцо на 500 событий на устройство): рестарт сервера стирает ленту и снимает паузу и стоп. Для одного сервера это допустимо; второй реплики у Molo нет.
+- Лимиты на токен и audit-строка `mcp.tool` в логе — [mcp.md](mcp.md).
+
 ## Web-панель
 
 `web/embed.go` встраивает `web/dist` (`go:embed all:dist`); `web/dist/.keep` лежит в git (и копируется из `web/public` при сборке), так что `go build` работает и без собранной панели — тогда `/` отвечает 404 «not built». `make build` сначала собирает панель. Раздача (`server.UIHandler`): файлы как есть, `assets/*` (имена с хешем) — `Cache-Control: public, max-age=31536000, immutable`, остальное — `no-cache`; любой другой путь — `index.html` для клиентских маршрутов, кроме `/api/…` (404).
@@ -158,6 +174,7 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 ## Ещё не сделано
 
 - Снапшоты устройств (провайдеры holtdroid пока отвечают 501), eco/idle и расписания, кэш устройств в sqlite.
-- Экран в панели поверх прокси, маршруты агента для нативных клиентов и MCP, `molo doctor`.
+- Экран в панели поверх прокси, маршруты агента для нативных клиентов, `molo doctor`.
+- MCP за пределами MVP: `molo_skill`, подтверждения, список запрета, веб/CDP, capabilities кроме `screen` и `input`, журнал активности в sqlite, stdio-мост.
 - Слияние ID в Hub (`POST /v1/merges`), удаление и экспорт данных в Hub, relay, проверка обновлений; счётчики уведомлений, экрана, MCP, навыков и снапшотов — вместе с этими функциями.
-- Litestream, autocert, pairing, MCP, публикация образа.
+- Litestream, autocert, pairing, публикация образа.

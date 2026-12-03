@@ -14,6 +14,16 @@ type CounterDay struct {
 	Value int64
 }
 
+type McpToken struct {
+	ID         string
+	Name       string
+	Preset     string
+	Hash       []byte
+	Hint       string
+	CreatedAt  time.Time
+	LastUsedAt *time.Time
+}
+
 type MoloIdentity struct {
 	ID        int64
 	PublicID  string

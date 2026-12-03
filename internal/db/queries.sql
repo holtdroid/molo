@@ -83,3 +83,18 @@ SELECT * FROM reminder_milestones ORDER BY at, variant;
 
 -- name: DeleteMilestone :exec
 DELETE FROM reminder_milestones WHERE variant = ?;
+
+-- name: CreateMCPToken :exec
+INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at) VALUES (?, ?, ?, ?, ?, ?);
+
+-- name: ListMCPTokens :many
+SELECT * FROM mcp_tokens ORDER BY created_at, id;
+
+-- name: GetMCPTokenByHash :one
+SELECT * FROM mcp_tokens WHERE hash = ?;
+
+-- name: UseMCPToken :exec
+UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?;
+
+-- name: DeleteMCPToken :execrows
+DELETE FROM mcp_tokens WHERE id = ?;
