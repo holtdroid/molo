@@ -132,6 +132,7 @@ func serve(ctx context.Context, cfg config.Config) error {
 	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
+	go app.Run(ctx)
 	slog.Info("molo server listening", "addr", cfg.Listen, "publicUrl", cfg.PublicURL, "database", cfg.Database.Type)
 	select {
 	case err := <-errc:

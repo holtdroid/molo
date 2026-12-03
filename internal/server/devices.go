@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -42,6 +43,8 @@ func (s *Server) registerDevices(api huma.API) {
 			if err != nil {
 				return nil, apiError(err)
 			}
+			s.count(ctx, "devices.created", 1)
+			s.RecordGauges(ctx)
 			return &deviceOutput{d}, nil
 		})
 
@@ -52,12 +55,32 @@ func (s *Server) registerDevices(api huma.API) {
 
 	huma.Register(api, huma.Operation{OperationID: "wakeDevice", Method: http.MethodPost, Path: "/api/v1/devices/{id}/wake", Tags: tags, Security: signedIn},
 		func(ctx context.Context, in *deviceID) (*deviceOutput, error) {
-			return s.device(ctx, func() (devices.Device, error) { return s.opts.Devices.Start(ctx, in.ID) })
+			return s.device(ctx, func() (devices.Device, error) {
+				before, err := s.opts.Devices.Get(ctx, in.ID)
+				if err != nil {
+					return before, err
+				}
+				d, err := s.opts.Devices.Start(ctx, in.ID)
+				if err == nil && before.State != devices.StateRunning && d.Mode == devices.ModeOnDemand {
+					s.count(ctx, "devices.wakeups", 1)
+				}
+				return d, err
+			})
 		})
 
 	huma.Register(api, huma.Operation{OperationID: "sleepDevice", Method: http.MethodPost, Path: "/api/v1/devices/{id}/sleep", Tags: tags, Security: signedIn},
 		func(ctx context.Context, in *deviceID) (*deviceOutput, error) {
-			return s.device(ctx, func() (devices.Device, error) { return s.opts.Devices.Stop(ctx, in.ID) })
+			return s.device(ctx, func() (devices.Device, error) {
+				before, err := s.opts.Devices.Get(ctx, in.ID)
+				if err != nil {
+					return before, err
+				}
+				d, err := s.opts.Devices.Stop(ctx, in.ID)
+				if err == nil && before.StartedAt != nil {
+					s.count(ctx, "devices.online_minutes", int64(s.opts.Now().Sub(*before.StartedAt)/time.Minute))
+				}
+				return d, err
+			})
 		})
 
 	huma.Register(api, huma.Operation{
@@ -68,7 +91,12 @@ func (s *Server) registerDevices(api huma.API) {
 			if _, err := s.session(ctx); err != nil {
 				return nil, err
 			}
-			return nil, apiError(s.opts.Devices.Delete(ctx, in.ID))
+			if err := s.opts.Devices.Delete(ctx, in.ID); err != nil {
+				return nil, apiError(err)
+			}
+			s.count(ctx, "devices.deleted", 1)
+			s.RecordGauges(ctx)
+			return nil, nil
 		})
 }
 
@@ -81,4 +109,31 @@ func (s *Server) device(ctx context.Context, fn func() (devices.Device, error)) 
 		return nil, apiError(err)
 	}
 	return &deviceOutput{d}, nil
+}
+
+func (s *Server) count(ctx context.Context, key string, n int64) {
+	if err := s.opts.Counters.Add(ctx, key, n); err != nil {
+		s.opts.Logger.Warn("counter", "key", key, "err", err)
+	}
+}
+
+// RecordGauges raises today's device gauges from the provider's view.
+func (s *Server) RecordGauges(ctx context.Context) {
+	list, err := s.opts.Devices.List(ctx)
+	if err != nil {
+		s.opts.Logger.Warn("counter gauges", "err", err)
+		return
+	}
+	now := s.opts.Now()
+	longest := int64(0)
+	for _, d := range list {
+		if d.StartedAt != nil {
+			longest = max(longest, int64(now.Sub(*d.StartedAt)/(24*time.Hour)))
+		}
+	}
+	for key, v := range map[string]int64{"devices.count": int64(len(list)), "uptime.longest_device_days": longest} {
+		if err := s.opts.Counters.Gauge(ctx, key, v); err != nil {
+			s.opts.Logger.Warn("counter", "key", key, "err", err)
+		}
+	}
 }
