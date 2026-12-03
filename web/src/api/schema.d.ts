@@ -787,7 +787,7 @@ export interface components {
         };
         Actor: {
             /** @enum {string} */
-            kind: "agent" | "owner" | "server";
+            kind: "agent" | "owner" | "server" | "script";
             name: string;
             /** @description id of the agent's MCP token */
             token?: string;

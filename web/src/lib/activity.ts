@@ -22,7 +22,7 @@ function action(e: ActivityEvent): string {
 export function feedNotes(events: ActivityEvent[]): AgentNote[] {
   const out: AgentNote[] = []
   for (const e of events) {
-    if (e.actor.kind !== "agent") continue
+    if (e.actor.kind !== "agent" && e.actor.kind !== "script") continue
     if (e.type === "step" && e.status === "running") continue
     if (e.type === "call" && e.status === "running" && !e.note) continue
     if (e.type === "call" && e.status !== "running") continue

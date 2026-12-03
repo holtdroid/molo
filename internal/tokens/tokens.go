@@ -24,8 +24,11 @@ import (
 type Capability string
 
 const (
-	CapScreen Capability = "screen"
-	CapInput  Capability = "input"
+	CapScreen      Capability = "screen"
+	CapInput       Capability = "input"
+	CapStudioRead  Capability = "studio.read"
+	CapStudioWrite Capability = "studio.write"
+	CapSkillsRun   Capability = "skills.run"
 )
 
 type Preset string
@@ -36,8 +39,8 @@ const (
 )
 
 var presets = map[Preset][]Capability{
-	PresetAssistant: {CapScreen, CapInput},
-	PresetViewer:    {CapScreen},
+	PresetAssistant: {CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun},
+	PresetViewer:    {CapScreen, CapStudioRead},
 }
 
 func (p Preset) Capabilities() []Capability { return slices.Clone(presets[p]) }

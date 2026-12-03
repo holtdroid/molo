@@ -23,7 +23,7 @@ var lookActions = []string{"devices", "ui", "screen", "state", "apps", "activity
 func (s *Server) look(ctx context.Context, c caller, in LookInput) *sdk.CallToolResult {
 	start := s.opts.Now()
 	action := strings.TrimSpace(in.Action)
-	l := s.limiter(c.token.ID)
+	l := s.limiter(c)
 	if wait, ok := s.allow(l.calls, 1); !ok {
 		s.audit(c, "molo_look", action, "", start, errors.New("rate limited"))
 		return rateLimited(wait)

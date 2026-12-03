@@ -17,10 +17,11 @@ const (
 	ActorAgent  ActorKind = "agent"
 	ActorOwner  ActorKind = "owner"
 	ActorServer ActorKind = "server"
+	ActorScript ActorKind = "script"
 )
 
 type Actor struct {
-	Kind  ActorKind `json:"kind" enum:"agent,owner,server"`
+	Kind  ActorKind `json:"kind" enum:"agent,owner,server,script"`
 	Name  string    `json:"name"`
 	Token string    `json:"token,omitempty" doc:"id of the agent's MCP token"`
 }

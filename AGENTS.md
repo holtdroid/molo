@@ -27,7 +27,7 @@ committed.
 ```
 moloid/                 public: BIP39 phrase → HKDF → Ed25519, bech32m molo1… IDs, signing (imported by molo-hub)
 hubapi/                 public: Molo Hub v1 types, counter keys, request signing (shared with molo-hub)
-cmd/molo/               cobra: server, dev, provider, doctor, health, identity, owner, openapi
+cmd/molo/               cobra: server, dev, provider, doctor, health, identity, owner, openapi, script-host (hidden)
 internal/config/        koanf: defaults, YAML, MOLO_* environment
 internal/db/            goose migrations and sqlc queries (generated code committed)
 internal/owner/         single-owner sign-in: setup link, argon2id password, passkeys, session cookie, rate limit
@@ -42,6 +42,9 @@ internal/proxy/         /d/{id}/agent/*: holtdroid agentproxy to the device's ru
 internal/tokens/        MCP tokens mo_…: hashed secrets with a capability preset (assistant, viewer)
 internal/mcp/           /mcp: molo_help, molo_look, molo_do over go-sdk (stateless), selectors, holtdroid mcpfmt and the Agent client
 internal/activity/      per-device activity ring, SSE subscribers and the owner's pause/stop, in memory
+internal/studio/        studio.git (go-git plumbing): script saves with esbuild bundle, lint of the working rules, lock.json, history
+internal/scripthost/    `molo script-host`: goja with limits, the script API table (bindings and molo.d.ts), JSON lines to the server
+internal/runs/          script runs: start in the host, device.* through internal/mcp, journal in sqlite
 internal/provider/      holtdroid provider/docker for `molo provider`, provider/fake in process for `molo dev`
 internal/doctor/        `molo doctor`: host preflight checks over an injectable Env
 internal/e2e/           smoke test against a running Molo (build tag e2e, scripts/e2e-lima.sh)
@@ -65,7 +68,8 @@ Same as holtdroid where it overlaps; check holtdroid's `AGENTS.md` before
 adding a library. Go (version in `mise.toml`), huma v2 + OpenAPI 3.1, cobra,
 koanf, `log/slog`, `modernc.org/sqlite` + goose + sqlc, go-webauthn (tests:
 `descope/virtualwebauthn`), golang-jwt, `golang.org/x/crypto/argon2`,
-`golang.org/x/time/rate`. Molo ID needs only the standard library plus the
+`golang.org/x/time/rate`, and for scripts `evanw/esbuild` (Go API), `dop251/goja`
+and `go-git/go-git/v5`. Molo ID needs only the standard library plus the
 embedded BIP39 English wordlist. Prefer the standard library or one of these
 over writing a utility.
 

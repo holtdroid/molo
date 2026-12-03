@@ -34,6 +34,23 @@ describe("feedNotes", () => {
     ])
   })
 
+  test("keeps a script's finished steps", () => {
+    const script = { kind: "script" as const, name: "sign-in · Claude" }
+    const events = [
+      ev(1, { type: "call", tool: "script", action: "sign-in", status: "running", actor: script }),
+      ev(2, {
+        status: "running",
+        actor: script,
+        step: { index: 1, kind: "step" },
+        note: "Sign in with the test account",
+      }),
+      ev(3, { actor: script, step: { index: 1, kind: "step" }, note: "Sign in with the test account" }),
+    ]
+    expect(feedNotes(events)).toEqual([
+      { at: "10:15:02", agent: script.name, device: "d1", note: "Sign in with the test account", action: "step" },
+    ])
+  })
+
   test("skips the owner's controls", () => {
     expect(feedNotes([ev(1, { type: "control", actor: owner, status: "paused" })])).toEqual([])
   })

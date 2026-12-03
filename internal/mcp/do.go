@@ -585,7 +585,7 @@ func (s *Server) do(ctx context.Context, c caller, in DoInput) *sdk.CallToolResu
 		s.audit(c, "molo_do", "", "", start, errors.New("bad observe"))
 		return errorResult(fmt.Sprintf("observe is diff, tree or none, not %q", observe))
 	}
-	if wait, ok := s.allow(s.limiter(c.token.ID).calls, len(steps)); !ok {
+	if wait, ok := s.allow(s.limiter(c).calls, len(steps)); !ok {
 		s.audit(c, "molo_do", "", "", start, errors.New("rate limited"))
 		return rateLimited(wait)
 	}

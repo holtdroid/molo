@@ -29,7 +29,7 @@ func TestRevokeDropsLimiters(t *testing.T) {
 		{"all", func() error { _, err := toks.RevokeAll(ctx); return err }, 0},
 	}
 	for _, id := range []string{a.ID, b.ID, c.ID} {
-		s.limiter(id)
+		s.limiter(caller{token: tokens.Token{ID: id}})
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
