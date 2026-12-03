@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/coder/websocket"
 	"github.com/descope/virtualwebauthn"
 
 	"github.com/holtdroid/molo/internal/config"
@@ -19,6 +20,7 @@ import (
 	"github.com/holtdroid/molo/internal/hub/hubtest"
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
+	"github.com/holtdroid/molo/internal/provider"
 )
 
 const (
@@ -45,6 +47,11 @@ func newHarness(t *testing.T, mutate func(*config.Config)) *harness {
 		PublicURL: origin, SessionKey: strings.Repeat("s", 32), SessionTTL: 24 * time.Hour,
 		Database: config.Database{Type: config.DatabaseMemory}, Integrations: config.IntegrationsOn,
 	}
+	fake, err := provider.StartFake(t.Context(), 8, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Provider.URL = fake
 	if mutate != nil {
 		mutate(&cfg)
 	}
@@ -418,6 +425,21 @@ func TestIntegrations(t *testing.T) {
 	}
 }
 
+func (b *browser) waitDevice(id string, want devices.State) devices.Device {
+	b.h.t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		d := decode[devices.Device](b.h.t, b.do(http.MethodGet, "/api/v1/devices/"+id, nil))
+		if d.State == want {
+			return d
+		}
+		if time.Now().After(deadline) {
+			b.h.t.Fatalf("state = %s, want %s", d.State, want)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
 func TestDevices(t *testing.T) {
 	h := newHarness(t, nil)
 	b := signedInBrowser(t, h)
@@ -426,7 +448,7 @@ func TestDevices(t *testing.T) {
 	rec := b.do(http.MethodPost, "/api/v1/devices", map[string]any{"name": "Pixel", "mode": "on-demand"})
 	b.expect(rec, http.StatusCreated)
 	d := decode[devices.Device](t, rec)
-	if d.State != devices.StateStopped || d.Mode != devices.ModeOnDemand {
+	if d.State != devices.StateStopped || d.Mode != devices.ModeOnDemand || d.AgentPath != "/d/"+d.ID+"/agent" {
 		t.Fatalf("device = %+v", d)
 	}
 	steps := []struct {
@@ -435,10 +457,10 @@ func TestDevices(t *testing.T) {
 		state        devices.State
 	}{
 		{http.MethodGet, "/api/v1/devices/" + d.ID, http.StatusOK, devices.StateStopped},
-		{http.MethodPost, "/api/v1/devices/" + d.ID + "/wake", http.StatusOK, devices.StateRunning},
+		{http.MethodPost, "/api/v1/devices/" + d.ID + "/wake", http.StatusOK, devices.StateStarting},
 		{http.MethodPost, "/api/v1/devices/" + d.ID + "/sleep", http.StatusOK, devices.StateStopped},
 		{http.MethodPost, "/api/v1/devices/dev_nope/wake", http.StatusNotFound, ""},
-		{http.MethodGet, "/api/v1/devices/dev_nope", http.StatusNotFound, ""},
+		{http.MethodGet, "/api/v1/devices/nope", http.StatusNotFound, ""},
 	}
 	for _, s := range steps {
 		rec := b.do(s.method, s.path, nil)
@@ -456,5 +478,75 @@ func TestDevices(t *testing.T) {
 	b.expect(b.do(http.MethodDelete, "/api/v1/devices/"+d.ID, nil), http.StatusNotFound)
 	if list := decode[[]devices.Device](t, b.do(http.MethodGet, "/api/v1/devices", nil)); len(list) != 0 {
 		t.Fatalf("list = %+v", list)
+	}
+}
+
+func TestAgentProxy(t *testing.T) {
+	h := newHarness(t, nil)
+	b := signedInBrowser(t, h)
+	lazy := decode[devices.Device](t, b.do(http.MethodPost, "/api/v1/devices", map[string]any{"name": "Lazy", "mode": "on-demand"}))
+	b.expect(b.do(http.MethodGet, lazy.AgentPath+"/v1/state", nil), http.StatusConflict)
+	d := decode[devices.Device](t, b.do(http.MethodPost, "/api/v1/devices", map[string]any{"name": "Pixel"}))
+	b.waitDevice(d.ID, devices.StateRunning)
+
+	tests := []struct {
+		name, method, path string
+		origin             string
+		anonymous          bool
+		status             int
+	}{
+		{"state", http.MethodGet, "/v1/state", "", false, http.StatusOK},
+		{"device", http.MethodGet, "/v1/device", "", false, http.StatusOK},
+		{"clipboard", http.MethodGet, "/v1/clipboard", "", false, http.StatusOK},
+		{"same origin", http.MethodGet, "/v1/state", origin, false, http.StatusOK},
+		{"signed out", http.MethodGet, "/v1/state", "", true, http.StatusUnauthorized},
+		{"other origin", http.MethodGet, "/v1/state", "https://evil.example.dev", false, http.StatusForbidden},
+		{"adb", http.MethodGet, "/adb", "", false, http.StatusForbidden},
+		{"app data", http.MethodGet, "/v1/app-data/export", "", false, http.StatusForbidden},
+		{"devtools", http.MethodGet, "/v1/devtools/targets", "", false, http.StatusForbidden},
+		{"shell", http.MethodPost, "/v1/adb/run", "", false, http.StatusForbidden},
+		{"settings", http.MethodPatch, "/v1/device", "", false, http.StatusForbidden},
+		{"traversal is redirected first", http.MethodGet, "/v1/device/../app-data/export", "", false, http.StatusTemporaryRedirect},
+		{"nested action", http.MethodPost, "/v1/device/actions/home/x", "", false, http.StatusForbidden},
+		{"unknown device", http.MethodGet, "/v1/state", "", false, http.StatusNotFound},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			base := d.AgentPath
+			if tt.name == "unknown device" {
+				base = devices.AgentPath("missing")
+			}
+			r := httptest.NewRequest(tt.method, base+tt.path, http.NoBody)
+			if tt.origin != "" {
+				r.Header.Set("Origin", tt.origin)
+			}
+			if !tt.anonymous {
+				for _, c := range b.cookies {
+					r.AddCookie(c)
+				}
+			}
+			rec := httptest.NewRecorder()
+			h.app.Handler().ServeHTTP(rec, r)
+			if rec.Code != tt.status {
+				t.Fatalf("%s %s = %d %s", tt.method, tt.path, rec.Code, rec.Body)
+			}
+		})
+	}
+
+	srv := httptest.NewServer(h.app.Handler())
+	defer srv.Close()
+	header := http.Header{}
+	for _, c := range b.cookies {
+		header.Add("Cookie", c.String())
+	}
+	ws, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(srv.URL, "http")+d.AgentPath+"/display/scrcpy", &websocket.DialOptions{HTTPHeader: header})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ws.CloseNow() }()
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	if _, msg, err := ws.Read(ctx); err != nil || len(msg) == 0 {
+		t.Fatalf("first frame: %d bytes, %v", len(msg), err)
 	}
 }

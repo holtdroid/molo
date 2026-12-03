@@ -1,5 +1,6 @@
-// Package devices is the server's view of persistent devices behind a
-// Provider: Sessions on a holtdroid provider, or Fake in memory for tests.
+// Package devices is the server's view of persistent devices, kept by a
+// holtdroid provider through its Devices extension. The provider is the
+// source of truth: nothing here outlives a request.
 package devices
 
 import (
@@ -8,11 +9,13 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 	"unicode/utf8"
+
+	"github.com/holtdroid/holtdroid/contract"
 )
 
 type State string
@@ -32,12 +35,17 @@ const (
 	ModeOnDemand Mode = "on-demand"
 )
 
-const MaxNameLen = 64
+const (
+	MaxNameLen = 64
+	Owner      = "owner"
+)
 
 var (
-	ErrNotFound = errors.New("devices: no such device")
-	ErrInvalid  = errors.New("devices: invalid device")
-	ErrNoRoom   = errors.New("devices: no free slot on the provider")
+	ErrNotFound    = errors.New("devices: no such device")
+	ErrInvalid     = errors.New("devices: invalid device")
+	ErrNoRoom      = errors.New("devices: no free slot on the provider")
+	ErrNotRunning  = errors.New("devices: the device is not running")
+	ErrUnsupported = errors.New("devices: the provider keeps no persistent devices")
 )
 
 type Device struct {
@@ -45,6 +53,10 @@ type Device struct {
 	Name      string     `json:"name"`
 	Mode      Mode       `json:"mode" enum:"always-on,on-demand"`
 	State     State      `json:"state" enum:"stopped,starting,running,stopping,failed"`
+	Reason    string     `json:"reason,omitempty" doc:"why the last run failed"`
+	Android   string     `json:"android,omitempty"`
+	Screen    string     `json:"screenId,omitempty" doc:"the provider's screen the device runs with; empty is its first"`
+	AgentPath string     `json:"agentPath" doc:"base path of the device agent on this server; it answers while the device runs"`
 	CreatedAt time.Time  `json:"createdAt"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 }
@@ -69,41 +81,43 @@ func (s Spec) Normalize() (Spec, error) {
 	return s, nil
 }
 
-type Provider interface {
-	List(ctx context.Context) ([]Device, error)
-	Get(ctx context.Context, id string) (Device, error)
-	Create(ctx context.Context, spec Spec) (Device, error)
-	Start(ctx context.Context, id string) (Device, error)
-	Stop(ctx context.Context, id string) (Device, error)
-	Delete(ctx context.Context, id string) error
+func AgentPath(id string) string { return "/d/" + id + "/agent" }
+
+type Options struct {
+	Android string
+	Screen  string
+	Logger  *slog.Logger
 }
 
-// Fake keeps devices in memory and switches states instantly.
-type Fake struct {
-	mu      sync.Mutex
-	devices map[string]Device
-	now     func() time.Time
+// Client manages the owner's devices on a provider's /v1/devices.
+type Client struct {
+	p    *contract.ProviderClient
+	opts Options
 }
 
-func NewFake(now func() time.Time) *Fake {
-	if now == nil {
-		now = time.Now
+func New(p *contract.ProviderClient, opts Options) *Client {
+	if opts.Logger == nil {
+		opts.Logger = slog.Default()
 	}
-	return &Fake{devices: map[string]Device{}, now: now}
+	return &Client{p: p, opts: opts}
 }
 
 func newID() string {
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
-	return "dev_" + hex.EncodeToString(b)
+	return hex.EncodeToString(b)
 }
 
-func (f *Fake) List(context.Context) ([]Device, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	out := make([]Device, 0, len(f.devices))
-	for _, d := range f.devices {
-		out = append(out, d)
+func (c *Client) List(ctx context.Context) ([]Device, error) {
+	list, err := c.p.ListDevices(ctx)
+	if err != nil {
+		return nil, providerError(err)
+	}
+	out := make([]Device, 0, len(list))
+	for _, d := range list {
+		if d.Owner == Owner {
+			out = append(out, view(d))
+		}
 	}
 	slices.SortFunc(out, func(a, b Device) int {
 		if c := a.CreatedAt.Compare(b.CreatedAt); c != 0 {
@@ -114,63 +128,159 @@ func (f *Fake) List(context.Context) ([]Device, error) {
 	return out, nil
 }
 
-func (f *Fake) Get(_ context.Context, id string) (Device, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	d, ok := f.devices[id]
-	if !ok {
-		return Device{}, ErrNotFound
+func (c *Client) Get(ctx context.Context, id string) (Device, error) {
+	d, err := c.get(ctx, id)
+	if err != nil {
+		return Device{}, err
 	}
-	return d, nil
+	return view(d), nil
 }
 
-func (f *Fake) Create(_ context.Context, spec Spec) (Device, error) {
+func (c *Client) Create(ctx context.Context, spec Spec) (Device, error) {
 	spec, err := spec.Normalize()
 	if err != nil {
 		return Device{}, err
 	}
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	now := f.now()
-	d := Device{ID: newID(), Name: spec.Name, Mode: spec.Mode, State: StateStopped, CreatedAt: now}
-	if spec.Mode == ModeAlwaysOn {
-		d.State, d.StartedAt = StateRunning, &now
+	android, err := c.android(ctx)
+	if err != nil {
+		return Device{}, err
 	}
-	f.devices[d.ID] = d
-	return d, nil
-}
-
-func (f *Fake) set(id string, fn func(*Device)) (Device, error) {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	d, ok := f.devices[id]
-	if !ok {
-		return Device{}, ErrNotFound
-	}
-	fn(&d)
-	f.devices[id] = d
-	return d, nil
-}
-
-func (f *Fake) Start(_ context.Context, id string) (Device, error) {
-	return f.set(id, func(d *Device) {
-		if d.State != StateRunning {
-			now := f.now()
-			d.State, d.StartedAt = StateRunning, &now
-		}
+	id := newID()
+	d, err := c.p.PutDevice(ctx, id, contract.DeviceSpec{
+		Name: spec.Name, Owner: Owner, Mode: contract.DeviceMode(spec.Mode), Android: android, Screen: c.opts.Screen,
 	})
-}
-
-func (f *Fake) Stop(_ context.Context, id string) (Device, error) {
-	return f.set(id, func(d *Device) { d.State, d.StartedAt = StateStopped, nil })
-}
-
-func (f *Fake) Delete(_ context.Context, id string) error {
-	f.mu.Lock()
-	defer f.mu.Unlock()
-	if _, ok := f.devices[id]; !ok {
-		return ErrNotFound
+	if err != nil {
+		return Device{}, providerError(err)
 	}
-	delete(f.devices, id)
-	return nil
+	if spec.Mode == ModeAlwaysOn {
+		if d, err = c.p.StartDevice(ctx, id); err != nil {
+			if derr := c.p.DeleteDevice(ctx, id); derr != nil {
+				c.opts.Logger.Warn("device left behind after a failed start", "device", id, "err", derr)
+			}
+			return Device{}, providerError(err)
+		}
+	}
+	return view(d), nil
+}
+
+func (c *Client) Start(ctx context.Context, id string) (Device, error) {
+	return c.power(ctx, id, c.p.StartDevice)
+}
+
+func (c *Client) Stop(ctx context.Context, id string) (Device, error) {
+	return c.power(ctx, id, c.p.StopDevice)
+}
+
+func (c *Client) Delete(ctx context.Context, id string) error {
+	if _, err := c.get(ctx, id); err != nil {
+		return err
+	}
+	return providerError(c.p.DeleteDevice(ctx, id))
+}
+
+// AgentURL is where the agent of the device's current run listens.
+func (c *Client) AgentURL(ctx context.Context, id string) (string, error) {
+	d, err := c.get(ctx, id)
+	if err != nil {
+		return "", err
+	}
+	if d.State != contract.DeviceRunning || d.Run == nil || d.Run.AgentURL == "" {
+		return "", ErrNotRunning
+	}
+	return d.Run.AgentURL, nil
+}
+
+// Reconcile starts the always-on devices that are stopped, as after a
+// restart of the host. Only a provider that can't list its devices is an
+// error; a device that fails to start is logged and left stopped.
+func (c *Client) Reconcile(ctx context.Context) (int, error) {
+	list, err := c.List(ctx)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, d := range list {
+		if d.Mode != ModeAlwaysOn || d.State != StateStopped {
+			continue
+		}
+		if _, err := c.p.StartDevice(ctx, d.ID); err != nil {
+			c.opts.Logger.Warn("always-on device did not start", "device", d.ID, "err", providerError(err))
+			continue
+		}
+		n++
+	}
+	return n, nil
+}
+
+func (c *Client) power(ctx context.Context, id string, op func(context.Context, string) (contract.Device, error)) (Device, error) {
+	if _, err := c.get(ctx, id); err != nil {
+		return Device{}, err
+	}
+	d, err := op(ctx, id)
+	if err != nil {
+		return Device{}, providerError(err)
+	}
+	return view(d), nil
+}
+
+func (c *Client) get(ctx context.Context, id string) (contract.Device, error) {
+	if contract.ValidDeviceID(id) != nil {
+		return contract.Device{}, ErrNotFound
+	}
+	d, err := c.p.GetDevice(ctx, id)
+	if err != nil {
+		return contract.Device{}, providerError(err)
+	}
+	if d.Owner != Owner {
+		return contract.Device{}, ErrNotFound
+	}
+	return d, nil
+}
+
+func (c *Client) android(ctx context.Context) (string, error) {
+	caps, err := c.p.Capabilities(ctx)
+	if err != nil {
+		return "", providerError(err)
+	}
+	if !caps.Devices {
+		return "", ErrUnsupported
+	}
+	want := c.opts.Android
+	if want == "" || len(caps.Versions) == 0 || slices.Contains(caps.Versions, want) {
+		return want, nil
+	}
+	c.opts.Logger.Warn("the provider has no image for the configured Android version: the device gets its newest",
+		"want", want, "offered", caps.Versions)
+	return caps.Versions[0], nil
+}
+
+func view(d contract.Device) Device {
+	v := Device{
+		ID: d.ID, Name: d.Name, Mode: ModeOnDemand, State: State(d.State), Reason: d.Reason,
+		Android: d.Android, Screen: d.Screen, AgentPath: AgentPath(d.ID), CreatedAt: d.CreatedAt,
+	}
+	if d.Mode == "" || d.Mode == contract.DeviceAlwaysOn {
+		v.Mode = ModeAlwaysOn
+	}
+	if d.Run != nil {
+		started := d.Run.CreatedAt
+		v.StartedAt = &started
+	}
+	return v
+}
+
+func providerError(err error) error {
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, contract.ErrNotFound):
+		return ErrNotFound
+	case errors.Is(err, contract.ErrNoCapacity):
+		return ErrNoRoom
+	case errors.Is(err, contract.ErrInvalid):
+		return fmt.Errorf("%w: %w", ErrInvalid, err)
+	case errors.Is(err, contract.ErrUnsupported):
+		return ErrUnsupported
+	}
+	return err
 }

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -17,10 +16,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/holtdroid/holtdroid/contract"
-
 	"github.com/holtdroid/molo/internal/config"
-	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/provider"
 	"github.com/holtdroid/molo/internal/server"
 	"github.com/holtdroid/molo/web"
@@ -95,10 +91,14 @@ func serverCmd(c *common) *cobra.Command {
 				return err
 			}
 			if cfg.Provider.URL == "" {
-				slog.Warn("no provider.url: devices are simulated in memory and gone after a restart")
-				return serve(cmd.Context(), cfg, devices.NewFake(nil))
+				slog.Warn("no provider.url: devices are simulated by holtdroid's fake provider in process and gone after a restart")
+				url, err := provider.StartFake(cmd.Context(), 4, 2*time.Second)
+				if err != nil {
+					return err
+				}
+				cfg.Provider.URL = url
 			}
-			return serve(cmd.Context(), cfg, sessionDevices(cmd.Context(), cfg))
+			return serve(cmd.Context(), cfg)
 		},
 	}
 }
@@ -125,10 +125,8 @@ func devCmd(c *common) *cobra.Command {
 				return err
 			}
 			cfg.Provider.URL = url
-			cfg.Provider.ArtifactURL = cmp.Or(cfg.Provider.ArtifactURL, "http://localhost/molo-device.apk")
-			cfg.Provider.Package = cmp.Or(cfg.Provider.Package, "dev.molo.device")
 			slog.Info("fake provider started", "url", url, "slots", slots)
-			return serve(cmd.Context(), cfg, sessionDevices(cmd.Context(), cfg))
+			return serve(cmd.Context(), cfg)
 		},
 	}
 	cmd.Flags().StringVar(&listen, "listen", "", "address to listen on (default from config, :8080)")
@@ -136,23 +134,8 @@ func devCmd(c *common) *cobra.Command {
 	return cmd
 }
 
-func sessionDevices(ctx context.Context, cfg config.Config) *devices.Sessions {
-	d := devices.NewSessions(
-		contract.NewProviderClient(cfg.Provider.URL, nil),
-		devices.Artifact{URL: cfg.Provider.ArtifactURL, Package: cfg.Provider.Package},
-		nil,
-	)
-	n, err := d.Restore(ctx)
-	if err != nil {
-		slog.Warn("provider unreachable: running devices are not adopted", "url", cfg.Provider.URL, "err", err)
-	} else if n > 0 {
-		slog.Info("adopted running devices", "count", n)
-	}
-	return d
-}
-
-func serve(ctx context.Context, cfg config.Config, dev devices.Provider) error {
-	app, err := server.OpenApp(ctx, cfg, server.AppOptions{Version: version, Devices: dev, UI: web.FS()})
+func serve(ctx context.Context, cfg config.Config) error {
+	app, err := server.OpenApp(ctx, cfg, server.AppOptions{Version: version, UI: web.FS()})
 	if err != nil {
 		return err
 	}

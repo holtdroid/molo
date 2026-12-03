@@ -574,12 +574,19 @@ export interface components {
              * @example https://example.com/api/schemas/Device.json
              */
             readonly $schema?: string;
+            /** @description base path of the device agent on this server; it answers while the device runs */
+            agentPath: string;
+            android?: string;
             /** Format: date-time */
             createdAt: string;
             id: string;
             /** @enum {string} */
             mode: "always-on" | "on-demand";
             name: string;
+            /** @description why the last run failed */
+            reason?: string;
+            /** @description the provider's screen the device runs with; empty is its first */
+            screenId?: string;
             /** Format: date-time */
             startedAt?: string;
             /** @enum {string} */

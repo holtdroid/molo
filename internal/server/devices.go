@@ -62,7 +62,7 @@ func (s *Server) registerDevices(api huma.API) {
 					return before, err
 				}
 				d, err := s.opts.Devices.Start(ctx, in.ID)
-				if err == nil && before.State != devices.StateRunning && d.Mode == devices.ModeOnDemand {
+				if err == nil && (before.State == devices.StateStopped || before.State == devices.StateFailed) && d.Mode == devices.ModeOnDemand {
 					s.count(ctx, "devices.wakeups", 1)
 				}
 				return d, err
@@ -113,8 +113,11 @@ func (s *Server) device(ctx context.Context, fn func() (devices.Device, error)) 
 }
 
 func deviceError(err error) error {
-	if errors.Is(err, devices.ErrNoRoom) {
+	switch {
+	case errors.Is(err, devices.ErrNoRoom), errors.Is(err, devices.ErrNotRunning):
 		return huma.Error409Conflict(err.Error())
+	case errors.Is(err, devices.ErrUnsupported):
+		return huma.Error501NotImplemented(err.Error())
 	}
 	return apiError(err)
 }

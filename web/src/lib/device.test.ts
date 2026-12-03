@@ -13,7 +13,14 @@ describe("isAwake", () => {
 })
 
 describe("deviceSubtitle", () => {
-  const base: Device = { id: "d", name: "D", mode: "always-on", state: "running", createdAt: "2026-12-01T00:00:00Z" }
+  const base: Device = {
+    id: "d",
+    name: "D",
+    agentPath: "/d/d/agent",
+    mode: "always-on",
+    state: "running",
+    createdAt: "2026-12-01T00:00:00Z",
+  }
   test.each([
     ["server data only", base, "Always on"],
     [

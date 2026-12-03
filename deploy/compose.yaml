@@ -2,7 +2,7 @@
 # holds the Docker socket and is reachable only on the devices network.
 #
 #   openssl rand -hex 32 > session_key
-#   MOLO_DEVICE_APK_URL=… MOLO_DEVICE_PACKAGE=… docker compose up -d
+#   DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d
 #   docker compose logs server | grep "setup link"
 
 name: molo
@@ -26,8 +26,7 @@ services:
       MOLO_DATABASE__PATH: /var/lib/molo/molo.db
       MOLO_SESSION_KEY: file:/run/secrets/session_key
       MOLO_PROVIDER__URL: http://provider:8081
-      MOLO_PROVIDER__ARTIFACT_URL: ${MOLO_DEVICE_APK_URL:?an APK every device installs until holtdroid's Device contract}
-      MOLO_PROVIDER__PACKAGE: ${MOLO_DEVICE_PACKAGE:?the package of that APK}
+      # MOLO_DEVICES__ANDROID: "16"
       # MOLO_IDENTITY: file:/run/secrets/molo_identity
       # MOLO_INTEGRATIONS: "off"
     secrets:

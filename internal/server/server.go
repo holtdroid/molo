@@ -31,7 +31,8 @@ type Options struct {
 	Owner        *owner.Service
 	Identity     *identity.Service
 	Integrations *integrations.Service
-	Devices      devices.Provider
+	Devices      *devices.Client
+	Origin       string
 	UI           fs.FS
 	Counters     *counters.Store
 	Hub          *hub.Client
@@ -76,6 +77,7 @@ func New(opts Options) *Server {
 	s.registerAchievements(api)
 	s.registerSupport(api)
 	s.registerReminders(api)
+	s.registerAgent(mux)
 	s.registerUI(mux)
 	s.handler = s.withRequest(mux)
 	return s

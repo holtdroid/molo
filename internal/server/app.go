@@ -8,7 +8,10 @@ import (
 	"io/fs"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"time"
+
+	"github.com/holtdroid/holtdroid/contract"
 
 	"github.com/holtdroid/molo/hubapi"
 	"github.com/holtdroid/molo/internal/config"
@@ -33,7 +36,6 @@ type AppOptions struct {
 	Version string
 	Logger  *slog.Logger
 	Now     func() time.Time
-	Devices devices.Provider
 	UI      fs.FS
 	HubHTTP *http.Client
 }
@@ -103,9 +105,9 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	if err != nil {
 		return nil, err
 	}
-	if opts.Devices == nil {
-		opts.Devices = devices.NewFake(opts.Now)
-	}
+	dev := devices.New(contract.NewProviderClient(cfg.Provider.URL, nil), devices.Options{
+		Android: cfg.Devices.Android, Screen: cfg.Devices.Screen, Logger: opts.Logger,
+	})
 	integ := integrations.New(d, cfg.IntegrationsOff())
 	achievementsOn := func(ctx context.Context) (bool, error) {
 		st, err := integ.State(ctx)
@@ -127,20 +129,30 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	})
 	srv = New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
-		Integrations: integ, Devices: opts.Devices, Counters: count, Hub: h, Reminders: rem,
+		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {
 		return nil, err
 	}
-	srv.RecordGauges(ctx)
 	return &App{Server: srv, DB: d, Owner: own}, nil
 }
 
-// Run sends the daily batch to Molo Hub and keeps the day's online mark and
-// device gauges until ctx ends.
+func originOf(publicURL string) string {
+	u, err := url.Parse(publicURL)
+	if err != nil {
+		return ""
+	}
+	return u.Scheme + "://" + u.Host
+}
+
+// Run sends the daily batch to Molo Hub, starts the always-on devices that
+// are stopped and keeps the day's online mark and device gauges until ctx
+// ends.
 func (a *App) Run(ctx context.Context) {
 	go a.opts.Hub.Run(ctx)
+	go a.reconcile(ctx)
+	a.RecordGauges(ctx)
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
 	for {
@@ -153,6 +165,32 @@ func (a *App) Run(ctx context.Context) {
 			}
 			a.RecordGauges(ctx)
 		}
+	}
+}
+
+// reconcile retries until the provider answers once, since it may start
+// after the server.
+func (a *App) reconcile(ctx context.Context) {
+	wait := time.Second
+	for {
+		n, err := a.opts.Devices.Reconcile(ctx)
+		if n > 0 {
+			a.opts.Logger.Info("started always-on devices", "count", n)
+			a.RecordGauges(ctx)
+		}
+		if err == nil || errors.Is(err, devices.ErrUnsupported) {
+			if err != nil {
+				a.opts.Logger.Error("the provider keeps no persistent devices", "err", err)
+			}
+			return
+		}
+		a.opts.Logger.Warn("starting always-on devices", "err", err, "retry", wait.String())
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+		wait = min(2*wait, time.Minute)
 	}
 }
 

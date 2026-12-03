@@ -40,6 +40,12 @@ type Config struct {
 	Relay        Endpoint      `koanf:"relay"`
 	Secrets      Secrets       `koanf:"secrets"`
 	Provider     Provider      `koanf:"provider"`
+	Devices      Devices       `koanf:"devices"`
+}
+
+type Devices struct {
+	Android string `koanf:"android"`
+	Screen  string `koanf:"screen"`
 }
 
 type Secrets struct {
@@ -47,11 +53,9 @@ type Secrets struct {
 }
 
 type Provider struct {
-	URL         string         `koanf:"url"`
-	Listen      string         `koanf:"listen"`
-	ArtifactURL string         `koanf:"artifacturl"`
-	Package     string         `koanf:"package"`
-	Docker      map[string]any `koanf:"docker"`
+	URL    string         `koanf:"url"`
+	Listen string         `koanf:"listen"`
+	Docker map[string]any `koanf:"docker"`
 }
 
 type Database struct {
@@ -74,6 +78,7 @@ func Defaults() map[string]any {
 		"hub.url":         "https://hub.molo.example.dev",
 		"relay.url":       "https://relay.molo.example.dev",
 		"provider.listen": ":8081",
+		"devices.android": "16",
 	}
 }
 
@@ -153,9 +158,6 @@ func (c Config) Validate() error {
 	}
 	if c.SessionTTL <= 0 {
 		errs = append(errs, errors.New("sessionTtl must be positive"))
-	}
-	if c.Provider.URL != "" && (c.Provider.ArtifactURL == "" || c.Provider.Package == "") {
-		errs = append(errs, errors.New("provider.artifactUrl and provider.package are required with provider.url until holtdroid's Device contract"))
 	}
 	return errors.Join(errs...)
 }

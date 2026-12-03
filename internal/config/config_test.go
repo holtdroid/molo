@@ -39,7 +39,8 @@ func TestLoad(t *testing.T) {
 		ok    bool
 	}{
 		{"defaults", "", nil, func(t *testing.T, c Config) {
-			if c.Database.Type != DatabaseMemory || c.Integrations != IntegrationsOn || c.Listen != ":8080" || c.SessionTTL != 720*time.Hour {
+			if c.Database.Type != DatabaseMemory || c.Integrations != IntegrationsOn || c.Listen != ":8080" || c.SessionTTL != 720*time.Hour ||
+				c.Devices.Android != "16" || c.Devices.Screen != "" {
 				t.Fatalf("%+v", c)
 			}
 		}, true},
@@ -60,15 +61,13 @@ func TestLoad(t *testing.T) {
 		{"bad database", "", map[string]string{"MOLO_DATABASE__TYPE": "postgres"}, nil, false},
 		{"bad integrations", "", map[string]string{"MOLO_INTEGRATIONS": "maybe"}, nil, false},
 		{"bad public url", "", map[string]string{"MOLO_PUBLIC_URL": "molo.example.dev"}, nil, false},
-		{"provider needs an artifact", "", map[string]string{"MOLO_PROVIDER__URL": "http://provider:8081"}, nil, false},
 		{"provider", "", map[string]string{
-			"MOLO_PROVIDER__URL": "http://provider:8081", "MOLO_PROVIDER__ARTIFACT_URL": "http://apks.example.dev/a.apk",
-			"MOLO_PROVIDER__PACKAGE": "dev.example.app", "MOLO_PROVIDER__DOCKER__SLOTS": "3",
-			"MOLO_SECRETS__OPENBAO__ADDRESS": "http://bao.example.dev",
+			"MOLO_PROVIDER__URL": "http://provider:8081", "MOLO_PROVIDER__DOCKER__SLOTS": "3",
+			"MOLO_SECRETS__OPENBAO__ADDRESS": "http://bao.example.dev", "MOLO_DEVICES__ANDROID": "15", "MOLO_DEVICES__SCREEN": "hd",
 		}, func(t *testing.T, c Config) {
 			p := c.Provider
-			if p.URL != "http://provider:8081" || p.ArtifactURL != "http://apks.example.dev/a.apk" || p.Package != "dev.example.app" ||
-				p.Listen != ":8081" || p.Docker["slots"] != "3" || c.Secrets.OpenBao.Address != "http://bao.example.dev" {
+			if p.URL != "http://provider:8081" || p.Listen != ":8081" || p.Docker["slots"] != "3" ||
+				c.Secrets.OpenBao.Address != "http://bao.example.dev" || c.Devices.Android != "15" || c.Devices.Screen != "hd" {
 				t.Fatalf("%+v", c)
 			}
 		}, true},

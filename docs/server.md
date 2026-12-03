@@ -6,7 +6,7 @@
 
 | Команда | Что делает |
 |---|---|
-| `molo server` | UI API и web-панель на `listen`; устройства — на провайдере `provider.url`. Без `provider.url` — фейк в памяти (`devices.Fake`) с предупреждением в логе |
+| `molo server` | UI API, прокси к агентам и web-панель на `listen`; устройства — на провайдере `provider.url`. Без `provider.url` — `provider/fake` holtdroid в процессе (4 слота) с предупреждением в логе: устройства пропадают при рестарте |
 | `molo dev [--listen addr] [--slots 4]` | То же с `database.type: memory` и `provider/fake` holtdroid в процессе (см. «Устройства»); без `sessionKey` — случайный ключ, входы живут до рестарта |
 | `molo provider` | `provider/docker` holtdroid как библиотека на `provider.listen`: контракт Provider по HTTP. Единственный процесс с `docker.sock` |
 | `molo identity new` | Новая фраза и её `molo1…`; ничего не сохраняет, печатает строку для `MOLO_IDENTITY` |
@@ -33,8 +33,9 @@
 | `relay.url` | `https://relay.molo.example.dev` | Пока не используется |
 | `secrets.openbao.address`, `.token`, `.kubernetes.{mount,role,tokenPath}` | — | OpenBao (или Vault) KV v2 для ссылок `openbao:mount/path#field`; без `address` такие ссылки — ошибка |
 | `provider.url` | — | Провайдер для `molo server`, например `http://provider:8081` |
-| `provider.artifactUrl`, `provider.package` | — | APK, который ставится на каждое устройство (временно, см. «Устройства»); обязательны вместе с `provider.url` |
 | `provider.listen` | `:8081` | Адрес `molo provider` |
+| `devices.android` | `16` | Версия Android новых устройств. Если провайдер её не предлагает (`Capabilities.versions`), устройство получает его самую новую и в логе предупреждение; выбранная версия записывается в спеку устройства |
+| `devices.screen` | — | Экран новых устройств из `Capabilities.screens`; пусто — первый у провайдера |
 | `provider.docker.*` | `provider/docker` holtdroid | Его `Config`, ключи без учёта регистра: `slots` (2), `network`, `host`, `image` (`SessionImage` — образ `holtdroid-session` того же коммита, что в `go.mod`), `stateFile`, `redroid`, `resources`, `vpn`… Неизвестный ключ — ошибка |
 
 Ссылки (`sessionKey`, `identity`, секреты `provider.docker.vpn`) разрешает публичный пакет `secrets` holtdroid; литерал без схемы — само значение, пустой секрет — ошибка.
@@ -58,7 +59,7 @@
 ## Счётчики, Hub и карточки поддержки
 
 - `internal/counters`: суточные UTC-корзины в таблицах `counter_days` и `online_days` (миграция `00002`). `Add(key, n)` — приращение счётчика из `hubapi.Counters`, `Gauge(key, v)` — максимум за день из `hubapi.Gauges`, `Online()` — отметка «сервер работал сегодня». Пока Achievements выключены или `MOLO_INTEGRATIONS=off`, ничего не пишется. С `memory` корзины живут до рестарта.
-- Сейчас считаются: `devices.created`, `devices.deleted`, `devices.wakeups` (пробуждение on-demand), `devices.online_minutes` (при `sleep`), максимумы `devices.count` и `uptime.longest_device_days` (при создании, удалении, старте и раз в час) и онлайн-день (старт и раз в час). Остальные ключи появятся вместе со своими функциями.
+- Сейчас считаются: `devices.created`, `devices.deleted`, `devices.wakeups` (пробуждение остановленного или упавшего on-demand), `devices.online_minutes` (при `sleep`, от начала текущего Run), максимумы `devices.count` и `uptime.longest_device_days` (при создании, удалении, старте, после reconcile и раз в час) и онлайн-день (старт и раз в час). Остальные ключи появятся вместе со своими функциями.
 - `internal/hub`: раз в сутки в момент окна 00:30–06:30 UTC, постоянный для `instance` (`NextDaily`), и досрочно при открытии Achievements, не чаще раза в 10 минут. Пакет уходит, если в нём есть приращения или дни раньше сегодняшнего; после ответа `200`/`422` отправленные приращения вычитаются из корзин, максимумы и онлайн прошлых дней удаляются, сегодняшние остаются до конца дня. Ошибка — бэкофф 1, 2, 4… минуты до 6 часов, `429` — `retryAfter`; `401` с `serverTime` дальше 10 минут — повтор с поправкой часов только для `Molo-Sent-At`. После пакета сервер берёт `state` и, если версия выросла, каталог; оба лежат в `settings` как кэш, страница открывается и без Hub. Последний пакет хранится байт в байт. Цены и ссылки Support (`GET /v1/support`) кэшируются на 10 минут. Без Molo ID, при выключенных Achievements или `MOLO_INTEGRATIONS=off` клиент не делает ни одного запроса. `hub/hubtest` — фейковый Hub для тестов.
 - `internal/reminders`: правила карточки поддержки ([monetization.md](monetization.md) §4) в одной чистой функции `Decide` — зеркало `decideReminder` из `web/src/lib/support-card.ts`; общие табличные случаи лежат в `web/src/lib/support-card.cases.json` и прогоняются и Go-, и bun-тестами. Сервер знает интеграции, Achievements, «Don't show again», поддержку из кэша `state` (подписка или разовая за 12 месяцев), 14 дней после первого старта, snooze, интервал 30 → 60 → 120 → 180 дней и вехи; роль, страницу, стрим и форму проверяет панель. Вехи: открытые достижения из ответа Hub (варианты 1–8, 10), «месяц вместе» (9) и смена версии сервера (12). Память карточек — в `settings`, вехи — в `reminder_milestones`.
 
@@ -84,9 +85,10 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `POST /api/v1/identity/generate` | владелец | Новая фраза для `MOLO_IDENTITY`, сервер её не хранит |
 | `GET /api/v1/integrations` | владелец | Состояние интеграций |
 | `PUT /api/v1/integrations` | владелец | `{achievements}`; 403 при `MOLO_INTEGRATIONS=off` |
-| `GET /api/v1/devices`, `POST /api/v1/devices` | владелец | Список; создать `{name, mode: always-on \| on-demand}` |
+| `GET /api/v1/devices`, `POST /api/v1/devices` | владелец | Список; создать `{name, mode: always-on \| on-demand}` (always-on сразу запускается; не запустился — устройство удаляется, 409 при нехватке слотов) |
 | `GET /api/v1/devices/{id}`, `DELETE /api/v1/devices/{id}` | владелец | Устройство; удалить вместе с данными |
-| `POST /api/v1/devices/{id}/wake`, `…/sleep` | владелец | Запустить, остановить |
+| `POST /api/v1/devices/{id}/wake`, `…/sleep` | владелец | Запустить (ответ обычно `starting`), остановить с сохранением данных |
+| `/d/{id}/agent/…` | владелец | Прокси к агенту текущего Run (HTTP, SSE, WebSocket) по allowlist, см. «Прокси к агенту»; не запущено — 409 |
 | `GET /api/v1/achievements` | владелец | Каталог, разблокировки, прогресс и сводка; `state`: `on`, `paused`, `off`, `needs-persistence`. При `on` досрочно синхронизируется с Hub (не чаще раза в 10 минут) |
 | `POST /api/v1/achievements/sync` | владелец | То же явно: отправить накопленное сейчас |
 | `GET /api/v1/achievements/last-batch` | владелец | Последний отправленный пакет как есть и время отправки |
@@ -96,20 +98,36 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 
 ## Устройства (`internal/devices`, `internal/provider`)
 
-`devices.Provider` — интерфейс, через который UI API видит устройства. Реализации:
+`devices.Client` ходит в расширение Devices контракта Provider holtdroid (`/v1/devices`, `contract.ProviderClient`). **Источник истины — провайдер**: у сервера нет своего списка устройств, каждый запрос UI API идёт к провайдеру, поэтому всё работает и с `database.type: memory`.
 
-- `devices.Sessions` — поверх клиента контракта holtdroid (`contract.NewProviderClient`) и **существующего контракта Session**. **Это временно**, до ресурса Device в контракте Provider ([architecture.md](architecture.md) §5.1):
-  - устройство — долгоживущая сессия с `owner: molo` и `artifactRef: molo-device/{id}/{имя}`;
-  - wake — `POST /v1/sessions`, sleep — `DELETE /v1/sessions/{id}`; данные Android при sleep пропадают вместе с сессией;
-  - состояния: `provisioning…instrumenting` → `starting`, `ready` → `running`, `stopping`, `failed`; пропавшая у провайдера сессия — `stopped`;
-  - сессии нужен APK, поэтому `provider.artifactUrl` и `provider.package` обязательны (в `molo dev` — заглушки, фейку они не нужны);
-  - список устройств — в памяти сервера; при старте `Restore` подбирает живые сессии `molo-device/…` (режим always-on), остановленные устройства после рестарта забываются;
-  - нет места у провайдера — 409.
-- `devices.Fake` — в памяти, для тестов и `molo server` без `provider.url`.
+- id устройства — 12 hex-символов (подходит под `^[a-z0-9][a-z0-9-]{0,62}$` контракта); владелец в спеке — `owner`. Устройства других владельцев на том же провайдере сервер не видит (404).
+- Создание — `PUT /v1/devices/{id}` со спекой `{name, owner: "owner", mode, android, screen}`; always-on сразу получает `POST …/start`. Провайдер без `Capabilities.devices` — 501.
+- wake — `POST /v1/devices/{id}/start`, sleep — `…/stop` (данные `/data` остаются), удаление — `DELETE /v1/devices/{id}` вместе с данными.
+- Ответ UI API: `{id, name, mode, state, reason?, android?, screenId?, agentPath, createdAt, startedAt?}`. `state` — `stopped|starting|running|stopping|failed` из `contract.RunState` текущего Run; `startedAt` — начало Run; `mode` `scheduled` чужих клиентов показывается как `on-demand`; `agentPath` — `/d/{id}/agent`.
+- Нет места у провайдера — 409; провайдер недоступен — 500.
+- **Reconcile.** `App.Run` при старте сервера просит провайдера запустить все always-on устройства в состоянии `stopped` (после ребута хоста контейнеров нет, а тома с данными остались); on-demand остаются остановленными. Пока провайдер не отвечает, попытка повторяется с бэкоффом от 1 секунды до минуты; устройство, которое не запустилось (нет слота), пишется в лог и остаётся остановленным. Решает сервер, а не провайдер: провайдер с `docker.sock` хранит `mode`, но действует только по `start`/`stop` (граница безопасности [plan.md](plan.md) §4). Eco и idle-режимы пока не делают ничего.
 
-`molo dev` поднимает `provider/fake` holtdroid на `127.0.0.1:<случайный порт>` (API провайдера и `/agents/{id}/` фейковых агентов, которые отдают записанный экран по протоколу scrcpy) и ходит в него тем же HTTP-клиентом, что и `molo server`. Прокси к агенту (`internal/proxy`) ещё нет, поэтому экран в панели пока не показывается.
+`molo dev` поднимает `provider/fake` holtdroid на `127.0.0.1:<случайный порт>` (API провайдера с расширением Devices и `/agents/{id}/` фейковых агентов, которые отдают записанный экран по протоколу scrcpy) и ходит в него тем же HTTP-клиентом, что и `molo server`. Фейк предлагает Android 15–13, так что `devices.android: 16` по умолчанию превращается в 15 с предупреждением.
 
-`molo provider` — `provider/docker` holtdroid: `NewClient(host)` + `New` + `contract.RegisterProvider`. `docker.sock` есть только у этого процесса; сервер ходит в него по HTTP внутри сети `devices` (граница безопасности из [plan.md](plan.md) §4).
+`molo provider` — `provider/docker` holtdroid: `NewClient(host)` + `New` + `contract.RegisterProvider`. `docker.sock` есть только у этого процесса; сервер ходит в него по HTTP внутри сети `devices` (граница безопасности из [plan.md](plan.md) §4). Данные устройства — том `holtdroid-device-{id}`, спеки после `PUT` — в `stateFile`.
+
+## Прокси к агенту (`internal/proxy`)
+
+`/d/{id}/agent/…` — публичный `agentproxy` holtdroid к `run.agentUrl` устройства: префикс срезается, HTTP, SSE и WebSocket проходят как есть. Агентский URL берётся у провайдера на каждый запрос (`GET /v1/devices/{id}`).
+
+- Доступ — cookie владельца (иначе 401); заголовок `Origin`, если есть, должен совпадать с origin `publicUrl` (иначе 403, защита WebSocket от чужих страниц). Cookie, `Authorization` и `X-Holtdroid-User` к агенту не уходят.
+- Allowlist (`proxy.Panel`), остальное — 403:
+
+| Метод | Путь агента | Зачем |
+|---|---|---|
+| `GET` (WebSocket) | `/display/scrcpy`, `/display/audio` | Видео и управление scrcpy, звук |
+| `GET` | `/v1/health`, `/v1/status`, `/v1/state`, `/v1/screen` | Готовность, состояние, экран вкл/заблокирован (SSE) |
+| `GET` | `/v1/device`, `/v1/device/screenshot`, `/v1/device/insets` | Состояние устройства, скриншот, вырезы |
+| `POST` | `/v1/device/input`, `/v1/device/actions/{action}` | Ввод, кнопки и действия |
+| `GET`, `POST` | `/v1/clipboard`; `GET` `/v1/clipboard/events` | Буфер обмена |
+
+- Закрыто пока: app data, ADB (`/adb`, `/v1/adb/run`), Frida-скрипты, DevTools, WebDriver, установка APK, `PATCH /v1/device`, `/v1/device/act`, `/v1/device/ui`, туннели.
+- Устройство не запущено — 409, нет такого — 404, провайдер или агент недоступен — 502.
 
 ## Web-панель
 
@@ -118,12 +136,12 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 ## Деплой (`deploy/compose.yaml`, `images/Dockerfile`)
 
 - Образ: distroless `static-debian12:nonroot` по digest, пользователь 65532, один бинарь `molo` с панелью; `linux/amd64` и `linux/arm64` (CI собирает оба). `make image` — локально.
-- Compose: `server` (порт `MOLO_PORT`, по умолчанию 8080; sqlite в томе `server-data`; `MOLO_SESSION_KEY` из secret-файла `session_key`) и `provider` (`docker.sock`, `group_add: DOCKER_GID` — группа сокета на хосте, `stat -c %g /var/run/docker.sock`; состояние в томе `provider-data`; только сеть `molo-devices`, куда же provider сажает контейнеры устройств). `MOLO_DEVICE_APK_URL` и `MOLO_DEVICE_PACKAGE` обязательны, пока устройства — сессии. `MOLO_IDENTITY` и `MOLO_INTEGRATIONS` — закомментированные примеры.
+- Compose: `server` (порт `MOLO_PORT`, по умолчанию 8080; sqlite в томе `server-data`; `MOLO_SESSION_KEY` из secret-файла `session_key`) и `provider` (`docker.sock`, `group_add: DOCKER_GID` — группа сокета на хосте, `stat -c %g /var/run/docker.sock`; состояние в томе `provider-data`; только сеть `molo-devices`, куда же provider сажает контейнеры устройств). `MOLO_DEVICES__ANDROID`, `MOLO_IDENTITY` и `MOLO_INTEGRATIONS` — закомментированные примеры.
 
 ```sh
 cd deploy
 openssl rand -hex 32 > session_key
-DOCKER_GID=$(stat -c %g /var/run/docker.sock) MOLO_DEVICE_APK_URL=… MOLO_DEVICE_PACKAGE=… docker compose up -d
+DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d
 docker compose logs server | grep "setup link"
 ```
 
@@ -139,7 +157,7 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 
 ## Ещё не сделано
 
-- Ресурс Device в контракте Provider вместо сессий (снапшоты, данные между wake/sleep, кэш устройств в sqlite), device mode агента без APK.
-- Прокси к агенту и экран в панели, `molo doctor`.
+- Снапшоты устройств (провайдеры holtdroid пока отвечают 501), eco/idle и расписания, кэш устройств в sqlite.
+- Экран в панели поверх прокси, маршруты агента для нативных клиентов и MCP, `molo doctor`.
 - Слияние ID в Hub (`POST /v1/merges`), удаление и экспорт данных в Hub, relay, проверка обновлений; счётчики уведомлений, экрана, MCP, навыков и снапшотов — вместе с этими функциями.
 - Litestream, autocert, pairing, MCP, публикация образа.

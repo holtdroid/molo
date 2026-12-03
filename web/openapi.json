@@ -317,6 +317,13 @@
             "readOnly": true,
             "type": "string"
           },
+          "agentPath": {
+            "description": "base path of the device agent on this server; it answers while the device runs",
+            "type": "string"
+          },
+          "android": {
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -332,6 +339,14 @@
             "type": "string"
           },
           "name": {
+            "type": "string"
+          },
+          "reason": {
+            "description": "why the last run failed",
+            "type": "string"
+          },
+          "screenId": {
+            "description": "the provider's screen the device runs with; empty is its first",
             "type": "string"
           },
           "startedAt": {
@@ -354,6 +369,7 @@
           "name",
           "mode",
           "state",
+          "agentPath",
           "createdAt"
         ],
         "type": "object"

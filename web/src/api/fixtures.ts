@@ -87,6 +87,7 @@ function initialDevices(): Device[] {
     {
       id: "pixel-ish",
       name: "Pixel-ish 6.1″",
+      agentPath: "/d/pixel-ish/agent",
       server: "lab.example.dev",
       image: "Device image 16.2",
       form: "phone",
@@ -111,6 +112,7 @@ function initialDevices(): Device[] {
     {
       id: "tablet",
       name: "Tablet 11″",
+      agentPath: "/d/tablet/agent",
       server: "lab.example.dev",
       image: "Device image 16",
       form: "tablet",

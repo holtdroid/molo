@@ -47,8 +47,8 @@ molo/
 ├─ cmd/molo/                  cobra: server, provider, doctor, identity (show|new|import), owner recover, dev, openapi
 ├─ internal/
 │  ├─ server/                 BFF: huma UI API /api/v1, раздача web/dist, autocert/tls, rate limit
-│  ├─ devices/                кэш Device в sqlite, планировщик режимов питания, «reaper = stop»
-│  ├─ proxy/                  прокси к агенту поверх holtdroid agentproxy + allowlist маршрутов (native/web/MCP)
+│  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on (есть); кэш в sqlite, планировщик режимов питания, «reaper = stop» (позже)
+│  ├─ proxy/                  прокси к агенту поверх holtdroid agentproxy + allowlist маршрутов (web — есть; native/MCP — позже)
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities
 │  ├─ tokens/                 MCP-токены mo_… с capabilities и allowlist устройств
@@ -61,7 +61,7 @@ molo/
 │  ├─ hub/                    клиент molo-hub: отправка корзин, бэкофф, кэш состояния, каталога и цен; hubtest — фейковый Hub
 │  ├─ reminders/              правила карточки поддержки (monetization.md §4), память карточек и вехи
 │  ├─ integrations/           MOLO_INTEGRATIONS=off: единый выключатель hub, relay и проверки обновлений
-│  ├─ provider/               `molo provider`: holtdroid provider/docker + Device-операции + reconcile
+│  ├─ provider/               `molo provider`: holtdroid provider/docker с Device-операциями; provider/fake для `molo dev`
 │  ├─ doctor/                 Molo-специфичные проверки поверх holtdroid doctor
 │  ├─ config/                 koanf: YAML + env MOLO_*
 │  └─ db/                     goose-миграции и sqlc (своя схема), Litestream через holtdroid litedb
@@ -165,7 +165,7 @@ POST   /v1/devices/{id}/snapshots/{s}/restore
 POST   /v1/devices/{id}/export|import       tar.zst + age, через storage
 ```
 
-Источник истины — провайдер (лейблы контейнеров и volume), BFF держит кэш, режим `memory` работает. Каждый запуск — Run; к нему применимы существующие Session-эндпоинты (агентский URL, Touch). Реализация — в `provider/docker` (reconcile после ребута, storage-helper, health-gate обновления); это общее с командной редакцией.
+Источник истины — провайдер (лейблы контейнеров и volume), BFF может держать кэш, режим `memory` работает. Сделано в holtdroid `10d9b435` (`PUT/GET/DELETE /v1/devices/{id}`, `start`/`stop`; снапшоты пока 501); Molo ходит в него через `devices.Client`, устройства-как-сессии убраны ([server.md](server.md) «Устройства»). Reconcile always-on после рестарта делает сервер Molo, а не провайдер: провайдер с `docker.sock` только исполняет `start`/`stop`. Каждый запуск — Run; к нему применимы существующие Session-эндпоинты (агентский URL, Touch). Реализация — в `provider/docker` (storage-helper и health-gate обновления — позже); это общее с командной редакцией.
 
 ### 5.2 Agent: device mode
 
