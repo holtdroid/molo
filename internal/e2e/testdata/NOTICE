@@ -1,0 +1,2 @@
+moloe2e.apk is built for Molo's end-to-end test from AndroidManifest.xml in this folder (no code: the launcher activity is the framework's android.app.Activity) plus a 1 MiB stored assets/pad.bin of zeros, so the install spans several adb packets:
+aapt2 link --manifest AndroidManifest.xml -I android.jar -A assets -0 bin, then a v1 (JAR) signature with a throwaway self-signed RSA key.

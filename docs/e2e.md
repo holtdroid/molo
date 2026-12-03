@@ -1,6 +1,6 @@
 # Molo end to end в Lima
 
-`scripts/e2e-lima.sh` поднимает настоящий Molo (`deploy/compose.yaml`: `molo server` + `molo provider` на Docker) в Lima-VM на Mac и гоняет по нему smoke-тест: владелец, устройство на контракте Device, wake/sleep, прокси к агенту (SSE, WebSocket экрана, allowlist), сохранность `/data` между sleep и wake, reconcile always-on устройства после рестарта сервера. Это проверка всей цепочки на настоящем redroid, а не на `provider/fake`; `make check` её не запускает.
+`scripts/e2e-lima.sh` поднимает настоящий Molo (`deploy/compose.yaml`: `molo server` + `molo provider` на Docker) в Lima-VM на Mac и гоняет по нему smoke-тест: владелец, устройство на контракте Device, wake/sleep, прокси к агенту (SSE, WebSocket экрана, allowlist), сохранность `/data` между sleep и wake, reconcile always-on устройства после рестарта сервера, MCP (`molo_do`, `molo_look`, активность), установка и запуск приложений через ADB-туннель агента, сон без дела. Это проверка всей цепочки на настоящем redroid, а не на `provider/fake`; `make check` её не запускает.
 
 ## Что нужно
 
@@ -57,36 +57,56 @@ scripts/e2e-lima.sh down     # удалить контейнеры устрой�
 7. `POST /api/v1/devices` `{mode: always-on}` → `starting` → `running`; `sleep` → `stopped`; `docker restart molo-e2e-server-1`; сервер поднимается, а устройство остаётся `stopped` с `asleep: true` (намерение владельца). `wake` → `running`; `docker kill` контейнера Android устройства; периодический reconcile снова приводит его в `running`.
 8. `t.Cleanup` удаляет оставшиеся устройства (404 — не ошибка).
 
-## Последний прогон (2026-12-03)
+## Приложения и сон без дела (`TestAppsAndIdle`)
 
-Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10, holtdroid `2beeaba2cc67`, `MOLO_SLOTS=1`, molo с reconcile по намерению, TLS-обвязкой и доработанной панелью.
+APK — `internal/e2e/testdata/moloe2e.apk` (`com.example.moloe2e`, «Molo e2e», versionCode 1): без кода, launcher activity — `android.app.Activity` фреймворка, плюс несжатый `assets/pad.bin` из нулей на 1 MiB, чтобы установка шла несколькими пакетами `WRTE` и несколькими сообщениями WebSocket; подпись v1 одноразовым ключом, targetSdk 29. Как собран — `testdata/NOTICE`.
 
-`scripts/e2e-lima.sh all` — 3 мин 46 с вместе со сборкой образа и pull образов сессии и redroid в пустую VM; `go test` — 126 с.
+1. On-demand устройство: `wake` → `running`.
+2. `GET …/apps` без пакета; `POST /api/v1/devices/{id}/apps` с телом APK дважды подряд — оба раза 201 с `{package, label, versionCode}` (переустановка той же сборки поверх работает); `GET …/apps` — пакет с `versionCode: 1`; `launch`, `stop`, `launch` — 204; через `MOLO_E2E_DOCKER` `dumpsys activity activities` показывает activity пакета в `topResumedActivity`; `DELETE …/apps/{package}` — 204, пакета больше нет в списке, повторный `DELETE` — 422.
+3. `PATCH {idleTimeout: 60}` → `idleTimeout: 60`, `PATCH {idleTimeout: 30}` → 422. Открытый SSE `GET /d/{id}/agent/v1/status` держит устройство 100 с (таймаут + цикл reconcile с запасом): каждые 5 с оно `running`, а поток не обрывается. После закрытия потока устройство должно стать `stopped` не раньше чем через 55 с и не позже чем через 150 с, без `asleep`; в SSE активности есть событие `idle-sleep`.
+4. `POST …/apps` на устройстве, уснувшем без дела, будит его и ставит сборку (201), пакет в списке; затем удаляется.
 
-`TestSmoke` — `PASS` за 60,3 с:
+## Последний прогон (2026-12-04)
+
+Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10, holtdroid `81dc13850a07`, `MOLO_SLOTS=1`.
+
+`scripts/e2e-lima.sh all` — `go test` 297,7 с, все три теста `PASS`.
+
+`TestAppsAndIdle` — `PASS` за 196,2 с:
+
+| Шаг | Время |
+|---|---|
+| on-demand: wake → `running` | 8,1 с |
+| установка APK на 1 MiB, дважды подряд | 201 за 70 и 60 мс |
+| список, `launch` (activity в `topResumedActivity`), `stop`, `launch`, удаление, повторное удаление 422 | 0,8 с на всё |
+| открытый SSE `/v1/status` при `idleTimeout: 60` | устройство `running` все 100 с |
+| сон без дела после закрытия потока | `stopped` через 79 с, `asleep: false`, событие `idle-sleep` |
+| установка на уснувшее устройство (пробуждение + установка) | 201 за 7,2 с |
+
+`TestMCP` — `PASS` за 37,6 с:
+
+| Шаг | Время |
+|---|---|
+| первый `molo_do` на спящем устройстве (пробуждение, `home`, `launch` Settings, поиск, ввод `wifi`, `wait_for` Wi-Fi) | 23,5 с, с первой попытки |
+| `Clear query` + `wait_for gone`, diff со строками `- …` | 6,2 с |
+| `molo_look screen` | JPEG 576×1024 (21,9 КБ) при экране 1080×1920 |
+| SSE активности | 31 событие |
+
+`TestSmoke` — `PASS` за 63,8 с:
 
 | Шаг | Время |
 |---|---|
 | on-demand: wake → `running` | 7,1 с |
-| агент: SSE `/v1/status` (`{"state":"ready",…}`), первое сообщение scrcpy (76 байт), три 403 | 0,15 с |
+| агент: SSE `/v1/status` (`{"state":"ready",…}`), первое сообщение scrcpy (76 байт), три 403 | 0,27 с |
 | sleep → wake → `running`, метка в `/data` цела | 7,1 с |
-| always-on: создание → `running` | 7,1 с |
+| always-on: создание → `running` | 8,1 с |
 | рестарт сервера: `/api/v1/server` отвечает | 0,5 с после `docker restart` |
 | always-on, усыплённое владельцем, после рестарта сервера | остаётся `stopped`, `asleep: true` |
-| reconcile после `docker kill` контейнера Android | снова `running` через 23,6 с |
+| reconcile после `docker kill` контейнера Android | снова `running` через 25,5 с |
 
-`TestMCP` — `PASS` за 65,6 с:
+Диалога «HoltdroidWifi has no internet access» в этом прогоне не было: с holtdroid `81dc1385` (решение #232) агент разрешает трафик внутреннего роутера в `oem_fwd` на ядрах с legacy iptables. В прогоне 2026-12-03 (holtdroid `2beeaba2cc67`) netd ставил `tetherctrl_FORWARD -j DROP`, и тест закрывал этот диалог и повторял `molo_do`.
 
-| Шаг | Время |
-|---|---|
-| первый `molo_do` на спящем устройстве (пробуждение, `home`, `launch` Settings, поиск, ввод `wifi`, `wait_for` Wi-Fi) | 51,6 с, из них 37,9 с — первая попытка, упавшая на шаге 8 за диалогом «нет интернета» (см. ниже), затем закрытие диалога и повтор |
-| `Clear query` + `wait_for gone`, diff со строками `- …` | 6,3 с |
-| `molo_look screen` | JPEG 576×1024 (21,6 КБ) при экране 1080×1920 |
-| SSE активности | 55 событий |
-
-В этом прогоне у устройств не было интернета: на ядрах с legacy iptables (Ubuntu, Debian) netd Android ставил `tetherctrl_FORWARD -j DROP` и резал трафик внутреннего роутера, поэтому Android показывал диалог «HoltdroidWifi has no internet access», а тест закрывал его и повторял вызов. С holtdroid `81dc1385` (решение #232) агент разрешает этот трафик в `oem_fwd`.
-
-`scripts/e2e-lima.sh doctor` (`sudo molo doctor --slots 1`):
+Прогон 2026-12-03: `scripts/e2e-lima.sh doctor` (`sudo molo doctor --slots 1`):
 
 ```
 CHECK           STATUS  DETAIL
