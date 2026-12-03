@@ -145,7 +145,7 @@ DOCKER_GID=$(stat -c %g /var/run/docker.sock) docker compose up -d
 docker compose logs server | grep "setup link"
 ```
 
-`deploy/compose.e2e.yaml` — оверлей для `scripts/e2e-lima.sh`, см. [e2e.md](e2e.md).
+`deploy/compose.e2e.yaml` — оверлей для `scripts/e2e-lima.sh`, см. [e2e.md](e2e.md). E2e на настоящем redroid в Lima-VM проверяет эту же связку `server` + `provider`: устройство на контракте Device (wake отвечает `starting`, затем `running` за ~8–9 с), прокси к агенту (SSE `/v1/status`, WebSocket `/display/scrcpy`, 403 для `/v1/adb/run` и DevTools), сохранность `/data` между sleep и wake, reconcile always-on устройства после рестарта контейнера сервера (снова `running` через ~8 с). Последний прогон (2026-12-03, holtdroid `10d9b435a888`): `TestSmoke` — 36,5 с.
 
 ## Doctor (`internal/doctor`)
 

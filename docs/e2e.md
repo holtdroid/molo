@@ -1,13 +1,13 @@
 # Molo end to end в Lima
 
-`scripts/e2e-lima.sh` поднимает настоящий Molo (`deploy/compose.yaml`: `molo server` + `molo provider` на Docker) в Lima-VM на Mac и гоняет по нему smoke-тест: владелец, устройство, запуск, агент, остановка, повторный запуск. Это проверка всей цепочки на настоящем redroid, а не на `provider/fake`; `make check` её не запускает.
+`scripts/e2e-lima.sh` поднимает настоящий Molo (`deploy/compose.yaml`: `molo server` + `molo provider` на Docker) в Lima-VM на Mac и гоняет по нему smoke-тест: владелец, устройство на контракте Device, wake/sleep, прокси к агенту (SSE, WebSocket экрана, allowlist), сохранность `/data` между sleep и wake, reconcile always-on устройства после рестарта сервера. Это проверка всей цепочки на настоящем redroid, а не на `provider/fake`; `make check` её не запускает.
 
 ## Что нужно
 
 - Lima 2+ (`brew install lima`), Go и Bun через `mise`, `openssl`.
 - VM по шаблону holtdroid `deploy/docker/lima-holtdroid.yaml` (Ubuntu, rootful Docker, `binder_linux`, binderfs). Имя по умолчанию — `molo`; уже существующая VM переиспользуется, остановленная запускается, отсутствующая создаётся из `../holtdroid/deploy/docker/lima-holtdroid.yaml` (или из шаблона на `main` holtdroid на GitHub).
 - Репозиторий виден в VM по тому же пути (Lima по умолчанию монтирует `~` только для чтения); если нет — скрипт копирует его в VM.
-- Образ `ghcr.io/holtdroid/holtdroid-session:<полный sha>` для коммита holtdroid из `go.mod` уже собран (release workflow holtdroid тегирует образы полным sha коммита в `main`). Android — `ghcr.io/holtdroid/holtdroid-redroid:15` (по умолчанию `provider/docker`; другой — `MOLO_E2E_REDROID_IMAGE`, только для предзагрузки).
+- Образ `ghcr.io/holtdroid/holtdroid-session:<полный sha>` для коммита holtdroid из `go.mod` (`provider.SessionImage`) уже собран; `up` проверяет это `docker manifest inspect` в VM (release workflow holtdroid тегирует образы полным sha коммита в `main`). Android — `ghcr.io/holtdroid/holtdroid-redroid:15` (по умолчанию `provider/docker`; другой — `MOLO_E2E_REDROID_IMAGE`, только для предзагрузки).
 
 ## Команды
 
@@ -28,34 +28,51 @@ scripts/e2e-lima.sh down     # удалить контейнеры устрой�
 | `HOLTDROID_DIR` | `../holtdroid` | Откуда брать шаблон Lima |
 | `MOLO_E2E_PASSWORD` | `molo-e2e-password` | Пароль владельца: им завершается setup, а при повторных прогонах выполняется вход |
 | `MOLO_E2E_TIMEOUT` | `5m` | Сколько ждать `running` и `stopped` |
-| `MOLO_E2E_SKIP_AGENT` | — | Не проверять агента через прокси (пока прокси нет) |
+| `MOLO_E2E_DOCKER` | `limactl shell --workdir / $MOLO_LIMA_VM docker` | Команда docker хоста устройств: метка в `/data` (`docker exec` в контейнер Android) и рестарт сервера. Пусто при ручном `go test` — эти шаги пропускаются |
+| `MOLO_E2E_SERVER_CONTAINER` | `molo-e2e-server-1` | Контейнер сервера, который тест перезапускает |
 
 ## Что делает `up`
 
-1. `go mod download -json github.com/holtdroid/holtdroid` → полный sha коммита (из `.info` модуля, запасной путь — `provider.SessionImage`) и каталог модуля; sha сверяется с псевдоверсией в `go.mod`.
-2. В `.e2e/` (в `.gitignore`): `session_key` (`openssl rand -hex 32`) и `apk/helloworld.apk` из `apk/testdata` holtdroid.
-3. В VM: `docker build -f images/Dockerfile -t molo:e2e .` под архитектуру VM, `docker pull` образов сессии и redroid.
+1. Берёт образ сессии из `provider.SessionImage` и сверяет его sha с псевдоверсией holtdroid в `go.mod`.
+2. В `.e2e/` (в `.gitignore`): `session_key` (`openssl rand -hex 32`).
+3. В VM: `docker build -f images/Dockerfile -t molo:e2e .` под архитектуру VM, `docker manifest inspect` образа сессии, `docker pull` образов сессии и redroid.
 4. `docker compose -p molo-e2e -f deploy/compose.yaml -f deploy/compose.e2e.yaml up -d`. Оверлей:
    - `server` и `provider` на `molo:e2e`, `MOLO_INTEGRATIONS=off` (никаких запросов к Hub);
-   - `MOLO_PROVIDER__DOCKER__IMAGE` — образ сессии коммита из `go.mod`, своя сеть `molo-e2e-devices` и имя хоста `molo-e2e` (слоты `molo-e2e-N`), чтобы стенд не пересекался с другим Molo или holtdroid в той же VM;
-   - сервис `apk`: пока устройства — сессии ([server.md](server.md), «Устройства»), каждому нужен APK. Тестовый APK holtdroid не подписан и без `classes.dex`, поэтому контейнер добавляет пустой валидный DEX, делает `zipalign`, подписывает одноразовым ключом (`apksigner`) и раздаёт по `http://apk:8000/helloworld.apk` в сети устройств. С ресурсом Device и device mode агента этот сервис уходит.
+   - `MOLO_PROVIDER__DOCKER__IMAGE` — образ сессии коммита из `go.mod`, своя сеть `molo-e2e-devices` и имя хоста `molo-e2e` (слоты `molo-e2e-N`), чтобы стенд не пересекался с другим Molo или holtdroid в той же VM.
+   APK не нужен: устройства — ресурс Device, агент работает в device mode.
 5. Ждёт `GET /api/v1/server` до 2 минут и печатает ссылку `/setup#token=…` из логов сервера.
+
+`down` удаляет контейнеры устройств со слотами `molo-e2e-*` и их тома `holtdroid-device-{id}`, затем `compose down -v`.
 
 ## Smoke-тест (`internal/e2e`, тег `e2e`)
 
-1. `GET /api/v1/server`, `GET /api/v1/auth`; если нужен setup — `POST /api/v1/auth/setup` с токеном из `MOLO_E2E_SETUP_TOKEN` (скрипт достаёт его из логов), иначе `POST /api/v1/auth/login`.
-2. `POST /api/v1/devices` `{mode: on-demand}` → `stopped`; `POST …/wake`, ждёт `running`.
-3. `GET /d/{id}/agent/v1/status` с `Accept: text/event-stream` — первое событие `watchStatus` агента должно быть JSON. Это маршрут прокси к агенту (`internal/proxy`), его ещё нет: сейчас сервер отвечает `index.html` панели, и тест помечается упавшим, но идёт дальше. До появления прокси — `MOLO_E2E_SKIP_AGENT=1`.
-4. `POST …/sleep`, ждёт `stopped`; `POST …/wake`, ждёт `running`; то же `id`, имя и `createdAt`, устройство одно в списке.
-5. В конце — `DELETE /api/v1/devices/{id}`.
+Тест идёт с Mac на проброшенный порт; к Docker в VM — через `MOLO_E2E_DOCKER`. Хватает одного слота: устройства запускаются по очереди.
 
-Данные Android между sleep и wake пока не сохраняются (сессия удаляется); когда появится Device, тест стоит дополнить меткой в `/data`, пережившей перезапуск.
+1. `GET /api/v1/server`, `GET /api/v1/auth`; если нужен setup — `POST /api/v1/auth/setup` с токеном из `MOLO_E2E_SETUP_TOKEN` (скрипт достаёт его из логов), иначе `POST /api/v1/auth/login`.
+2. `POST /api/v1/devices` `{mode: on-demand}` → `stopped`, `agentPath` `/d/{id}/agent`; `POST …/wake` отвечает `starting`, опрос раз в секунду до `running`.
+3. Прокси к агенту: `GET /d/{id}/agent/v1/status` с `Accept: text/event-stream` — первое событие JSON; WebSocket `/d/{id}/agent/display/scrcpy` — первое сообщение бинарное (начало потока scrcpy); `POST`/`GET /v1/adb/run` и `GET /v1/devtools/targets` — 403.
+4. Метка: `docker exec` в контейнер Android устройства (`holtdroid.device={id}`, `holtdroid.role=android`) пишет случайное значение в `/data/local/tmp/molo-e2e-marker`.
+5. `POST …/sleep` → `stopped`; `wake` → `starting` → `running`; то же `id`, имя и `createdAt`, устройство одно в списке; метка на месте.
+6. `DELETE` → дальше `GET` даёт 404.
+7. `POST /api/v1/devices` `{mode: always-on}` → `starting` → `running`; `sleep` → `stopped`; `docker restart molo-e2e-server-1`; сервер поднимается, reconcile запускает устройство, опрос до `running`.
+8. `t.Cleanup` удаляет оставшиеся устройства (404 — не ошибка).
 
 ## Последний прогон (2026-12-03)
 
-Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10, holtdroid `5219bdee8957`.
+Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10, holtdroid `10d9b435a888`, `MOLO_SLOTS=1`.
 
-`scripts/e2e-lima.sh all`: образ собран, стенд поднят, setup пройден; устройство `running` через 11 с, `stopped`, снова `running` через 11 с, то же устройство. Шаг агента — `got text/html … no agent proxy on this server` (ожидаемо до `internal/proxy`); с `MOLO_E2E_SKIP_AGENT=1` тест `PASS` за 23 с.
+`scripts/e2e-lima.sh all` — 1 мин 41 с вместе со сборкой образа (слои в кэше) и pull; `TestSmoke` `PASS` за 36,5 с:
+
+| Шаг | Время |
+|---|---|
+| on-demand: wake → `running` | 9,3 с (повтор: 8,2 с) |
+| агент: SSE `/v1/status` (`{"state":"ready",…}`), первое сообщение scrcpy (76 байт), три 403 | 0,3 с |
+| sleep → wake → `running`, метка в `/data` цела | 8,1 с |
+| always-on: создание → `running` | 8,1 с |
+| рестарт сервера: `/api/v1/server` отвечает | 0,5 с после `docker restart` |
+| reconcile: always-on снова `running` | 7,6 с после рестарта (повтор: 8,6 с) |
+
+Повторный `smoke` против того же стенда (вход паролем вместо setup) — `PASS` за 36,2 с. После `down` в VM нет ни контейнеров, ни томов.
 
 `scripts/e2e-lima.sh doctor` (`sudo molo doctor --slots 1`):
 
@@ -70,8 +87,8 @@ userfaultfd     OK      vm.unprivileged_userfaultfd=0
 cgroup          OK      v2
 btrfs           OK      module available
 steal           OK      0.0% CPU stolen by the hypervisor since boot
-memory          OK      11.6 GB total, 10.6 GB available; 2.0 GB recommended for 1 devices (1 GB each + 1 GB)
-disk            OK      83.7 GB free on /var/lib/docker; 6.0 GB recommended for images and 1 devices
+memory          OK      11.6 GB total, 10.7 GB available; 2.0 GB recommended for 1 devices (1 GB each + 1 GB)
+disk            OK      81.9 GB free on /var/lib/docker; 6.0 GB recommended for images and 1 devices
 docker          OK      API 1.57
 ports           OK      80 free, 443 free
 dns             OK      ghcr.io resolves

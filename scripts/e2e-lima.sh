@@ -51,23 +51,12 @@ ensure_src() {
     limactl shell "$VM" -- tar -C "$SRC" -xf -
 }
 
-holtdroid_module() {
-  gocmd mod download -json github.com/holtdroid/holtdroid
-}
-
 prepare() {
-  local mod info sha dir short
-  mod="$(holtdroid_module)"
-  info="$(printf '%s' "$mod" | sed -n 's/.*"Info": "\(.*\)",*$/\1/p' | head -1)"
-  dir="$(printf '%s' "$mod" | sed -n 's/.*"Dir": "\(.*\)",*$/\1/p' | head -1)"
-  short="$(printf '%s' "$mod" | sed -n 's/.*"Version": "v.*-\([0-9a-f]\{12\}\)".*/\1/p' | head -1)"
-  sha="$(sed -n 's/.*"Hash":"\([0-9a-f]\{40\}\)".*/\1/p' "$info" 2>/dev/null || true)"
-  [ -n "$sha" ] || sha="$(grep -oh 'holtdroid-session:[0-9a-f]\{40\}' "$ROOT"/internal/provider/*.go | head -1 | cut -d: -f2)"
-  case "$sha" in "$short"*) ;; *) die "holtdroid commit ${sha:-?} doesn't match go.mod ($short)" ;; esac
-  SESSION_IMAGE="ghcr.io/holtdroid/holtdroid-session:$sha"
-  mkdir -p "$E2E/apk"
-  cp "$dir/apk/testdata/helloworld.apk" "$E2E/apk/helloworld.apk"
-  chmod 644 "$E2E/apk/helloworld.apk"
+  local short
+  short="$(sed -n 's/^[[:space:]]*github.com\/holtdroid\/holtdroid v.*-\([0-9a-f]\{12\}\)$/\1/p' "$ROOT/go.mod" | head -1)"
+  SESSION_IMAGE="$(grep -oh 'ghcr.io/holtdroid/holtdroid-session:[0-9a-f]\{40\}' "$ROOT"/internal/provider/provider.go | head -1)"
+  case "${SESSION_IMAGE##*:}" in "$short"?*) ;; *) die "session image ${SESSION_IMAGE:-?} doesn't match holtdroid ${short:-?} in go.mod" ;; esac
+  mkdir -p "$E2E"
   [ -s "$E2E/session_key" ] || openssl rand -hex 32 >"$E2E/session_key"
   chmod 644 "$E2E/session_key"
 }
@@ -80,8 +69,6 @@ compose() {
     MOLO_PORT="$PORT" \
     MOLO_PUBLIC_URL="http://localhost:$PORT" \
     MOLO_SLOTS="${MOLO_SLOTS:-1}" \
-    MOLO_DEVICE_APK_URL=http://apk:8000/helloworld.apk \
-    MOLO_DEVICE_PACKAGE=com.example.helloworld \
     MOLO_E2E_SESSION_IMAGE="${SESSION_IMAGE:-unused}" \
     DOCKER_GID="$gid" \
     docker compose -p molo-e2e -f deploy/compose.yaml -f deploy/compose.e2e.yaml "$@"
@@ -108,11 +95,11 @@ cmd_up() {
   ensure_src
   log "building molo:e2e for $(vm uname -m)"
   vm docker build -f images/Dockerfile --build-arg VERSION="e2e-$(git -C "$ROOT" rev-parse --short HEAD)" -t molo:e2e .
+  vm docker manifest inspect "$SESSION_IMAGE" >/dev/null || die "$SESSION_IMAGE isn't published: has holtdroid's release workflow built that commit?"
   log "pulling $SESSION_IMAGE and $REDROID_IMAGE"
   vm docker pull -q "$SESSION_IMAGE"
   vm docker pull -q "$REDROID_IMAGE"
   log "docker compose up"
-  compose build apk
   compose up -d --no-build --remove-orphans
   log "waiting for /api/v1/server"
   local i
@@ -138,6 +125,8 @@ cmd_smoke() {
   curl -fsS "$url/api/v1/server" >/dev/null || die "$url isn't reachable from the host: is Lima forwarding port $PORT?"
   log "smoke test against $url"
   MOLO_E2E_URL="$url" MOLO_E2E_SETUP_TOKEN="$(setup_token)" \
+    MOLO_E2E_DOCKER="${MOLO_E2E_DOCKER:-limactl shell --workdir / $VM docker}" \
+    MOLO_E2E_SERVER_CONTAINER=molo-e2e-server-1 \
     gocmd test -tags e2e -count=1 -v -timeout 30m ./internal/e2e/
 }
 
@@ -147,9 +136,12 @@ cmd_down() {
   # shellcheck disable=SC2016
   vm sh -c '
     docker ps -a --filter label=holtdroid.managed-by=holtdroid-provider-docker \
-      --format "{{.ID}} {{.Label \"holtdroid.slot\"}} {{.Label \"holtdroid.session\"}}" |
-      while read -r id slot session; do
-        case "$slot" in molo-e2e-*) docker rm -f "$id" >/dev/null; docker volume rm -f "holtdroid-data-$session" >/dev/null ;; esac
+      --format "{{.ID}} {{.Label \"holtdroid.slot\"}} {{.Label \"holtdroid.device\"}}" |
+      while read -r id slot device; do
+        case "$slot" in molo-e2e-*)
+          docker rm -f "$id" >/dev/null
+          [ -z "$device" ] || docker volume rm -f "holtdroid-device-$device" >/dev/null ;;
+        esac
       done'
   compose down -v --remove-orphans
 }
