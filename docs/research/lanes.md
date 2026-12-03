@@ -77,7 +77,7 @@ Legend: **R** = exists and reusable as is · **C** = exists, needs change · **N
 9. **Agent restart = reinstall** (#35 consequence). `Resume` (`agent.go:76`) already skips install on restart. Device kind must always behave like `Resume`.
 10. **Encoder per viewer at software rendering on a VPS.** With `guest` GPU mode and software H.264, one active viewer costs about 1 core (#220–#224 measurements). Fine for one owner. Cap viewers and maxSize by default.
 11. **`internal/session` pulls `internal/agent` and k8s `apimachinery`** (`screens.go` imports). Acceptable inside one binary. Don't fork it.
-12. **Passkeys are bound to the RP id (hostname)** (AGENTS.local note on the domain move). For self-hosted servers on arbitrary domains, native-app passkeys need Associated Domains / Digital Asset Links baked into the store app per domain, which is impossible for unknown user domains. Native apps must not depend on passkeys (§5).
+12. **Passkeys are bound to the RP id (hostname)**. For self-hosted servers on arbitrary domains, native-app passkeys need Associated Domains / Digital Asset Links baked into the store app per domain, which is impossible for unknown user domains. Native apps must not depend on passkeys (§5).
 
 ## 5. Auth recommendation (single owner)
 

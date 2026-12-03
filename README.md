@@ -36,3 +36,7 @@ make work     # go.work с ../holtdroid, чтобы править оба реп
 Деплой на свой сервер — `sudo scripts/install.sh --domain molo.example.com` из клона репозитория: `deploy/compose.yaml` (сервер и провайдер, `docker.sock` только у провайдера), встроенный HTTPS от Let's Encrypt или свой обратный прокси, образ `ghcr.io/holtdroid/molo` из `.github/workflows/release.yml`. По шагам — [docs/install.md](docs/install.md), устройство деплоя — [docs/server.md](docs/server.md).
 
 Правила для людей и агентов — [AGENTS.md](AGENTS.md).
+
+## License
+
+Apache-2.0, see [LICENSE](LICENSE).
