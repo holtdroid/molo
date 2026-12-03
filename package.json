@@ -2,7 +2,8 @@
   "name": "molo",
   "private": true,
   "workspaces": [
-    "web"
+    "web",
+    "web/vendor/device-screen"
   ],
   "devDependencies": {
     "oxfmt": "^0.73.0",

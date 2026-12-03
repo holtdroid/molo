@@ -3,11 +3,11 @@ BUN     ?= bun
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build web web-dev openapi sqlc check test lint fmt dev work image e2e clean
+.PHONY: all build web web-dev device-screen openapi sqlc check test lint fmt dev work image e2e clean
 
 all: build
 
-node_modules: package.json web/package.json bun.lock
+node_modules: package.json web/package.json web/vendor/device-screen/package.json bun.lock
 	$(BUN) install --frozen-lockfile && touch node_modules
 
 web: node_modules
@@ -18,6 +18,9 @@ web-dev: node_modules
 
 build: web
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/molo ./cmd/molo
+
+device-screen:
+	GO=$(GO) sh scripts/device-screen.sh
 
 openapi: node_modules
 	$(GO) run ./cmd/molo openapi > web/openapi.json
@@ -40,8 +43,9 @@ fmt: node_modules
 	golangci-lint fmt ./...
 	$(BUN) run fmt
 
-check: openapi sqlc lint test build
-	git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts internal/db
+check: device-screen openapi sqlc lint test build
+	git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts internal/db web/vendor
+	test -z "$$(git ls-files --others --exclude-standard -- web/vendor)"
 
 dev:
 	$(GO) run ./cmd/molo dev --log-format text

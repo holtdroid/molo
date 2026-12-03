@@ -14,6 +14,7 @@ export default defineConfig({
     proxy: {
       "/api": backend,
       "/mcp": backend,
+      "/d": { target: backend, ws: true },
     },
   },
   build: {

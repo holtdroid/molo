@@ -2,6 +2,7 @@ FROM --platform=$BUILDPLATFORM docker.io/oven/bun:1.4.3@sha256:ec06c3b6cea04192a
 WORKDIR /src
 COPY package.json bun.lock bunfig.toml ./
 COPY web/package.json web/
+COPY web/vendor/device-screen/package.json web/vendor/device-screen/
 RUN bun install --frozen-lockfile --ignore-scripts
 COPY web web
 RUN bun run --cwd web build
