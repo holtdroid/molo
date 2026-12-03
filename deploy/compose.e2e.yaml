@@ -1,0 +1,61 @@
+# Override for scripts/e2e-lima.sh: the locally built molo image, the
+# holtdroid session image of the commit pinned in go.mod, holtdroid's test APK
+# signed with a throwaway key and served on the devices network, and names
+# that don't clash with a real deployment.
+
+services:
+  server:
+    image: molo:e2e
+    pull_policy: never
+    environment:
+      MOLO_INTEGRATIONS: "off"
+
+  provider:
+    image: molo:e2e
+    pull_policy: never
+    environment:
+      MOLO_PROVIDER__DOCKER__NETWORK: molo-e2e-devices
+      MOLO_PROVIDER__DOCKER__HOSTNAME: molo-e2e
+      MOLO_PROVIDER__DOCKER__IMAGE: ${MOLO_E2E_SESSION_IMAGE:?ghcr.io/holtdroid/holtdroid-session:<holtdroid commit from go.mod>}
+
+  apk:
+    image: molo-e2e-apk
+    build:
+      dockerfile_inline: |
+        FROM docker.io/library/debian:trixie-slim
+        RUN apt-get update && apt-get install -y --no-install-recommends apksigner zipalign busybox python3 && rm -rf /var/lib/apt/lists/*
+    command:
+      - sh
+      - -ec
+      - |
+        mkdir -p /srv
+        keytool -genkeypair -keystore /tmp/e2e.jks -storepass molo-e2e -alias e2e -keyalg RSA -keysize 2048 -validity 3650 -dname CN=molo-e2e
+        cp /in/helloworld.apk /tmp/app.apk
+        python3 - /tmp/app.apk <<'PY'
+        import hashlib, struct, sys, zipfile, zlib
+        body = bytearray(0x70) + struct.pack("<I", 2) + struct.pack("<HHII", 0x0000, 0, 1, 0) + struct.pack("<HHII", 0x1000, 0, 1, 0x70)
+        body[0:8] = b"dex\n035\0"
+        struct.pack_into("<III", body, 32, len(body), 0x70, 0x12345678)
+        struct.pack_into("<I", body, 52, 0x70)
+        struct.pack_into("<II", body, 104, len(body) - 0x70, 0x70)
+        body[12:32] = hashlib.sha1(body[32:]).digest()
+        struct.pack_into("<I", body, 8, zlib.adler32(bytes(body[12:])))
+        with zipfile.ZipFile(sys.argv[1], "a") as z:
+            if "classes.dex" not in z.namelist():
+                z.writestr("classes.dex", bytes(body))
+        PY
+        zipalign -f 4 /tmp/app.apk /tmp/aligned.apk
+        apksigner sign --ks /tmp/e2e.jks --ks-pass pass:molo-e2e --out /srv/helloworld.apk /tmp/aligned.apk
+        exec busybox httpd -f -p 8000 -h /srv
+    volumes:
+      - ../.e2e/apk:/in:ro
+    networks:
+      - devices
+
+networks:
+  devices:
+    name: molo-e2e-devices
+
+secrets:
+  session_key:
+    file: ../.e2e/session_key

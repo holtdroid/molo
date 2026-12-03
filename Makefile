@@ -3,7 +3,7 @@ BUN     ?= bun
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 
-.PHONY: all build web web-dev openapi sqlc check test lint fmt dev work image clean
+.PHONY: all build web web-dev openapi sqlc check test lint fmt dev work image e2e clean
 
 all: build
 
@@ -31,7 +31,7 @@ test: node_modules
 	cd web && $(BUN) test
 
 lint: node_modules
-	golangci-lint run ./...
+	golangci-lint run --build-tags e2e ./...
 	$(BUN) run typecheck
 	$(BUN) run lint
 	$(BUN) run fmt:check
@@ -48,6 +48,9 @@ dev:
 
 work:
 	test -f go.work || $(GO) work init . ../holtdroid
+
+e2e:
+	scripts/e2e-lima.sh
 
 image:
 	docker build -f images/Dockerfile --build-arg VERSION=$(VERSION) -t molo:dev .
