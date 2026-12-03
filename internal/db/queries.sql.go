@@ -141,6 +141,15 @@ func (q *Queries) DeleteCounter(ctx context.Context, arg DeleteCounterParams) er
 	return err
 }
 
+const deleteDeviceIdle = `-- name: DeleteDeviceIdle :exec
+DELETE FROM device_idle WHERE device_id = ?
+`
+
+func (q *Queries) DeleteDeviceIdle(ctx context.Context, deviceID string) error {
+	_, err := q.db.ExecContext(ctx, deleteDeviceIdle, deviceID)
+	return err
+}
+
 const deleteDeviceSleep = `-- name: DeleteDeviceSleep :exec
 DELETE FROM device_sleep WHERE device_id = ?
 `
@@ -357,6 +366,33 @@ func (q *Queries) ListCounterDays(ctx context.Context) ([]CounterDay, error) {
 	return items, nil
 }
 
+const listDeviceIdle = `-- name: ListDeviceIdle :many
+SELECT device_id, timeout_seconds FROM device_idle ORDER BY device_id
+`
+
+func (q *Queries) ListDeviceIdle(ctx context.Context) ([]DeviceIdle, error) {
+	rows, err := q.db.QueryContext(ctx, listDeviceIdle)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeviceIdle
+	for rows.Next() {
+		var i DeviceIdle
+		if err := rows.Scan(&i.DeviceID, &i.TimeoutSeconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMCPTokens = `-- name: ListMCPTokens :many
 SELECT id, name, preset, hash, hint, created_at, last_used_at FROM mcp_tokens ORDER BY created_at, id
 `
@@ -512,6 +548,21 @@ INSERT INTO online_days (date) VALUES (?) ON CONFLICT (date) DO NOTHING
 
 func (q *Queries) MarkOnline(ctx context.Context, date string) error {
 	_, err := q.db.ExecContext(ctx, markOnline, date)
+	return err
+}
+
+const putDeviceIdle = `-- name: PutDeviceIdle :exec
+INSERT INTO device_idle (device_id, timeout_seconds) VALUES (?, ?)
+ON CONFLICT (device_id) DO UPDATE SET timeout_seconds = excluded.timeout_seconds
+`
+
+type PutDeviceIdleParams struct {
+	DeviceID       string
+	TimeoutSeconds int64
+}
+
+func (q *Queries) PutDeviceIdle(ctx context.Context, arg PutDeviceIdleParams) error {
+	_, err := q.db.ExecContext(ctx, putDeviceIdle, arg.DeviceID, arg.TimeoutSeconds)
 	return err
 }
 

@@ -1,7 +1,8 @@
 // Package devices is the server's view of persistent devices, kept by a
 // holtdroid provider through its Devices extension. The provider is the
 // source of truth for the devices; the server keeps only the owner's intent
-// (which always-on devices are asleep) and keeps always-on devices running.
+// (which always-on devices are asleep, idle timeouts of on-demand ones), keeps
+// always-on devices running and puts idle on-demand devices to sleep.
 package devices
 
 import (
@@ -69,6 +70,7 @@ type Device struct {
 	CreatedAt time.Time  `json:"createdAt"`
 	StartedAt *time.Time `json:"startedAt,omitempty"`
 	Asleep    bool       `json:"asleep,omitempty" doc:"an always-on device the owner put to sleep: it stays asleep until woken"`
+	Idle      *int64     `json:"idleTimeout,omitempty" doc:"on-demand only: seconds without use after which the server puts the device to sleep; 0 never"`
 	Retry     *Retry     `json:"retry,omitempty" doc:"an always-on device that keeps failing to start: the server retries it with a growing pause"`
 }
 
@@ -118,6 +120,12 @@ type Options struct {
 	After   func(time.Duration) <-chan time.Time
 	// Sleep keeps which devices the owner put to sleep; nil keeps it in memory.
 	Sleep SleepStore
+	// IdleTimeout is how long an on-demand device may sit unused before the
+	// server stops it, unless Idle has the device's own; zero never.
+	IdleTimeout time.Duration
+	// Idle keeps the owner's idle timeouts per device; nil keeps them in memory.
+	Idle        IdleStore
+	OnIdleSleep func(ctx context.Context, before Device)
 }
 
 // Client manages the owner's devices on a provider's /v1/devices.
@@ -128,6 +136,12 @@ type Client struct {
 	locks   map[string]*sync.Mutex
 	agents  map[string]agentEntry
 	retries map[string]*retryState
+	uses    map[string]*use
+}
+
+type intent struct {
+	asleep bool
+	idle   time.Duration
 }
 
 type agentEntry struct {
@@ -155,7 +169,13 @@ func New(p *contract.ProviderClient, opts Options) *Client {
 	if opts.Sleep == nil {
 		opts.Sleep = &memorySleep{ids: map[string]bool{}}
 	}
-	return &Client{p: p, opts: opts, locks: map[string]*sync.Mutex{}, agents: map[string]agentEntry{}, retries: map[string]*retryState{}}
+	if opts.Idle == nil {
+		opts.Idle = &memoryIdle{ids: map[string]time.Duration{}}
+	}
+	return &Client{
+		p: p, opts: opts, locks: map[string]*sync.Mutex{}, agents: map[string]agentEntry{},
+		retries: map[string]*retryState{}, uses: map[string]*use{},
+	}
 }
 
 func newID() string {
@@ -169,7 +189,7 @@ func (c *Client) List(ctx context.Context) ([]Device, error) {
 	if err != nil {
 		return nil, providerError(err)
 	}
-	sleeping, err := c.opts.Sleep.Sleeping(ctx)
+	intents, err := c.intents(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -177,7 +197,7 @@ func (c *Client) List(ctx context.Context) ([]Device, error) {
 	for _, d := range list {
 		if d.Owner == Owner {
 			c.observe(d)
-			out = append(out, c.view(d, sleeping[d.ID]))
+			out = append(out, c.view(d, intents(d.ID)))
 		}
 	}
 	slices.SortFunc(out, func(a, b Device) int {
@@ -194,11 +214,27 @@ func (c *Client) Get(ctx context.Context, id string) (Device, error) {
 	if err != nil {
 		return Device{}, err
 	}
-	sleeping, err := c.opts.Sleep.Sleeping(ctx)
+	return c.viewNow(ctx, d)
+}
+
+func (c *Client) viewNow(ctx context.Context, d contract.Device) (Device, error) {
+	intents, err := c.intents(ctx)
 	if err != nil {
 		return Device{}, err
 	}
-	return c.view(d, sleeping[id]), nil
+	return c.view(d, intents(d.ID)), nil
+}
+
+func (c *Client) intents(ctx context.Context) (func(id string) intent, error) {
+	sleeping, err := c.opts.Sleep.Sleeping(ctx)
+	if err != nil {
+		return nil, err
+	}
+	timeouts, err := c.opts.Idle.IdleTimeouts(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return func(id string) intent { return intent{asleep: sleeping[id], idle: c.idleTimeout(id, timeouts)} }, nil
 }
 
 func (c *Client) Create(ctx context.Context, spec Spec) (Device, error) {
@@ -225,7 +261,10 @@ func (c *Client) Create(ctx context.Context, spec Spec) (Device, error) {
 			return Device{}, providerError(err)
 		}
 	}
-	return c.view(d, false), nil
+	if spec.Mode == ModeOnDemand {
+		return c.viewNow(ctx, d)
+	}
+	return c.view(d, intent{}), nil
 }
 
 // Rename changes the device's name and keeps the rest of its spec.
@@ -244,11 +283,8 @@ func (c *Client) Rename(ctx context.Context, id, name string) (Device, error) {
 	if err != nil {
 		return Device{}, providerError(err)
 	}
-	sleeping, err := c.opts.Sleep.Sleeping(ctx)
-	if err != nil {
-		return Device{}, err
-	}
-	return c.view(d, sleeping[id]), nil
+	c.Touch(id)
+	return c.viewNow(ctx, d)
 }
 
 type Slots struct {
@@ -312,17 +348,25 @@ func (c *Client) Delete(ctx context.Context, id string) error {
 		return providerError(err)
 	}
 	c.forget(id)
+	c.mu.Lock()
+	delete(c.uses, id)
+	c.mu.Unlock()
+	if err := c.opts.Idle.DeleteIdleTimeout(ctx, id); err != nil {
+		return err
+	}
 	return c.opts.Sleep.SetSleeping(ctx, id, false)
 }
 
 // AgentURL is where the agent of the device's current run listens. It is
 // cached for a moment per run, since the panel asks on every call it proxies.
+// Every call marks the device used: the panel and MCP ask it before each use.
 func (c *Client) AgentURL(ctx context.Context, id string) (string, error) {
 	now := c.opts.Now()
 	c.mu.Lock()
 	e, ok := c.agents[id]
 	c.mu.Unlock()
 	if ok && now.Before(e.until) {
+		c.Touch(id)
 		return e.url, nil
 	}
 	d, err := c.get(ctx, id)
@@ -334,6 +378,7 @@ func (c *Client) AgentURL(ctx context.Context, id string) (string, error) {
 	}
 	c.mu.Lock()
 	c.agents[id] = agentEntry{url: d.Run.AgentURL, run: d.Run.CreatedAt, until: now.Add(agentTTL)}
+	c.usage(id, now).last = now
 	c.mu.Unlock()
 	return d.Run.AgentURL, nil
 }
@@ -440,8 +485,9 @@ func backoff(attempts int) time.Duration {
 
 // Run reconciles until ctx ends: every ReconcileEvery, jittered, while the
 // provider answers, and with a shorter, growing pause while it doesn't, so a
-// provider that comes back is reconciled within seconds. onStarted gets the
-// number of devices each pass started.
+// provider that comes back is reconciled within seconds. Each pass also puts
+// idle on-demand devices to sleep. onStarted gets the number of devices each
+// pass started.
 func (c *Client) Run(ctx context.Context, onStarted func(int)) {
 	down := time.Duration(0)
 	for {
@@ -450,6 +496,11 @@ func (c *Client) Run(ctx context.Context, onStarted func(int)) {
 			c.opts.Logger.Info("started always-on devices", "count", n)
 			if onStarted != nil {
 				onStarted(n)
+			}
+		}
+		if err == nil {
+			if _, err := c.SleepIdle(ctx); err != nil {
+				c.opts.Logger.Warn("putting idle devices to sleep", "err", err)
 			}
 		}
 		wait := ReconcileEvery + time.Duration(mrand.Int64N(int64(ReconcileEvery/5))) - ReconcileEvery/10
@@ -490,7 +541,16 @@ func (c *Client) power(ctx context.Context, id string, asleep bool, op func(cont
 	if err != nil {
 		return Device{}, providerError(err)
 	}
-	return c.view(d, asleep), nil
+	if !asleep {
+		c.Touch(id)
+	}
+	in, err := c.intents(ctx)
+	if err != nil {
+		return Device{}, err
+	}
+	v := in(id)
+	v.asleep = asleep
+	return c.view(d, v), nil
 }
 
 func (c *Client) lock(id string) *sync.Mutex {
@@ -559,11 +619,14 @@ func (c *Client) android(ctx context.Context, asked string) (string, error) {
 	return caps.Versions[0], nil
 }
 
-func (c *Client) view(d contract.Device, asleep bool) Device {
+func (c *Client) view(d contract.Device, in intent) Device {
 	v := view(d)
 	if v.Mode != ModeAlwaysOn {
+		idle := int64(in.idle / time.Second)
+		v.Idle = &idle
 		return v
 	}
+	asleep := in.asleep
 	v.Asleep = asleep
 	c.mu.Lock()
 	defer c.mu.Unlock()

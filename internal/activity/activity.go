@@ -14,12 +14,13 @@ const DefaultSize = 500
 type ActorKind string
 
 const (
-	ActorAgent ActorKind = "agent"
-	ActorOwner ActorKind = "owner"
+	ActorAgent  ActorKind = "agent"
+	ActorOwner  ActorKind = "owner"
+	ActorServer ActorKind = "server"
 )
 
 type Actor struct {
-	Kind  ActorKind `json:"kind" enum:"agent,owner"`
+	Kind  ActorKind `json:"kind" enum:"agent,owner,server"`
 	Name  string    `json:"name"`
 	Token string    `json:"token,omitempty" doc:"id of the agent's MCP token"`
 }
@@ -30,6 +31,7 @@ const (
 	TypeCall    Type = "call"
 	TypeStep    Type = "step"
 	TypeControl Type = "control"
+	TypePower   Type = "power"
 )
 
 type Status string
@@ -51,14 +53,14 @@ type Step struct {
 	Chars    int    `json:"chars,omitempty" doc:"length of typed text; the text itself is never kept"`
 }
 
-// Event is one thing an agent or the owner did. note and task come from the
+// Event is one thing an agent, the owner or the server did. note and task come from the
 // agent and are shown as plain text.
 type Event struct {
 	ID     int64     `json:"id"`
 	At     time.Time `json:"at"`
 	Device string    `json:"device"`
 	Actor  Actor     `json:"actor"`
-	Type   Type      `json:"type" enum:"call,step,control"`
+	Type   Type      `json:"type" enum:"call,step,control,power"`
 	Tool   string    `json:"tool,omitempty"`
 	Action string    `json:"action,omitempty"`
 	Task   string    `json:"task,omitempty"`

@@ -48,5 +48,6 @@ func (s *Server) serveAgent(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "the provider reported a bad agent url", http.StatusBadGateway)
 		return
 	}
+	defer s.opts.Devices.Hold(id)()
 	proxy.Agent(w, r, target, prefix, proxy.Panel, s.opts.Logger)
 }

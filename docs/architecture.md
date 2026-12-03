@@ -47,7 +47,7 @@ molo/
 ├─ cmd/molo/                  cobra: server, provider, doctor, identity (show|new|import), owner recover, dev, openapi
 ├─ internal/
 │  ├─ server/                 BFF: huma UI API /api/v1, раздача web/dist, autocert/tls, rate limit
-│  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on по намерению владельца раз в 30 с с бэкоффом (есть), кэш URL агента на 2 с (есть); кэш устройств в sqlite, планировщик режимов питания, «reaper = stop» (позже)
+│  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on по намерению владельца раз в 30 с с бэкоффом (есть), кэш URL агента на 2 с (есть), сон on-demand без дела: «reaper = stop» по таймауту простоя (есть); кэш устройств в sqlite, eco и расписания (позже)
 │  ├─ proxy/                  прокси к агенту поверх holtdroid agentproxy + allowlist маршрутов (web — есть; native/MCP — позже)
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities

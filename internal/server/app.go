@@ -115,9 +115,11 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	if err != nil {
 		return nil, err
 	}
+	var srv *Server
 	dev := devices.New(contract.NewProviderClient(cfg.Provider.URL, nil), devices.Options{
 		Android: cfg.Devices.Android, Screen: cfg.Devices.Screen, Logger: opts.Logger, Now: opts.Now,
-		Sleep: devices.DBSleep{DB: d, Now: opts.Now},
+		Sleep: devices.DBSleep{DB: d, Now: opts.Now}, IdleTimeout: cfg.Devices.IdleTimeout, Idle: devices.DBIdle{DB: d},
+		OnIdleSleep: func(ctx context.Context, before devices.Device) { srv.idleSlept(ctx, before) },
 	})
 	integ := integrations.New(d, cfg.IntegrationsOff())
 	achievementsOn := func(ctx context.Context) (bool, error) {
@@ -132,7 +134,6 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	if err := rem.Start(ctx, opts.Version); err != nil {
 		return nil, err
 	}
-	var srv *Server
 	h := hub.New(hub.Options{
 		URL: cfg.Hub.URL, HTTP: opts.HubHTTP, DB: d, Counters: count, Identity: ident.Current, Enabled: achievementsOn,
 		Version: opts.Version, Now: opts.Now, Logger: opts.Logger,

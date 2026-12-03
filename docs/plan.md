@@ -121,6 +121,7 @@ KVM/Xen-HVM без nested virtualization: Hetzner (включая CAX), DO, OVH,
 
 - **always-on eco** (дефолт): без зрителя экран выключен, энкодера нет; `cpu.weight` плюс мягкий `cpu.max` около 0.5 ядра через `ContainerUpdate` (0.25 рискует watchdog/ANR в system_server — проверить в soak); около 1 ГБ RAM; уведомления приходят.
 - **on-demand**: контейнер остановлен, `/data` сохранён, 0 RAM; будится при подключении клиента, вызове MCP, запуске навыка или тапе по шорткату; опционально окна пробуждения каждые N минут на M минут.
+  Засыпает само после простоя: `devices.idleTimeout` (15 минут) или свой таймаут устройства, открытый экран держит его бодрым — сделано, см. [server.md](server.md) «Сон без дела».
 - **scheduled**: cron-окна.
 - `docker pause` + `memory.reclaim` («hibernate-lite») — только спайк. CRIU с binder не работает.
 - **Перезапуски.** Restart policy у контейнеров устройства не используем: Android и agent делят netns через `NetworkMode: container:` (`docker.go:915,995`), и независимый рестарт ломает сеть. После ребута хоста always-on поднимает reconcile в provider (у provider — `unless-stopped`). Там же health и откат обновлений.
