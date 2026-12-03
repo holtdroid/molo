@@ -518,14 +518,11 @@ func (r *run) exec(ctx context.Context, st step, ev *activity.Step) error {
 	case "back", "home", "recents":
 		return r.a.DeviceAction(ctx, deviceKeys[st.verb])
 	case "launch":
-		res, err := r.a.ADBRun(ctx, contract.ADBRunRequest{Cmd: "monkey -p " + st.text + " -c android.intent.category.LAUNCHER 1", TimeoutMS: 15000})
+		res, err := r.a.ADBRun(ctx, contract.ADBRunRequest{Cmd: launchCmd(st.text), TimeoutMS: 15000})
 		if err != nil {
 			return err
 		}
-		if res.ExitCode != 0 || strings.Contains(res.Output, "No activities found") {
-			return fmt.Errorf("%s is not installed or has no launcher activity", st.text)
-		}
-		return nil
+		return launchResult(st.text, res)
 	case "open_url":
 		return r.a.OpenURL(ctx, st.text)
 	case "wait_for":
@@ -558,6 +555,24 @@ func (r *run) exec(ctx context.Context, st step, ev *activity.Step) error {
 		}
 	}
 	return fmt.Errorf("unknown step %q", st.verb)
+}
+
+func launchCmd(pkg string) string {
+	return "monkey --pct-syskeys 0 -p " + pkg + " -c android.intent.category.LAUNCHER 1"
+}
+
+func launchResult(pkg string, res contract.ADBRunResult) error {
+	if strings.Contains(res.Output, "No activities found") {
+		return fmt.Errorf("%s is not installed or has no launcher activity", pkg)
+	}
+	if res.ExitCode != 0 {
+		last := strings.TrimSpace(res.Output)
+		if i := strings.LastIndexByte(last, '\n'); i >= 0 {
+			last = strings.TrimSpace(last[i+1:])
+		}
+		return fmt.Errorf("launching %s failed (monkey exit %d): %s", pkg, res.ExitCode, clip(last, 200))
+	}
+	return nil
 }
 
 func earliest(a, b time.Time) time.Time {
@@ -636,6 +651,10 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 	r.deadline = earliest(s.opts.Now().Add(timeout), budget)
 	ctx, cancel := context.WithDeadline(ctx, r.deadline.Add(2*time.Second))
 	defer cancel()
+	if err := a.DeviceAction(ctx, contract.DeviceUnlock); err != nil {
+		out["error"] = "waking the screen: " + err.Error()
+		return finish(activity.StatusFailed, "waking the screen failed", "")
+	}
 
 	var before contract.UIHierarchy
 	if observe == "diff" {

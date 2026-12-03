@@ -253,7 +253,8 @@ func (c *client) waitServer(ctx context.Context) {
 	}
 }
 
-func TestSmoke(t *testing.T) {
+func newClient(t *testing.T) *client {
+	t.Helper()
 	base := cmp.Or(os.Getenv("MOLO_E2E_URL"), "http://127.0.0.1:18080")
 	timeout := 5 * time.Minute
 	if v, err := time.ParseDuration(os.Getenv("MOLO_E2E_TIMEOUT")); err == nil {
@@ -271,12 +272,16 @@ func TestSmoke(t *testing.T) {
 		timeout:  timeout,
 		docker:   strings.Fields(os.Getenv("MOLO_E2E_DOCKER")),
 	}
-	ctx := t.Context()
-
 	var srv map[string]any
-	c.do(ctx, http.MethodGet, "/api/v1/server", nil, &srv)
+	c.do(t.Context(), http.MethodGet, "/api/v1/server", nil, &srv)
 	t.Logf("server: %v", srv)
-	c.signIn(ctx)
+	c.signIn(t.Context())
+	return c
+}
+
+func TestSmoke(t *testing.T) {
+	c := newClient(t)
+	ctx := t.Context()
 
 	d := c.create(ctx, "on-demand")
 	if d.State != "stopped" || d.AgentPath != "/d/"+d.ID+"/agent" {

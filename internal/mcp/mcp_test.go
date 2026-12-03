@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -28,6 +29,29 @@ type env struct {
 	devices *devices.Client
 	hub     *activity.Hub
 	woken   int
+	agent   *recorder
+}
+
+type recorder struct {
+	mu    sync.Mutex
+	posts []string
+}
+
+func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	if _, path, ok := strings.Cut(req.URL.Path, "/v1/"); ok && req.Method == http.MethodPost {
+		r.mu.Lock()
+		r.posts = append(r.posts, path)
+		r.mu.Unlock()
+	}
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func (r *recorder) take() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := r.posts
+	r.posts = nil
+	return out
 }
 
 func newEnv(t *testing.T) *env {
@@ -42,10 +66,10 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, tokens: tokens.New(d, nil), hub: activity.New(0, nil)}
+	e := &env{t: t, tokens: tokens.New(d, nil), hub: activity.New(0, nil), agent: &recorder{}}
 	e.devices = devices.New(contract.NewProviderClient(base, nil), devices.Options{})
 	srv := mcp.New(mcp.Options{
-		Tokens: e.tokens, Devices: e.devices, Activity: e.hub, Poll: 10 * time.Millisecond,
+		Tokens: e.tokens, Devices: e.devices, Activity: e.hub, Poll: 10 * time.Millisecond, HTTP: &http.Client{Transport: e.agent},
 		OnWake: func(context.Context, devices.Device) { e.woken++ },
 	})
 	ts := httptest.NewServer(srv.Handler())
@@ -307,5 +331,30 @@ func TestRateLimit(t *testing.T) {
 	}
 	if !strings.Contains(last, "rate_limited") || !strings.Contains(last, "retryAfterMs") {
 		t.Fatalf("third batch: %s", last)
+	}
+}
+
+func TestDoWakesTheScreen(t *testing.T) {
+	e := newEnv(t)
+	e.device(devices.ModeAlwaysOn)
+	cs := e.connect(e.token(tokens.PresetAssistant))
+	tests := []struct {
+		name  string
+		steps []any
+		want  []string
+	}{
+		{"back", []any{map[string]any{"back": true}}, []string{"device/actions/unlock", "device/actions/back"}},
+		{"home and back", []any{map[string]any{"home": true}, map[string]any{"back": true}}, []string{"device/actions/unlock", "device/actions/home", "device/actions/back"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e.agent.take()
+			if text, isErr, _ := call(t, cs, "molo_do", map[string]any{"steps": tt.steps, "observe": "none"}); isErr {
+				t.Fatal(text)
+			}
+			if got := e.agent.take(); !slices.Equal(got, tt.want) {
+				t.Fatalf("agent POSTs = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
