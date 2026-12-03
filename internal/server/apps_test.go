@@ -66,7 +66,7 @@ func TestApps(t *testing.T) {
 		{"one segment package", http.MethodPost, base + "/settings/stop", "", nil, false, http.StatusUnprocessableEntity, "not a package name"},
 		{"install reaches the device", http.MethodPost, base, apkType, build, false, http.StatusUnprocessableEntity, `installing: pm: unknown command \"install\"`},
 		{"multipart install", http.MethodPost, base, form, formBody, false, http.StatusUnprocessableEntity, "installing: pm: unknown command"},
-		{"not a build", http.MethodPost, base, apkType, []byte("PK\x03\x04 nope"), false, http.StatusUnprocessableEntity, "not an app build"},
+		{"not a build", http.MethodPost, base, apkType, []byte("PK\x03\x04 nope"), false, http.StatusUnprocessableEntity, "isn't an app build"},
 		{"empty", http.MethodPost, base, apkType, nil, false, http.StatusUnprocessableEntity, "empty"},
 		{"too large", http.MethodPost, base, apkType, bytes.Repeat([]byte{1}, 3<<19), false, http.StatusRequestEntityTooLarge, "limit is 1 MiB"},
 		{"form without a file", http.MethodPost, base, "multipart/form-data; boundary=x", []byte("--x--\r\n"), false, http.StatusUnprocessableEntity, "no file"},

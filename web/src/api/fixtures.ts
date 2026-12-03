@@ -8,6 +8,7 @@ import type {
   AgentNote,
   AuthStatus,
   Device,
+  DeviceApp,
   HostStats,
   IdentityStatus,
   InboxItem,
@@ -631,6 +632,13 @@ function fixtureActivity(device: string): ActivityEvent[] {
   ]
 }
 
+const fixtureApps: DeviceApp[] = [
+  { package: "dev.example.chatterly", versionCode: 5120 },
+  { package: "dev.example.greenleaf", versionCode: 731 },
+  { package: "dev.example.notewise", versionCode: 88 },
+  { package: "dev.example.parcelo", versionCode: 2044 },
+]
+
 const delay = (ms = 120) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 const PHRASE = "maple orbit candle river pocket silent amber fossil cradle velvet harbor tunnel"
@@ -683,6 +691,11 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
   ]
   let tokensReview: string | null = scenario === "tokens-review" ? new Date().toISOString() : null
   const control = new Map<string, AgentControlState>()
+  const apps = new Map<string, DeviceApp[]>()
+  const appsOf = (id: string) => {
+    if (!apps.has(id)) apps.set(id, structuredClone(fixtureApps))
+    return apps.get(id) ?? []
+  }
   if (scenario === "reminder") for (const d of devices) d.agent = undefined
   const off = scenario === "integrations-off"
   let integrations: Integrations = {
@@ -855,6 +868,38 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       d.ramGb = action === "wake" ? 2.1 : 0
       if (action === "sleep") d.agent = undefined
       return structuredClone(d)
+    },
+    async apps(id) {
+      await delay()
+      if (find(id).state !== "running")
+        throw new ApiError(409, "the device is still starting; try again in a few seconds")
+      return structuredClone(appsOf(id))
+    },
+    async appAction(id, pkg, action) {
+      await delay(200)
+      const list = appsOf(id)
+      if (!list.some((a) => a.package === pkg))
+        throw new ApiError(422, `${pkg} is not installed or has no launcher activity`)
+      if (action === "uninstall")
+        apps.set(
+          id,
+          list.filter((a) => a.package !== pkg),
+        )
+    },
+    async installApp(id, file, onProgress) {
+      find(id)
+      for (const f of [0.2, 0.45, 0.7, 0.9, 1]) {
+        await delay(150)
+        onProgress?.(f)
+      }
+      await delay(600)
+      if (file.size === 0) throw new ApiError(422, "invalid: the upload is empty")
+      const installed = { package: "dev.example.testshop", label: "Test Shop", versionName: "0.9.3", versionCode: 93 }
+      apps.set(id, [
+        ...appsOf(id).filter((a) => a.package !== installed.package),
+        { package: installed.package, versionCode: installed.versionCode },
+      ])
+      return installed
     },
     async mcpTokens() {
       await delay()

@@ -5,6 +5,7 @@ import { api } from "./index"
 import type {
   ActivityEvent,
   AgentControlAction,
+  AppAction,
   Device,
   IntegrationsPatch,
   McpPreset,
@@ -32,6 +33,7 @@ export const keys = {
   reminder: ["reminder"] as const,
   mcpTokens: ["mcp-tokens"] as const,
   agentControl: (id: string) => ["agent-control", id] as const,
+  apps: (id: string) => ["apps", id] as const,
 }
 
 export const useAuth = () => useQuery({ queryKey: keys.auth, queryFn: () => api.auth() })
@@ -64,6 +66,28 @@ export const useReminder = () => useQuery({ queryKey: keys.reminder, queryFn: ()
 export const useMcpTokens = () => useQuery({ queryKey: keys.mcpTokens, queryFn: () => api.mcpTokens() })
 export const useAgentControl = (id: string) =>
   useQuery({ queryKey: keys.agentControl(id), queryFn: () => api.agentControl(id) })
+
+export const useApps = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: keys.apps(id), queryFn: () => api.apps(id), enabled })
+
+export function useAppAction(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ pkg, action }: { pkg: string; action: AppAction }) => api.appAction(id, pkg, action),
+    onSuccess: (_, { action }) => {
+      if (action === "uninstall") void qc.invalidateQueries({ queryKey: keys.apps(id) })
+    },
+  })
+}
+
+export function useInstallApp(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ file, onProgress }: { file: Blob; onProgress: (fraction: number) => void }) =>
+      api.installApp(id, file, onProgress),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.apps(id) }),
+  })
+}
 
 export function useCreateMcpToken() {
   const qc = useQueryClient()

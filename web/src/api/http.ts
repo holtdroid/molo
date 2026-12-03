@@ -3,10 +3,12 @@ import { apiMessage } from "@/lib/errors"
 import type { VariantId } from "@/lib/support-card"
 import { ApiError, type MoloApi, type ReminderInputs } from "./api"
 import type { pendingPaths } from "./pending"
+import { upload } from "./upload"
 import type { paths } from "./schema"
 import type {
   ActivityEvent,
   ErrorModel,
+  InstalledApp,
   PublicKeyCredentialCreationOptionsJSON,
   PublicKeyCredentialRequestOptionsJSON,
   Reminders,
@@ -61,6 +63,7 @@ export function reminderInputs(r: Reminders): ReminderInputs {
 }
 
 const id = (value: string) => ({ params: { path: { id: value } } })
+const app = (deviceId: string, pkg: string) => ({ params: { path: { id: deviceId, package: pkg } } })
 
 type EventSourceLike = {
   readyState: number
@@ -146,6 +149,18 @@ export function createHttpApi(baseUrl = ""): MoloApi {
           ? await c.POST("/api/v1/devices/{id}/wake", id(deviceId))
           : await c.POST("/api/v1/devices/{id}/sleep", id(deviceId)),
       ),
+
+    apps: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/apps", id(deviceId))) ?? [],
+    appAction: async (deviceId, pkg, action) =>
+      done(
+        action === "launch"
+          ? await c.POST("/api/v1/devices/{id}/apps/{package}/launch", app(deviceId, pkg))
+          : action === "stop"
+            ? await c.POST("/api/v1/devices/{id}/apps/{package}/stop", app(deviceId, pkg))
+            : await c.DELETE("/api/v1/devices/{id}/apps/{package}", app(deviceId, pkg)),
+      ),
+    installApp: (deviceId, file, onProgress) =>
+      upload<InstalledApp>(`${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/apps`, file, onProgress),
 
     mcpTokens: async () => data(await c.GET("/api/v1/mcp/tokens")) ?? [],
     createMcpToken: async (name, preset) => data(await c.POST("/api/v1/mcp/tokens", { body: { name, preset } })),

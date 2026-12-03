@@ -5,6 +5,7 @@ import type { Device } from "@/api/types"
 import { mode } from "@/api"
 import { useAgentControl, useDevice, useDeviceActivity, usePower, useSetAgentControl, useSettings } from "@/api/queries"
 import { AgentFeed } from "@/components/agent-feed"
+import { AppsTab } from "@/components/apps-tab"
 import { DeviceStage, type ControlMode } from "@/components/device-screen"
 import { icon, Muted, Pill, QueryView, tap } from "@/components/kit"
 import { Button } from "@/components/ui/button"
@@ -234,16 +235,20 @@ function DeviceView({ device }: { device: Device }) {
         <aside className="min-w-0 flex-[1_1_360px]">
           <Tabs defaultValue="agent" className="rounded-2xl border border-border bg-card p-5">
             <TabsList aria-label="Device panel" className="flex h-auto w-full flex-wrap justify-start">
-              {(mode === "fixtures" ? ["Agent", "Location", "Sensors", "Files", "DevTools", "Frida"] : ["Agent"]).map(
-                (t) => (
-                  <TabsTrigger key={t} value={t.toLowerCase()} className="min-h-9 flex-none px-3">
-                    {t}
-                  </TabsTrigger>
-                ),
-              )}
+              {(mode === "fixtures"
+                ? ["Agent", "Apps", "Location", "Sensors", "Files", "DevTools", "Frida"]
+                : ["Agent", "Apps"]
+              ).map((t) => (
+                <TabsTrigger key={t} value={t.toLowerCase()} className="min-h-9 flex-none px-3">
+                  {t}
+                </TabsTrigger>
+              ))}
             </TabsList>
             <TabsContent value="agent" className="pt-4">
               <AgentTab device={device} />
+            </TabsContent>
+            <TabsContent value="apps" className="pt-4">
+              <AppsTab device={device} />
             </TabsContent>
             <TabsContent value="location" className="pt-4">
               <LocationTab />

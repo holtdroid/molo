@@ -17,7 +17,7 @@ import (
 	"github.com/holtdroid/holtdroid/contract"
 )
 
-var ErrInvalid = errors.New("invalid app")
+var ErrInvalid = errors.New("invalid")
 
 // Failure is a command the device ran and refused, with its reason.
 type Failure struct{ Msg string }

@@ -27,6 +27,9 @@ export type CreatedMcpToken = Schemas["CreatedToken"]
 export type AgentControlState = Schemas["AgentControl"]["state"]
 export type AgentControlAction = Schemas["AgentControlInput"]["action"]
 export type ActivityEvent = Schemas["Event"]
+export type DeviceApp = Schemas["App"]
+export type InstalledApp = Schemas["InstalledApp"]
+export type AppAction = "launch" | "stop" | "uninstall"
 
 export type SetupInput = { token: string; password: string }
 

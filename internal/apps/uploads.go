@@ -67,9 +67,10 @@ func (u *Uploads) Save(r io.Reader) (Upload, error) {
 		err = fmt.Errorf("%w: the upload is empty", ErrInvalid)
 	}
 	if err == nil {
-		up.Meta, up.Icon, err = apk.Parse(up.Path)
-		if err != nil {
-			err = fmt.Errorf("%w: not an app build (%w)", ErrInvalid, err)
+		var perr error
+		up.Meta, up.Icon, perr = apk.Parse(up.Path)
+		if perr != nil {
+			err = fmt.Errorf("%w: the file isn't an app build", ErrInvalid)
 		} else if verr := Valid(up.Meta.Package); verr != nil {
 			err = verr
 		}

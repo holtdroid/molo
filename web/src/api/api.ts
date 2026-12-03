@@ -4,14 +4,17 @@ import type {
   AgentControlAction,
   AgentControlState,
   AgentNote,
+  AppAction,
   CreatedMcpToken,
   AuthenticationResponseJSON,
   AuthStatus,
   Device,
+  DeviceApp,
   GeneratedPhrase,
   HostStats,
   IdentityStatus,
   InboxItem,
+  InstalledApp,
   Integrations,
   LastBatch,
   IntegrationsPatch,
@@ -62,6 +65,10 @@ export interface MoloApi {
   createDevice(spec: NewDevice): Promise<Device>
   renameDevice(id: string, name: string): Promise<Device>
   deleteDevice(id: string): Promise<void>
+
+  apps(deviceId: string): Promise<DeviceApp[]>
+  appAction(deviceId: string, pkg: string, action: AppAction): Promise<void>
+  installApp(deviceId: string, file: Blob, onProgress?: (fraction: number) => void): Promise<InstalledApp>
 
   mcpTokens(): Promise<McpToken[]>
   createMcpToken(name: string, preset: McpPreset): Promise<CreatedMcpToken>
