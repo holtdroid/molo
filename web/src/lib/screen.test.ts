@@ -78,6 +78,7 @@ describe("wakesOnOpen", () => {
     [dev("stopped", "always-on"), false],
     [dev("failed", "on-demand"), false],
     [dev("running", "on-demand"), false],
+    [{ ...dev("stopped", "on-demand"), busy: "restore" as const }, false],
   ])("%o", (d, want) => expect(wakesOnOpen(d)).toBe(want))
 })
 
@@ -90,6 +91,7 @@ describe("devicePollMs", () => {
     [dev("stopped", "always-on"), false],
     [dev("running"), 10_000],
     [dev("failed"), false],
+    [{ ...dev("stopped"), busy: "snapshot" }, 2000],
   ] as const)("%o", (d, want) => expect(devicePollMs(d)).toBe(want))
 })
 

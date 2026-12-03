@@ -21,8 +21,8 @@ export type PhaseInput = {
 
 export type PhaseView = { phase: ScreenPhase; reason?: string }
 
-export function wakesOnOpen(device: Pick<Device, "state" | "mode">): boolean {
-  return device.mode === "on-demand" && device.state === "stopped"
+export function wakesOnOpen(device: Pick<Device, "state" | "mode" | "busy">): boolean {
+  return device.mode === "on-demand" && device.state === "stopped" && device.busy === undefined
 }
 
 export function screenPhase({ device, status, stream, wakePending, wakeError }: PhaseInput): PhaseView {
@@ -79,8 +79,9 @@ export function overlayFor({ phase, reason }: PhaseView): Overlay | null {
   }
 }
 
-export function devicePollMs(device: Pick<Device, "state" | "mode"> | undefined): number | false {
+export function devicePollMs(device: Pick<Device, "state" | "mode" | "busy"> | undefined): number | false {
   if (!device) return false
+  if (device.busy) return 2000
   if (device.state === "starting" || device.state === "stopping") return 1000
   if (device.state === "running") return 10_000
   return false

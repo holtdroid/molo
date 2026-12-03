@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
 import { appendEvent, controlOf } from "@/lib/activity"
 import { api } from "./index"
@@ -35,6 +35,7 @@ export const keys = {
   mcpTokens: ["mcp-tokens"] as const,
   agentControl: (id: string) => ["agent-control", id] as const,
   apps: (id: string) => ["apps", id] as const,
+  snapshotCopy: (id: string) => ["snapshot-copy", id] as const,
 }
 
 export const useAuth = () => useQuery({ queryKey: keys.auth, queryFn: () => api.auth() })
@@ -201,9 +202,12 @@ function useDeviceRefetch() {
   }
 }
 
+export const useSnapshotCopying = (id: string) => useIsMutating({ mutationKey: keys.snapshotCopy(id) }) > 0
+
 export function useCreateSnapshot(id: string) {
   const refetch = useDeviceRefetch()
   return useMutation({
+    mutationKey: keys.snapshotCopy(id),
     mutationFn: ({ label, sleep }: { label: string; sleep: boolean }) => api.createSnapshot(id, label, sleep),
     onSettled: () => refetch(id),
   })
@@ -212,6 +216,7 @@ export function useCreateSnapshot(id: string) {
 export function useRestoreSnapshot(id: string) {
   const refetch = useDeviceRefetch()
   return useMutation({
+    mutationKey: keys.snapshotCopy(id),
     mutationFn: ({ snapshot, sleep }: { snapshot: string; sleep: boolean }) => api.restoreSnapshot(id, snapshot, sleep),
     onSettled: () => refetch(id),
   })

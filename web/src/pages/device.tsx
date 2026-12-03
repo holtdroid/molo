@@ -10,6 +10,7 @@ import {
   usePower,
   useSetAgentControl,
   useSettings,
+  useSnapshotCopying,
   useUpdateDevice,
 } from "@/api/queries"
 import { AgentFeed } from "@/components/agent-feed"
@@ -215,6 +216,7 @@ function Later({ what }: { what: string }) {
 
 function DeviceView({ device }: { device: Device }) {
   const power = usePower()
+  const copying = useSnapshotCopying(device.id) || device.busy !== undefined
   const [control, setControl] = useState<ControlMode>(agentRunning(device) ? "agent" : "you")
   const awake = isAwake(device.state)
   const state = stateView[device.state]
@@ -260,7 +262,7 @@ function DeviceView({ device }: { device: Device }) {
           <Button
             variant="outline"
             className={tap}
-            disabled={power.isPending || device.busy !== undefined}
+            disabled={power.isPending || copying}
             onClick={() => power.mutate({ id: device.id, action: awake ? "sleep" : "wake" })}
           >
             {awake ? <MoonIcon {...icon} /> : <SunIcon {...icon} />}
