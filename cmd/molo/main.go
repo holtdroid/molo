@@ -145,7 +145,16 @@ func serve(ctx context.Context, cfg config.Config) error {
 	if err := app.AnnounceSetup(ctx); err != nil {
 		return err
 	}
-	go app.Run(ctx)
+	ctx, cancel := context.WithCancel(ctx)
+	ran := make(chan struct{})
+	go func() {
+		defer close(ran)
+		app.Run(ctx)
+	}()
+	defer func() {
+		cancel()
+		<-ran
+	}()
 	srvs := server.HTTPServers(cfg, app.Handler())
 	if cfg.Autocert() {
 		slog.Info("molo server listening", "http", cfg.Listen, "https", cfg.TLS.Listen, "domains", cfg.TLS.Autocert.Domains,

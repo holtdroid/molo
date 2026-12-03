@@ -11,6 +11,7 @@ import (
 	"net/netip"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -55,6 +56,8 @@ type Options struct {
 type Server struct {
 	opts    Options
 	uptime  *uptime
+	wakesMu sync.Mutex
+	wakes   map[string]time.Time
 	api     huma.API
 	handler http.Handler
 }
@@ -79,7 +82,7 @@ func New(opts Options) *Server {
 		"session": {Type: "apiKey", In: "cookie", Name: owner.CookieName},
 	}
 	api := humago.New(mux, cfg)
-	s := &Server{opts: opts, api: api, uptime: newUptime(opts.Now())}
+	s := &Server{opts: opts, api: api, uptime: newUptime(opts.Now()), wakes: map[string]time.Time{}}
 	s.registerServer(api)
 	s.registerAuth(api)
 	s.registerIdentity(api)

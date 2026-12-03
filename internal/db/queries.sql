@@ -98,3 +98,18 @@ UPDATE mcp_tokens SET last_used_at = ? WHERE id = ?;
 
 -- name: DeleteMCPToken :execrows
 DELETE FROM mcp_tokens WHERE id = ?;
+
+-- name: DeleteMCPTokens :many
+DELETE FROM mcp_tokens RETURNING id;
+
+-- name: DeleteSetting :exec
+DELETE FROM settings WHERE key = ?;
+
+-- name: ListSleepingDevices :many
+SELECT device_id FROM device_sleep ORDER BY device_id;
+
+-- name: PutDeviceSleep :exec
+INSERT INTO device_sleep (device_id, since) VALUES (?, ?) ON CONFLICT (device_id) DO NOTHING;
+
+-- name: DeleteDeviceSleep :exec
+DELETE FROM device_sleep WHERE device_id = ?;

@@ -58,6 +58,8 @@
 - Изменяющие запросы (не GET/HEAD/OPTIONS) с чужого origin отклоняются с 403 (`http.CrossOriginProtection`: `Sec-Fetch-Site`, иначе `Origin` против `Host` и origin `publicUrl`), в том числе с соседних поддоменов, от которых SameSite=Lax не защищает. Запросы без этих заголовков (curl, CLI) проходят; `/mcp` исключён, там Bearer-токен, а не cookie.
 - Rate limit на setup, login и завершение passkey: 5 попыток подряд, потом одна в 12 секунд на IPv4-адрес или IPv6-сеть /64 (`x/time/rate`; клиенту обычно выдают целую /64, и смена адреса внутри неё лимит не обходит). IP — из соединения, а если оно пришло с адреса из `trustedProxies` — самый правый адрес `X-Forwarded-For`, который сам не из `trustedProxies` (левые записи клиент может подделать). Без `trustedProxies` заголовок игнорируется, и за обратным прокси лимит общий на всех. Сработавший лимит пишет в лог `sign-in throttled` с этим адресом.
 - Нельзя удалить последний способ входа (единственный passkey без пароля).
+- Пароль хешируется не больше чем в двух argon2id одновременно (`owner.MaxHashing`, по 64 MiB каждый): вход с многих адресов сразу не съест память маленького VPS, остальные попытки ждут очереди.
+- Recovery и смена пароля **не** отзывают токены MCP: сервер пишет время замены в `settings` (`owner.credentials_reset_at`), и пока есть токены старше него, `GET /api/v1/me` отдаёт `tokensReview`, а панель в Settings → MCP access показывает «Review your MCP tokens» с «Revoke all» (`POST /api/v1/mcp/tokens/revoke-all`, недавний вход) и «Keep them» (`DELETE /api/v1/mcp/tokens/review`). Любое из двух снимает пометку.
 
 ## Molo ID (`moloid`, `internal/identity`)
 
@@ -69,7 +71,7 @@
 ## Счётчики, Hub и карточки поддержки
 
 - `internal/counters`: суточные UTC-корзины в таблицах `counter_days` и `online_days` (миграция `00002`). `Add(key, n)` — приращение счётчика из `hubapi.Counters`, `Gauge(key, v)` — максимум за день из `hubapi.Gauges`, `Online()` — отметка «сервер работал сегодня». Пока Achievements выключены или `MOLO_INTEGRATIONS=off`, ничего не пишется. С `memory` корзины живут до рестарта.
-- Сейчас считаются: `devices.created`, `devices.deleted`, `devices.wakeups` (пробуждение остановленного или упавшего on-demand), `devices.online_minutes` (целые минуты текущего Run раз в час и при `sleep` и удалении; сервер помнит в памяти, до какой минуты Run уже посчитан, после рестарта считает с момента своего старта, так что минуты не удваиваются, а теряется не больше часа), максимумы `devices.count` и `uptime.longest_device_days` (при создании, удалении, старте, после reconcile и раз в час) и онлайн-день (старт и раз в час). Остальные ключи появятся вместе со своими функциями.
+- Сейчас считаются: `devices.created`, `devices.deleted`, `devices.wakeups` (пробуждение остановленного или упавшего on-demand, один раз на Run), `devices.online_minutes` (целые минуты текущего Run раз в час и при `sleep` и удалении; сервер помнит в памяти, до какой минуты Run уже посчитан, после рестарта считает с момента своего старта, так что минуты не удваиваются, а теряется не больше часа), максимумы `devices.count` и `uptime.longest_device_days` (при создании, удалении, старте, после reconcile и раз в час) и онлайн-день (старт и раз в час). Остальные ключи появятся вместе со своими функциями.
 - `internal/hub`: раз в сутки в момент окна 00:30–06:30 UTC, постоянный для `instance` (`NextDaily`), и досрочно при открытии Achievements, не чаще раза в 10 минут. Пакет уходит, если в нём есть приращения или дни раньше сегодняшнего; после ответа `200`/`422` отправленные приращения вычитаются из корзин, максимумы и онлайн прошлых дней удаляются, сегодняшние остаются до конца дня. Ошибка — бэкофф 1, 2, 4… минуты до 6 часов, `429` — `retryAfter`; `401` с `serverTime` дальше 10 минут — повтор с поправкой часов только для `Molo-Sent-At`. После пакета сервер берёт `state` и, если версия выросла, каталог; оба лежат в `settings` как кэш, страница открывается и без Hub. Последний пакет хранится байт в байт. Цены и ссылки Support (`GET /v1/support`) кэшируются на 10 минут. Без Molo ID, при выключенных Achievements или `MOLO_INTEGRATIONS=off` клиент не делает ни одного запроса. `hub/hubtest` — фейковый Hub для тестов.
 - `internal/reminders`: правила карточки поддержки ([monetization.md](monetization.md) §4) в одной чистой функции `Decide` — зеркало `decideReminder` из `web/src/lib/support-card.ts`; общие табличные случаи лежат в `web/src/lib/support-card.cases.json` и прогоняются и Go-, и bun-тестами. Сервер знает интеграции, Achievements, «Don't show again», поддержку из кэша `state` (подписка или разовая за 12 месяцев), 14 дней после первого старта, snooze, интервал 30 → 60 → 120 → 180 дней и вехи; роль, страницу, стрим и форму проверяет панель. Вехи: открытые достижения из ответа Hub (варианты 1–8, 10), «месяц вместе» (9) и смена версии сервера (12). Память карточек — в `settings`, вехи — в `reminder_milestones`.
 
@@ -88,7 +90,7 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `POST /api/v1/auth/passkey/register/begin`, `…/finish` | токен ссылки или недавний | Добавить passkey |
 | `PUT /api/v1/auth/password` | недавний | Задать или сменить пароль; остальные сессии выходят |
 | `DELETE /api/v1/auth/passkeys/{id}` | недавний | Удалить passkey; остальные сессии выходят |
-| `GET /api/v1/me` | владелец | Время входа, срок сессии, пароль, список passkeys |
+| `GET /api/v1/me` | владелец | Время входа, срок сессии, пароль, список passkeys; `tokensReview` — время recovery или смены пароля, если остались токены MCP старше него |
 | `GET /api/v1/identity` | владелец | Режим, ID, замок |
 | `POST /api/v1/identity/reveal` | недавний | Фраза (только `stored`); в лог — только факт |
 | `POST /api/v1/identity/use` | недавний | `{phrase, merge}`: перейти на ID другого сервера, со слиянием или без |
@@ -97,10 +99,12 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `PUT /api/v1/integrations` | владелец | `{achievements}`; 403 при `MOLO_INTEGRATIONS=off` |
 | `GET /api/v1/devices`, `POST /api/v1/devices` | владелец | Список; создать `{name, mode: always-on \| on-demand}` (always-on сразу запускается; не запустился — устройство удаляется, 409 при нехватке слотов) |
 | `GET /api/v1/devices/{id}`, `DELETE /api/v1/devices/{id}` | владелец | Устройство; удалить вместе с данными |
-| `POST /api/v1/devices/{id}/wake`, `…/sleep` | владелец | Запустить (ответ обычно `starting`), остановить с сохранением данных |
+| `POST /api/v1/devices/{id}/wake`, `…/sleep` | владелец | Запустить (ответ обычно `starting`), остановить с сохранением данных. Sleep always-on устройства — намерение владельца: reconcile его не будит, пока не будет wake |
 | `GET /api/v1/mcp/tokens` | владелец | Токены MCP |
 | `POST /api/v1/mcp/tokens` | недавний | Создать `{name, preset: assistant \| viewer}` → `{token, secret}`, секрет только в этом ответе. Токен переживает выход, смену пароля и recovery, поэтому старой cookie его не выпустить |
 | `DELETE /api/v1/mcp/tokens/{id}` | владелец | Отозвать токен |
+| `POST /api/v1/mcp/tokens/revoke-all` | недавний | Отозвать все токены → `{revoked}`; снимает `tokensReview` |
+| `DELETE /api/v1/mcp/tokens/review` | владелец | Оставить токены после recovery или смены пароля: снять `tokensReview` |
 | `GET /api/v1/devices/{id}/agent-control`, `POST …` | владелец | Состояние агентов на устройстве; `{action: pause \| resume \| stop}` → `{state: running \| paused \| stopped}` |
 | `GET /api/v1/devices/{id}/activity` | владелец | SSE `activity`: что MCP-агенты и владелец делали на устройстве; `?since=<id>` или `Last-Event-ID` |
 | `POST /mcp` | токен MCP | MCP-сервер, см. «MCP» |
@@ -114,14 +118,18 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 
 ## Устройства (`internal/devices`, `internal/provider`)
 
-`devices.Client` ходит в расширение Devices контракта Provider holtdroid (`/v1/devices`, `contract.ProviderClient`). **Источник истины — провайдер**: у сервера нет своего списка устройств, каждый запрос UI API идёт к провайдеру, поэтому всё работает и с `database.type: memory`.
+`devices.Client` ходит в расширение Devices контракта Provider holtdroid (`/v1/devices`, `contract.ProviderClient`). **Источник истины — провайдер**: у сервера нет своего списка устройств, каждый запрос UI API идёт к провайдеру, поэтому всё работает и с `database.type: memory`. Сам сервер хранит только намерение владельца (какие always-on устройства спят, см. «Reconcile») и на 2 секунды — URL агента для прокси.
 
 - id устройства — 12 hex-символов (подходит под `^[a-z0-9][a-z0-9-]{0,62}$` контракта); владелец в спеке — `owner`. Устройства других владельцев на том же провайдере сервер не видит (404).
 - Создание — `PUT /v1/devices/{id}` со спекой `{name, owner: "owner", mode, android, screen}`; always-on сразу получает `POST …/start`. Провайдер без `Capabilities.devices` — 501.
 - wake — `POST /v1/devices/{id}/start`, sleep — `…/stop` (данные `/data` остаются), удаление — `DELETE /v1/devices/{id}` вместе с данными.
-- Ответ UI API: `{id, name, mode, state, reason?, android?, screenId?, agentPath, createdAt, startedAt?}`. `state` — `stopped|starting|running|stopping|failed` из `contract.RunState` текущего Run; `startedAt` — начало Run; `mode` `scheduled` чужих клиентов показывается как `on-demand`; `agentPath` — `/d/{id}/agent`.
+- Ответ UI API: `{id, name, mode, state, reason?, android?, screenId?, agentPath, createdAt, startedAt?, asleep?, retry?}`. `asleep` — always-on, усыплённое владельцем; `retry: {attempts, reason, nextAttemptAt}` — always-on, которое reconcile не может поднять: сколько раз пробовал, почему не вышло и когда следующая попытка. `state` — `stopped|starting|running|stopping|failed` из `contract.RunState` текущего Run; `startedAt` — начало Run; `mode` `scheduled` чужих клиентов показывается как `on-demand`; `agentPath` — `/d/{id}/agent`.
 - Нет места у провайдера — 409; провайдер недоступен — 500.
-- **Reconcile.** `App.Run` при старте сервера просит провайдера запустить все always-on устройства в состоянии `stopped` (после ребута хоста контейнеров нет, а тома с данными остались); on-demand остаются остановленными. Пока провайдер не отвечает, попытка повторяется с бэкоффом от 1 секунды до минуты; устройство, которое не запустилось (нет слота), пишется в лог и остаётся остановленным. Решает сервер, а не провайдер: провайдер с `docker.sock` хранит `mode`, но действует только по `start`/`stop` (граница безопасности [plan.md](plan.md) §4). Eco и idle-режимы пока не делают ничего.
+- **Reconcile: желаемое состояние.** Always-on значит «работает», если владелец не усыпил устройство. Sleep always-on устройства записывается в таблицу `device_sleep` (миграция `00004`) до вызова провайдера, wake и удаление стирают запись; устройство спит, пока его не разбудят — кнопкой, `molo_do` или `molo_look`. У контракта Device holtdroid нет поля под это намерение (`mode` провайдер хранит, но смысла не придаёт, меток нет), поэтому оно в базе сервера: **с `database.type: memory` рестарт сервера забывает, кто спит, и будит все always-on устройства**; с sqlite намерение переживает рестарт.
+- `devices.Client.Run` (из `App.Run`) сверяет провайдера с намерением сразу при старте и потом каждые 30 с ± 3 с: always-on устройство в `stopped` (ребут хоста, рестарт провайдера при работающем сервере) или `failed` получает `start`; `running` и on-demand не трогаются. Пока провайдер не отвечает, следующая попытка через 1, 2, 4… до 30 с, так что вернувшийся провайдер сверяется через секунды, а в лог пишется «the provider is back».
+- Не мешать идущим операциям: `starting` и `stopping` у провайдера пропускаются; wake, sleep и удаление владельца держат замок устройства, reconcile его не ждёт (`TryLock`) и под замком ещё раз перечитывает устройство и намерение перед `start`.
+- Бэкофф на устройство: каждая попытка reconcile, после которой устройство не дошло до `running` (`start` вернул ошибку или Run упал), удваивает паузу — 30 с, 1, 2, 4, 8 минут, дальше раз в 15 минут; `running` сбрасывает счётчик, ручной wake и sleep тоже. Состояние бэкоффа в памяти: рестарт начинает с нуля. В UI API — `retry`, на странице устройства — строка «Didn't come back after N tries: … Next try at HH:MM UTC».
+- Решает сервер, а не провайдер: провайдер с `docker.sock` хранит `mode`, но действует только по `start`/`stop` (граница безопасности [plan.md](plan.md) §4). `App.Run` дожидается остановки reconcile и клиента Hub, прежде чем `molo server` закроет базу. Eco и idle-режимы пока не делают ничего.
 
 `molo dev` поднимает `provider/fake` holtdroid на `127.0.0.1:<случайный порт>` (API провайдера с расширением Devices и `/agents/{id}/` фейковых агентов, которые отдают записанный экран по протоколу scrcpy) и ходит в него тем же HTTP-клиентом, что и `molo server`. Фейк предлагает Android 15–13, так что `devices.android: 16` по умолчанию превращается в 15 с предупреждением.
 
@@ -129,7 +137,7 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 
 ## Прокси к агенту (`internal/proxy`)
 
-`/d/{id}/agent/…` — публичный `agentproxy` holtdroid к `run.agentUrl` устройства: префикс срезается, HTTP, SSE и WebSocket проходят как есть. Агентский URL берётся у провайдера на каждый запрос (`GET /v1/devices/{id}`).
+`/d/{id}/agent/…` — публичный `agentproxy` holtdroid к `run.agentUrl` устройства: префикс срезается, HTTP, SSE и WebSocket проходят как есть. Агентский URL берётся у провайдера (`GET /v1/devices/{id}`) и кэшируется на устройство на 2 секунды вместе с началом Run (`startedAt`): серия тапов делает один запрос к провайдеру. Запись сбрасывается при wake, sleep, удалении, попытке reconcile и как только любой ответ провайдера показывает другой Run или не `running`; кэшируются только успехи.
 
 - Доступ — cookie владельца (иначе 401); заголовок `Origin`, если есть, должен совпадать с origin `publicUrl` (иначе 403, защита WebSocket от чужих страниц). Cookie, `Authorization` и `X-Holtdroid-User` к агенту не уходят.
 - Allowlist (`proxy.Panel`), остальное — 403:
@@ -150,9 +158,9 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 Что реализовано и чем отличается от проекта — [mcp.md](mcp.md) «Что уже сделано». Новых ключей конфигурации нет.
 
 - `POST /mcp` — Streamable HTTP, stateless, ответы JSON; `Authorization: Bearer mo_…`, иначе 401 с `WWW-Authenticate: Bearer`. Инструменты: `molo_help`, `molo_look` (пресеты `assistant` и `viewer`), `molo_do` (только `assistant`). Подключение: `claude mcp add --transport http molo https://molo.example.dev/mcp --header "Authorization: Bearer $MOLO_TOKEN"`.
-- Токены — таблица `mcp_tokens` (миграция `00003`): id, имя, пресет, SHA-256 секрета, подсказка `mo_abcd…wxyz`, время создания и последнего использования (пишется не чаще раза в минуту). С `database.type: memory` токены пропадают при рестарте.
+- Токены — таблица `mcp_tokens` (миграция `00003`): id, имя, пресет, SHA-256 секрета, подсказка `mo_abcd…wxyz`, время создания и последнего использования (пишется не чаще раза в минуту; если запись не удалась, вызов всё равно проходит, а в лог идёт предупреждение). С `database.type: memory` токены пропадают при рестарте. Отзыв (одного или всех) удаляет и лимитеры токена.
 - Сервер говорит с агентом устройства сам, по `run.agentUrl` провайдера и Go-клиенту `contract.AgentClient`: `/v1/device/ui`, `/v1/device/input`, `/v1/device/actions/{action}`, `/v1/device/screenshot`, `/v1/device`, `/v1/app/open`, `/v1/status` и `/v1/adb/run` (только фиксированная команда `monkey` для шага `launch`). Allowlist `/d/{id}/agent` к этим вызовам не относится: он ограничивает браузер.
-- Спящее устройство будится вызовом `molo_do` или `molo_look ui|screen|state` (до 45 с); пробуждение on-demand считается в `devices.wakeups`.
+- Спящее устройство будится вызовом `molo_do` или `molo_look ui|screen|state` (до 45 с); пробуждение on-demand считается в `devices.wakeups` один раз на Run (по `startedAt`), сколько бы агентов и вкладок ни будили его одновременно.
 - Лента активности и флаг паузы живут в памяти процесса (кольцо на 500 событий на устройство): рестарт сервера стирает ленту и снимает паузу и стоп, удаление устройства стирает его ленту и флаг. Для одного сервера это допустимо; второй реплики у Molo нет.
 - Лимиты на токен и audit-строка `mcp.tool` в логе — [mcp.md](mcp.md).
 
@@ -234,6 +242,7 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 ## Ещё не сделано
 
 - Снапшоты устройств (провайдеры holtdroid пока отвечают 501), eco/idle и расписания, кэш устройств в sqlite.
+- Намерение «спит» на стороне провайдера (поле или метки в контракте Device holtdroid), чтобы оно переживало рестарт и с `database.type: memory`.
 - Маршруты агента для нативных клиентов, звук экрана в панели.
 - `doctor` как публичная библиотека holtdroid (сейчас — `internal/doctor` в molo), проверка DNS-записи домена autocert, reflink и systemd-юнит, запускающий `doctor` при загрузке.
 - Установщик не ставит Docker и модули ядра сам, не настраивает файрвол; DNS-01 и wildcard-сертификаты; `X-Forwarded-Proto`/`Forwarded` не читаются (схема — из `publicUrl`).

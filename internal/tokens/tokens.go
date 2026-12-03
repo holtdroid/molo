@@ -11,8 +11,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -65,15 +67,40 @@ type Token struct {
 func (t Token) Can(c Capability) bool { return slices.Contains(t.Capabilities, c) }
 
 type Store struct {
-	db  *db.DB
-	now func() time.Time
+	db       *db.DB
+	now      func() time.Time
+	logger   *slog.Logger
+	touch    func(context.Context, db.UseMCPTokenParams) error
+	mu       sync.Mutex
+	onRevoke []func(id string)
 }
 
-func New(d *db.DB, now func() time.Time) *Store {
+func New(d *db.DB, now func() time.Time, logger *slog.Logger) *Store {
 	if now == nil {
 		now = time.Now
 	}
-	return &Store{db: d, now: now}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	return &Store{db: d, now: now, logger: logger, touch: d.UseMCPToken}
+}
+
+// OnRevoke calls fn with the id of every token revoked from now on.
+func (s *Store) OnRevoke(fn func(id string)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.onRevoke = append(s.onRevoke, fn)
+}
+
+func (s *Store) revoked(ids ...string) {
+	s.mu.Lock()
+	fns := slices.Clone(s.onRevoke)
+	s.mu.Unlock()
+	for _, id := range ids {
+		for _, fn := range fns {
+			fn(id)
+		}
+	}
 }
 
 // Create returns the token and its secret; only the hash is kept.
@@ -125,7 +152,18 @@ func (s *Store) Revoke(ctx context.Context, id string) error {
 	if n == 0 {
 		return ErrNotFound
 	}
+	s.revoked(id)
 	return nil
+}
+
+// RevokeAll revokes every token and returns how many there were.
+func (s *Store) RevokeAll(ctx context.Context) (int, error) {
+	ids, err := s.db.DeleteMCPTokens(ctx)
+	if err != nil {
+		return 0, err
+	}
+	s.revoked(ids...)
+	return len(ids), nil
 }
 
 // Authenticate resolves the secret of an Authorization: Bearer header.
@@ -142,10 +180,11 @@ func (s *Store) Authenticate(ctx context.Context, secret string) (Token, error) 
 	}
 	now := s.now().UTC()
 	if row.LastUsedAt == nil || now.Sub(*row.LastUsedAt) >= touchEvery {
-		if err := s.db.UseMCPToken(ctx, db.UseMCPTokenParams{LastUsedAt: &now, ID: row.ID}); err != nil {
-			return Token{}, err
+		if err := s.touch(ctx, db.UseMCPTokenParams{LastUsedAt: &now, ID: row.ID}); err != nil {
+			s.logger.Warn("mcp token last use not saved", "token", row.ID, "err", err)
+		} else {
+			row.LastUsedAt = &now
 		}
-		row.LastUsedAt = &now
 	}
 	return view(row), nil
 }

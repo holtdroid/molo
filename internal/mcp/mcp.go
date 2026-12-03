@@ -66,7 +66,7 @@ type Options struct {
 	WakeTimeout time.Duration
 	Budget      time.Duration
 	Poll        time.Duration
-	OnWake      func(ctx context.Context, before devices.Device)
+	OnWake      func(ctx context.Context, before, after devices.Device)
 	Version     string
 }
 
@@ -93,6 +93,9 @@ func New(opts Options) *Server {
 	opts.Budget = cmp.Or(opts.Budget, 50*time.Second)
 	opts.Poll = cmp.Or(opts.Poll, 250*time.Millisecond)
 	s := &Server{opts: opts, limits: map[string]*limits{}}
+	if opts.Tokens != nil {
+		opts.Tokens.OnRevoke(s.forget)
+	}
 	inner := sdk.NewStreamableHTTPHandler(func(r *http.Request) *sdk.Server {
 		c, _ := r.Context().Value(callerKey{}).(caller)
 		return s.server(c)
@@ -221,6 +224,12 @@ func (s *Server) limiter(token string) *limits {
 	return l
 }
 
+func (s *Server) forget(token string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	delete(s.limits, token)
+}
+
 // allow takes n from lim or says how long to wait.
 func (s *Server) allow(lim *rate.Limiter, n int) (time.Duration, bool) {
 	now := s.opts.Now()
@@ -319,12 +328,13 @@ func (s *Server) agent(ctx context.Context, d devices.Device, deadline time.Time
 			case cur.State == devices.StateFailed && started:
 				return nil, fmt.Errorf("the device failed to start: %s", cmp.Or(cur.Reason, "no reason given"))
 			case !started && (cur.State == devices.StateStopped || cur.State == devices.StateFailed):
-				if _, err := s.opts.Devices.Start(ctx, d.ID); err != nil {
+				after, err := s.opts.Devices.Start(ctx, d.ID)
+				if err != nil {
 					return nil, fmt.Errorf("waking the device: %w", err)
 				}
 				started = true
 				if s.opts.OnWake != nil {
-					s.opts.OnWake(ctx, cur)
+					s.opts.OnWake(ctx, cur, after)
 				}
 			}
 		}

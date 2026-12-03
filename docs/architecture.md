@@ -47,7 +47,7 @@ molo/
 ├─ cmd/molo/                  cobra: server, provider, doctor, identity (show|new|import), owner recover, dev, openapi
 ├─ internal/
 │  ├─ server/                 BFF: huma UI API /api/v1, раздача web/dist, autocert/tls, rate limit
-│  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on (есть); кэш в sqlite, планировщик режимов питания, «reaper = stop» (позже)
+│  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on по намерению владельца раз в 30 с с бэкоффом (есть), кэш URL агента на 2 с (есть); кэш устройств в sqlite, планировщик режимов питания, «reaper = stop» (позже)
 │  ├─ proxy/                  прокси к агенту поверх holtdroid agentproxy + allowlist маршрутов (web — есть; native/MCP — позже)
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities
@@ -168,7 +168,7 @@ POST   /v1/devices/{id}/snapshots/{s}/restore
 POST   /v1/devices/{id}/export|import       tar.zst + age, через storage
 ```
 
-Источник истины — провайдер (лейблы контейнеров и volume), BFF может держать кэш, режим `memory` работает. Сделано в holtdroid `10d9b435` (`PUT/GET/DELETE /v1/devices/{id}`, `start`/`stop`; снапшоты пока 501); Molo ходит в него через `devices.Client`, устройства-как-сессии убраны ([server.md](server.md) «Устройства»). Reconcile always-on после рестарта делает сервер Molo, а не провайдер: провайдер с `docker.sock` только исполняет `start`/`stop`. Каждый запуск — Run; к нему применимы существующие Session-эндпоинты (агентский URL, Touch). Реализация — в `provider/docker` (storage-helper и health-gate обновления — позже); это общее с командной редакцией.
+Источник истины — провайдер (лейблы контейнеров и volume), BFF может держать кэш, режим `memory` работает. Сделано в holtdroid `10d9b435` (`PUT/GET/DELETE /v1/devices/{id}`, `start`/`stop`; снапшоты пока 501); Molo ходит в него через `devices.Client`, устройства-как-сессии убраны ([server.md](server.md) «Устройства»). Reconcile always-on делает сервер Molo, а не провайдер: провайдер с `docker.sock` только исполняет `start`/`stop`. Сервер держит желаемое состояние — always-on работает, если владелец его не усыпил — и сверяет его с провайдером при старте, раз в 30 с и сразу после возвращения провайдера; намерение «спит» лежит в sqlite сервера (`device_sleep`), потому что в контракте Device для него нет поля, и с `memory` теряется при рестарте ([server.md](server.md) «Устройства»). Каждый запуск — Run; к нему применимы существующие Session-эндпоинты (агентский URL, Touch). Реализация — в `provider/docker` (storage-helper и health-gate обновления — позже); это общее с командной редакцией.
 
 ### 5.2 Agent: device mode
 

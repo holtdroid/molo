@@ -36,6 +36,7 @@ export const fixtureScenarios = [
   "supporter",
   "hub-down",
   "reminder",
+  "tokens-review",
 ] as const
 
 export type FixtureScenario = (typeof fixtureScenarios)[number]
@@ -686,6 +687,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       createdAt: "2026-11-28T09:00:00Z",
     },
   ]
+  let tokensReview: string | null = scenario === "tokens-review" ? new Date().toISOString() : null
   const control = new Map<string, AgentControlState>()
   if (scenario === "reminder") for (const d of devices) d.agent = undefined
   const off = scenario === "integrations-off"
@@ -742,6 +744,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         expires: new Date(t.getTime() + 30 * DAY).toISOString(),
         passwordSet: auth.passwordSet,
         passkeys,
+        tokensReview: tokensReview ?? undefined,
       }
     },
     async signInPassword(password) {
@@ -841,6 +844,17 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     async revokeMcpToken(id) {
       await delay()
       tokens = tokens.filter((t) => t.id !== id)
+    },
+    async revokeAllMcpTokens() {
+      await delay()
+      const n = tokens.length
+      tokens = []
+      tokensReview = null
+      return n
+    },
+    async dismissMcpTokensReview() {
+      await delay()
+      tokensReview = null
     },
     async agentControl(id) {
       await delay(40)

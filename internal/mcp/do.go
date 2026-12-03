@@ -447,7 +447,9 @@ func (r *run) exec(ctx context.Context, st step, ev *activity.Step) error {
 		}
 		for i := range st.count {
 			if i > 0 {
-				time.Sleep(80 * time.Millisecond)
+				if err := r.sleep(ctx, 80*time.Millisecond); err != nil {
+					return err
+				}
 			}
 			if err := r.a.DeviceInput(ctx, contract.DeviceInput{Kind: contract.InputTap, X: t.X, Y: t.Y}); err != nil {
 				return err

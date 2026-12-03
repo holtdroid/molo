@@ -427,6 +427,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp/tokens/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Keep the MCP tokens after a recovery or password change */
+        delete: operations["dismissMcpTokensReview"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/tokens/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Revoke every MCP token; needs a recent sign-in */
+        post: operations["revokeAllMcpTokens"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp/tokens/{id}": {
         parameters: {
             query?: never;
@@ -699,6 +733,8 @@ export interface components {
             /** @description base path of the device agent on this server; it answers while the device runs */
             agentPath: string;
             android?: string;
+            /** @description an always-on device the owner put to sleep: it stays asleep until woken */
+            asleep?: boolean;
             /** Format: date-time */
             createdAt: string;
             id: string;
@@ -707,6 +743,8 @@ export interface components {
             name: string;
             /** @description why the last run failed */
             reason?: string;
+            /** @description an always-on device that keeps failing to start: the server retries it with a growing pause */
+            retry?: components["schemas"]["Retry"];
             /** @description the provider's screen the device runs with; empty is its first */
             screenId?: string;
             /** Format: date-time */
@@ -857,6 +895,11 @@ export interface components {
              * @description until then, sensitive actions need no new sign-in
              */
             recentUntil: string;
+            /**
+             * Format: date-time
+             * @description a recovery link or a password change replaced the credentials at this time while older MCP tokens exist: ask the owner to review them; revoke-all or dismissing the review clears it
+             */
+            tokensReview?: string;
         };
         Memory: {
             /** Format: int64 */
@@ -935,6 +978,26 @@ export interface components {
              */
             now: number;
             support: components["schemas"]["Support"];
+        };
+        Retry: {
+            /**
+             * Format: int64
+             * @description starts the server tried since the device last ran
+             */
+            attempts: number;
+            /** Format: date-time */
+            nextAttemptAt: string;
+            reason: string;
+        };
+        RevokedTokens: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/RevokedTokens.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            revoked: number;
         };
         ServerInfo: {
             /**
@@ -2071,6 +2134,62 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CreatedToken"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    dismissMcpTokensReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    revokeAllMcpTokens: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevokedTokens"];
                 };
             };
             /** @description Error */

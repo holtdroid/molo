@@ -14,6 +14,11 @@ type CounterDay struct {
 	Value int64
 }
 
+type DeviceSleep struct {
+	DeviceID string
+	Since    time.Time
+}
+
 type McpToken struct {
 	ID         string
 	Name       string

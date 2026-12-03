@@ -30,11 +30,12 @@ type challengeOutput struct {
 }
 
 type Me struct {
-	AuthTime    time.Time       `json:"authTime" doc:"when this session last signed in with a password or passkey"`
-	RecentUntil time.Time       `json:"recentUntil" doc:"until then, sensitive actions need no new sign-in"`
-	Expires     time.Time       `json:"expires"`
-	PasswordSet bool            `json:"passwordSet"`
-	Passkeys    []owner.Passkey `json:"passkeys"`
+	AuthTime     time.Time       `json:"authTime" doc:"when this session last signed in with a password or passkey"`
+	RecentUntil  time.Time       `json:"recentUntil" doc:"until then, sensitive actions need no new sign-in"`
+	Expires      time.Time       `json:"expires"`
+	PasswordSet  bool            `json:"passwordSet"`
+	Passkeys     []owner.Passkey `json:"passkeys"`
+	TokensReview *time.Time      `json:"tokensReview,omitempty" doc:"a recovery link or a password change replaced the credentials at this time while older MCP tokens exist: ask the owner to review them; revoke-all or dismissing the review clears it"`
 }
 
 func (s *Server) signIn(sess owner.Session, err error) (*sessionOutput, error) {
@@ -220,9 +221,13 @@ func (s *Server) registerAuth(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
+			review, err := s.tokensReview(ctx)
+			if err != nil {
+				return nil, err
+			}
 			return &struct{ Body Me }{Me{
 				AuthTime: sess.AuthTime, RecentUntil: sess.AuthTime.Add(owner.RecentAuth), Expires: sess.Expires,
-				PasswordSet: st.PasswordSet, Passkeys: keys,
+				PasswordSet: st.PasswordSet, Passkeys: keys, TokensReview: review,
 			}}, nil
 		})
 }

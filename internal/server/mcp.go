@@ -26,6 +26,10 @@ type CreatedToken struct {
 	Secret string       `json:"secret" doc:"shown only now; the server keeps its hash"`
 }
 
+type RevokedTokens struct {
+	Revoked int `json:"revoked"`
+}
+
 type AgentControlInput struct {
 	Action string `json:"action" enum:"pause,resume,stop"`
 }
@@ -93,6 +97,36 @@ func (s *Server) registerMCP(api huma.API, mux *http.ServeMux) {
 		})
 
 	huma.Register(api, huma.Operation{
+		OperationID: "revokeAllMcpTokens", Method: http.MethodPost, Path: "/api/v1/mcp/tokens/revoke-all", Tags: tags, Security: signedIn,
+		Summary: "Revoke every MCP token; needs a recent sign-in",
+	},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body RevokedTokens }, error) {
+			if _, err := s.recentSession(ctx); err != nil {
+				return nil, err
+			}
+			n, err := s.opts.Tokens.RevokeAll(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if err := s.opts.Owner.ClearCredentialsReset(ctx); err != nil {
+				return nil, err
+			}
+			s.opts.Logger.Info("mcp tokens revoked", "count", n)
+			return &struct{ Body RevokedTokens }{RevokedTokens{n}}, nil
+		})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "dismissMcpTokensReview", Method: http.MethodDelete, Path: "/api/v1/mcp/tokens/review", Tags: tags, Security: signedIn,
+		Summary: "Keep the MCP tokens after a recovery or password change", DefaultStatus: http.StatusNoContent,
+	},
+		func(ctx context.Context, _ *struct{}) (*struct{}, error) {
+			if _, err := s.session(ctx); err != nil {
+				return nil, err
+			}
+			return nil, s.opts.Owner.ClearCredentialsReset(ctx)
+		})
+
+	huma.Register(api, huma.Operation{
 		OperationID: "getAgentControl", Method: http.MethodGet, Path: "/api/v1/devices/{id}/agent-control", Tags: tags, Security: signedIn,
 	},
 		func(ctx context.Context, in *deviceID) (*struct{ Body AgentControl }, error) {
@@ -154,6 +188,23 @@ func (s *Server) registerMCP(api huma.API, mux *http.ServeMux) {
 			}
 		}
 	})
+}
+
+func (s *Server) tokensReview(ctx context.Context) (*time.Time, error) {
+	at, ok, err := s.opts.Owner.CredentialsReset(ctx)
+	if err != nil || !ok {
+		return nil, err
+	}
+	list, err := s.opts.Tokens.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, t := range list {
+		if t.CreatedAt.Before(at) {
+			return &at, nil
+		}
+	}
+	return nil, nil
 }
 
 func (s *Server) ownDevice(ctx context.Context, id string) error {

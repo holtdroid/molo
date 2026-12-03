@@ -62,8 +62,8 @@ func (s *Server) registerDevices(api huma.API) {
 					return before, err
 				}
 				d, err := s.opts.Devices.Start(ctx, in.ID)
-				if err == nil && (before.State == devices.StateStopped || before.State == devices.StateFailed) && d.Mode == devices.ModeOnDemand {
-					s.count(ctx, "devices.wakeups", 1)
+				if err == nil {
+					s.countWake(ctx, before, d)
 				}
 				return d, err
 			})
@@ -132,6 +132,24 @@ func (s *Server) count(ctx context.Context, key string, n int64) {
 	if err := s.opts.Counters.Add(ctx, key, n); err != nil {
 		s.opts.Logger.Warn("counter", "key", key, "err", err)
 	}
+}
+
+// countWake counts the wake-up of a sleeping on-demand device once per run,
+// however many callers woke it at the same time.
+func (s *Server) countWake(ctx context.Context, before, after devices.Device) {
+	if before.Mode != devices.ModeOnDemand || (before.State != devices.StateStopped && before.State != devices.StateFailed) {
+		return
+	}
+	if after.StartedAt != nil {
+		s.wakesMu.Lock()
+		dup := s.wakes[after.ID].Equal(*after.StartedAt)
+		s.wakes[after.ID] = *after.StartedAt
+		s.wakesMu.Unlock()
+		if dup {
+			return
+		}
+	}
+	s.count(ctx, "devices.wakeups", 1)
 }
 
 func (s *Server) countOnline(ctx context.Context, d devices.Device) {
