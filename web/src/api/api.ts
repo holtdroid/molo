@@ -9,6 +9,7 @@ import type {
   IdentityStatus,
   InboxItem,
   Integrations,
+  LastBatch,
   IntegrationsPatch,
   Me,
   PowerAction,
@@ -66,6 +67,8 @@ export interface MoloApi {
   storage(): Promise<StorageInfo>
   settings(): Promise<Settings>
   achievements(): Promise<AchievementsView>
+  syncAchievements(): Promise<AchievementsView>
+  lastBatch(): Promise<LastBatch>
   support(): Promise<SupportView>
   reminder(): Promise<ReminderInputs>
   reminderAction(action: ReminderAction, variant?: number): Promise<void>

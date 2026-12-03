@@ -1,8 +1,14 @@
 import createClient from "openapi-fetch"
-import { ApiError, type MoloApi } from "./api"
+import type { VariantId } from "@/lib/support-card"
+import { ApiError, type MoloApi, type ReminderInputs } from "./api"
 import type { pendingPaths } from "./pending"
 import type { paths } from "./schema"
-import type { ErrorModel, PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from "./types"
+import type {
+  ErrorModel,
+  PublicKeyCredentialCreationOptionsJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+  Reminders,
+} from "./types"
 
 type Result<T> = { data?: T; error?: ErrorModel; response: Response }
 
@@ -20,6 +26,23 @@ function data<T>(result: Result<T>): T {
 export function webAuthnOptions<T>(options: unknown): T {
   if (typeof options === "object" && options !== null && "publicKey" in options) return options.publicKey as T
   return options as T
+}
+
+export function reminderInputs(r: Reminders): ReminderInputs {
+  return {
+    now: r.now,
+    firstRunAt: r.firstRunAt,
+    support: { oneTimeAt: r.support.oneTimeAt, subscription: r.support.subscription },
+    milestones: r.milestones.map((m) => ({ variant: m.variant as VariantId, at: m.at, device: m.device })),
+    memory: {
+      lastShownAt: r.memory.lastShownAt,
+      lastVariant: r.memory.lastVariant as VariantId | undefined,
+      declines: r.memory.declines,
+      snoozedUntil: r.memory.snoozedUntil,
+      disabled: r.memory.disabled,
+      variantShownAt: r.memory.variantShownAt,
+    },
+  }
 }
 
 const id = (value: string) => ({ params: { path: { id: value } } })
@@ -72,10 +95,12 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     inbox: async () => data(await p.GET("/api/v1/inbox")),
     storage: async () => data(await p.GET("/api/v1/storage")),
     settings: async () => data(await p.GET("/api/v1/settings")),
-    achievements: async () => data(await p.GET("/api/v1/achievements")),
-    support: async () => data(await p.GET("/api/v1/support")),
-    reminder: async () => data(await p.GET("/api/v1/reminders")),
+    achievements: async () => data(await c.GET("/api/v1/achievements")),
+    syncAchievements: async () => data(await c.POST("/api/v1/achievements/sync")),
+    lastBatch: async () => data(await c.GET("/api/v1/achievements/last-batch")),
+    support: async () => data(await c.GET("/api/v1/support")),
+    reminder: async () => reminderInputs(data(await c.GET("/api/v1/reminders"))),
     reminderAction: async (action, variant) =>
-      done(await p.POST("/api/v1/reminders/actions", { body: { action, variant } })),
+      done(await c.POST("/api/v1/reminders/actions", { body: { action, variant } })),
   }
 }

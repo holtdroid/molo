@@ -20,6 +20,7 @@ import type {
 } from "./types"
 import { shortId } from "@/lib/format"
 import { emptyMemory, remember, type VariantId } from "@/lib/support-card"
+import { supportLink } from "@/lib/support-link"
 
 export const fixtureScenarios = [
   "default",
@@ -591,6 +592,21 @@ function achievementsFor(state: AchievementsView["state"]): AchievementsView {
   }
 }
 
+const lastBatch = {
+  v: 1,
+  instance: "in_5kq2w8c9x3m1t7ba",
+  seq: 412,
+  server: { version: "0.9.4", catalog: 3 },
+  days: [
+    {
+      date: "2026-12-02",
+      online: true,
+      counters: { "devices.created": 1, "screen.sessions": 4, "notifications.forwarded": 212 },
+      gauges: { "devices.count": 3, "uptime.longest_device_days": 41 },
+    },
+  ],
+}
+
 const delay = (ms = 120) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
 const PHRASE = "maple orbit candle river pocket silent amber fossil cradle velvet harbor tunnel"
@@ -821,10 +837,19 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       if (identity.mode === "none") return achievementsFor("needs-persistence")
       return achievementsFor("on")
     },
+    async syncAchievements() {
+      return this.achievements()
+    },
+    async lastBatch() {
+      await delay()
+      if (!integrations.enabled || !integrations.achievements) return {}
+      return { sentAt: new Date(Date.now() - 4 * 60 * 1000).toISOString(), batch: JSON.stringify(lastBatch) }
+    },
     async support(): Promise<SupportView> {
       await delay()
       const common = {
         siteUrl: "https://molo.example.dev/support",
+        link: "https://molo.example.dev/support",
         sponsorsUrl: "https://github.com/sponsors/molo-example",
         tips: [3, 5, 15],
         monthly: [3, 5, 10],
@@ -836,6 +861,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         ...common,
         mode: "full",
         id: identity.id,
+        link: supportLink({ siteUrl: common.siteUrl, id: identity.id }),
         status:
           scenario === "supporter"
             ? { oneTimeAt: "3 Dec 2026", subscription: "active", months: 7 }
