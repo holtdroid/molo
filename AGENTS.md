@@ -14,7 +14,9 @@ anything.
 3. [`docs/plan.md`](docs/plan.md) — decisions, phases, estimates.
 4. [`docs/achievements.md`](docs/achievements.md) — Molo ID, the Hub protocol,
    `MOLO_IDENTITY` and `MOLO_INTEGRATIONS`.
-5. [`docs/mcp.md`](docs/mcp.md) (its first section is what is implemented), [`design/STYLE.md`](design/STYLE.md) when the
+5. [`docs/mcp.md`](docs/mcp.md) (its first section is what is implemented), [`docs/agent-platform.md`](docs/agent-platform.md)
+   (tasks, TypeScript scripts, widgets, Wallet, device queue — supersedes the skills part of mcp.md),
+   [`docs/mesh.md`](docs/mesh.md) (main and sub nodes), [`design/STYLE.md`](design/STYLE.md) when the
    work touches MCP or the web panel.
 
 If an `AGENTS.local.md` exists next to this file, read it too; it is not

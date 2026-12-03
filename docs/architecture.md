@@ -1,6 +1,6 @@
 # Molo: архитектура отдельного репозитория поверх holtdroid
 
-Статус: предложение, 2026-12-03. Заменяет решение «Molo — редакция holtdroid (тот же модуль, бинарь и образы)» из прежней версии [plan.md](plan.md). Связанные документы: [plan.md](plan.md) — фазы и оценки, [mcp.md](mcp.md) — MCP.
+Статус: предложение, 2026-12-03; раскладка дополнена 2026-12-04 пакетами платформы агентов ([agent-platform.md](agent-platform.md) §15) и mesh ([mesh.md](mesh.md) §3). Заменяет решение «Molo — редакция holtdroid (тот же модуль, бинарь и образы)» из прежней версии [plan.md](plan.md). Связанные документы: [plan.md](plan.md) — фазы и оценки, [mcp.md](mcp.md) — MCP.
 
 ## 1. Решение в одном абзаце
 
@@ -44,7 +44,7 @@ molo/
 ├─ go.mod                     require github.com/holtdroid/holtdroid vX.Y.Z (точный тег)
 ├─ moloid/                    публичный: фраза BIP39 → HKDF → Ed25519, bech32m molo1…, подпись запросов (импортирует molo-hub)
 ├─ hubapi/                    публичный: типы протокола Molo Hub v1 (общие с molo-hub)
-├─ cmd/molo/                  cobra: server, provider, doctor, identity (show|new|import), owner recover, dev, openapi
+├─ cmd/molo/                  cobra: server, provider, doctor, identity (show|new|import), owner recover, dev, openapi; позже node (mesh), script-host (внутренняя), vars rekey, mcp (stdio-мост)
 ├─ internal/
 │  ├─ server/                 BFF: huma UI API /api/v1, раздача web/dist, autocert/tls, rate limit
 │  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on по намерению владельца раз в 30 с с бэкоффом (есть), кэш URL агента на 2 с (есть), сон on-demand без дела: «reaper = stop» по таймауту простоя (есть); кэш устройств в sqlite, eco и расписания (позже)
@@ -53,10 +53,22 @@ molo/
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities
 │  ├─ tokens/                 MCP-токены mo_… с пресетом capabilities (есть); allowlist устройств (позже)
-│  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_skill (позже)
-│  ├─ activity/               поток активности агента (SSE) и пауза/стоп в памяти (есть); оверлей (позже)
-│  ├─ skills/                 JS-навыки (goja), секреты-дескрипторы, расписания
-│  ├─ notify/                 inbox, RFC 8291, Web Push (VAPID), UnifiedPush, клиент molo-relay
+│  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_studio (позже)
+│  ├─ activity/               поток активности агента (SSE) и пауза/стоп в памяти (есть); пауза переедет в lease, оверлей (позже)
+│  ├─ studio/                 go-git studio.git: сохранение скриптов (esbuild, линт, lock.json), виджетов, карт; история, remote
+│  ├─ scripthost/             `molo script-host`: goja, таблица API → привязки и molo.d.ts, JSON-RPC, лимиты
+│  ├─ runs/                   запуски скриптов, stage, needs_repair, дрейф, журнал
+│  ├─ tasks/                  задачи, заметки, наблюдения, ретенция
+│  ├─ vars/                   переменные и секреты (AES-GCM от sessionKey), маскирование
+│  ├─ lease/                  lease и очередь на устройство, вытеснение
+│  ├─ scheduler/              cron и refresh с одобрением по sha коммита
+│  ├─ widgets/                схема блоков, SVG-санитайзер, HTML- и PNG-рендереры, Wallet
+│  ├─ codes/                  чтение (gozxing) и генерация (boombuler) кодов, картинки из UI-дерева
+│  ├─ ai/                     адаптеры OpenAI-совместимый и Anthropic, бюджеты
+│  ├─ oauth/                  OAuth 2.1 authorization server для удалённых MCP-клиентов
+│  ├─ link/                   mesh: клиент сокета molo-link, http.RoundTripper, roster
+│  ├─ nodes/                  mesh: реестр узлов, join-строки, enrollment, `molo node`
+│  ├─ notify/                 inbox (устройства и «Agents»), RFC 8291, Web Push (VAPID), UnifiedPush, клиент molo-relay
 │  ├─ identity/               хранение Molo ID поверх moloid, MOLO_IDENTITY, импорт и слияние
 │  ├─ counters/               суточные UTC-корзины счётчиков и максимумов из hubapi
 │  ├─ hub/                    клиент molo-hub: отправка корзин, бэкофф, кэш состояния, каталога и цен; hubtest — фейковый Hub
@@ -66,6 +78,7 @@ molo/
 │  ├─ doctor/                 preflight хоста (`molo doctor`); переедет в holtdroid `doctor`, здесь останутся порты, DNS, autocert
 │  ├─ config/                 koanf: YAML + env MOLO_*
 │  └─ db/                     goose-миграции и sqlc (своя схема), Litestream через holtdroid litedb
+├─ link/                      Rust (Cargo workspace, P8): molo-link (sidecar), molo-link-ffi (uniffi для molo-apps), molo-link-relay
 ├─ web/                       React 19 + Vite + TanStack, свой дизайн «Milk & Ink», embed в бинарь
 │  └─ vendor/device-screen/   @holtdroid/device-screen из Go-модуля holtdroid (make device-screen, коммитится)
 ├─ deploy/
@@ -92,6 +105,11 @@ docker compose (deploy/compose.yaml)
 │                  holtdroid provider/docker как библиотека + Device/снапшоты/reconcile
 │                  (тот же образ molo, другая подкоманда)
 └─ на устройство:  [sing-box] ← android (holtdroid-redroid:16-lite) ← agent (holtdroid-session:vX.Y.Z)
+
+подчинённый хост (mesh, P8):
+├─ molo node       без docker.sock; пускает main только к своему провайдеру и агентам его устройств
+├─ molo provider   как на main
+└─ molo-link       Rust-sidecar (iroh), unix-сокет; есть и на main
 ```
 
 Граница безопасности та же, что в прежнем плане: код, смотрящий в интернет, не держит `docker.sock`; между `server` и `provider` — контракт Provider по HTTP (`contract.NewProviderClient`). All-in-one (`molo dev`) — только для локальной разработки, с `provider/fake` в процессе.
@@ -233,7 +251,7 @@ make web-dev     # Vite :5173 → :8080 (/api, /mcp, /d с WebSocket); экра�
 - **`MOLO_IDENTITY`** — фраза литералом или ссылка `file:/run/secrets/molo-id`, `openbao:…` через публичный `secrets`. Если задана — ключ в панели только для чтения, замок и «Set by environment», импорт и смена недоступны; «Merge another ID into this one» остаётся (ID не меняется).
 - **Импорт ключа из панели** (фраза другого сервера): по умолчанию «Merge progress» — сервер подписывает один документ слияния **обоими** ключами, hub переносит корзины, ранние даты разблокировки и месяцы подписки, старый ID становится надгробием `merged → новый`. Можно «Switch without merging»: сервер просто переходит на новый ID. Слияние необратимо, в диалоге обязательная галочка.
 - **`internal/hub`** — клиент `molo-hub` поверх `hubapi`: подписанные Ed25519 запросы (`Molo-Id`, `Molo-Timestamp`, `Molo-Signature` над методом, путём, временем и SHA-256 тела). Раз в сутки (и досрочно, когда admin открывает Achievements) уходит пакет суточных UTC-корзин со счётчиками из фиксированного списка ключей в `hubapi`: устройства созданы, устройство-дни онлайн, пересланные уведомления, запуски навыков, снапшоты, действия агента, серии аптайма. Идемпотентность по `(instance, seq)`; `instance` — случайный id установки, чтобы несколько серверов одного ID суммировались, а не перезаписывали друг друга. Никаких имён приложений, содержимого, скриншотов, IP (кроме транспортного уровня). Последний пакет виден в панели как есть («Show what was sent»).
-- **`internal/integrations`** — `MOLO_INTEGRATIONS=off` выключает все сервисы мейнтейнера: hub (статистика, каталог, достижения, атрибуция поддержки), molo-relay и проверку обновлений; `MOLO_IDENTITY` при этом игнорируется, ID не генерируется. **Web Push остаётся**: он идёт от сервера напрямую в push-сервис браузера (Mozilla, Google, Apple), а не на наши серверы; так же UnifiedPush — его дистрибьютор выбирает пользователь. Без relay push в нативные приложения есть только на Android через UnifiedPush; iOS видит уведомления лишь при открытом приложении.
+- **`internal/integrations`** — `MOLO_INTEGRATIONS=off` выключает все сервисы мейнтейнера: hub (статистика, каталог, достижения, атрибуция поддержки), molo-relay, hosted relay mesh ([mesh.md](mesh.md) §5) и проверку обновлений; `MOLO_IDENTITY` при этом игнорируется, ID не генерируется. **Web Push остаётся**: он идёт от сервера напрямую в push-сервис браузера (Mozilla, Google, Apple), а не на наши серверы; так же UnifiedPush — его дистрибьютор выбирает пользователь. Без relay push в нативные приложения есть только на Android через UnifiedPush; iOS видит уведомления лишь при открытом приложении.
 - **molo-hub — отдельный репозиторий**, не часть molo-relay: relay обещает «не знает пользователей и видит только шифротекст», а hub по определению хранит прогресс по ID и принимает webhooks merchant of record. В одном сервисе push-маршруты связались бы с Molo ID — это ломает модель угроз relay, privacy policy и минимизацию данных. Ключи тоже разные: маршруты relay подписываются отдельным случайным ключом сервера, не ключом Molo ID.
 
 ## 9. Что записать в holtdroid, когда начнётся извлечение

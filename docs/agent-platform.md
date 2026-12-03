@@ -1,0 +1,384 @@
+# Molo: платформа для внешних агентов — задачи, скрипты, виджеты, Wallet
+
+Статус: план, 2026-12-04, ничего из этого документа не реализовано. Документ закрывает требования мейнтейнера 1–4 и 6–10 от 2026-12-04; требование 5 (mesh) — в [mesh.md](mesh.md). Основа — [mcp.md](mcp.md): принципы, `molo_look`/`molo_do`, селекторы, активность, подтверждения, capabilities. Здесь — только то, что этот план **меняет** или **добавляет**; что из mcp.md он заменяет, перечислено в разделе 1 и помечено там же. Фазы и итоги — [plan.md](plan.md) §10 (P2c, P2d, P2e). Пометки: **[V]** проверено по коду или документации, **[U]** нужен спайк.
+
+## 0. Решения в одной таблице
+
+| # | Вопрос | Решение |
+|---|---|---|
+| a | Свой агент | **Встроенного LLM-агента в Molo нет и не будет.** Агенты — внешние (Claude, Codex, Cursor, любые MCP-клиенты), Molo — их инструмент. AI внутри сервера (раздел 8) — только ограниченные функции (`summarize`, `translate`, `extract`, `classify`) из скриптов, без цикла с инструментами |
+| b | Рантайм скриптов | **TypeScript → esbuild (Go API) → goja, на сервере Molo**, не в агенте устройства. Каждый запуск — подпроцесс `molo script-host` с лимитами. `.d.ts` генерируется из той же Go-таблицы привязок, что и goja |
+| c | Версии | **go-git**: репозиторий `studio.git` в каталоге данных сервера, каждое сохранение — коммит. Внешний remote — опциональное зеркало: push после коммита, pull только fast-forward |
+| d | Задачи | Задача — постоянный объект: цель, заметки, наблюдения (сохранённые ответы `molo_look`), связанные скрипты, виджеты и переменные. Для автоматизаций, которые собираются несколько дней |
+| e | Правила работы | Правила — часть API: `step({why, done, act, verify})` и линт при сохранении. Тексты правил повторяются в instructions, описании инструмента и `molo_help`, но работает только принуждение на save |
+| f | Виджеты и Wallet | Декларативная JSON-схема блоков, три рендерера: React (панель), Go `html/template` (MCP Apps, превью), Go PNG (превью, позже WidgetKit/Glance). Иконки — иконка пакета или SVG из белого списка. Ветвления в Wallet — код (`owner.choose/confirm/input`), не DSL |
+| g | Устройство на несколько исполнителей | Lease на устройство в sqlite и очередь с приоритетами: владелец > интерактивный MCP > запуск владельцем из карточки > расписание. Вытеснение кооперативное, на границе вызова; после возобновления шаг снова проверяет `done()` |
+| h | AI в сервере | Два адаптера на `net/http`: OpenAI-совместимый и Anthropic. Ключи — секреты (раздел 9), capability `ai`, бюджеты. MCP sampling не используем |
+| i | Переменные | Как в GitHub Actions: `vars` (видны) и `secrets` (маскируются), области «сервер» и «скрипт». AES-256-GCM ключом `HKDF(sessionKey, "molo-vars-at-rest")` |
+| j | Уведомления агентов | Отдельная вкладка inbox «Agents»: `molo_studio notify` и `notify()` из скриптов, с действиями (открыть карточку, запустить скрипт, открыть устройство) |
+| k | MCP UI | MCP Apps (`ui://`, `text/html;profile=mcp-app`) для виджетов, карт и загрузки QR; клиенту без MCP Apps — PNG. Для claude.ai и ChatGPT — **OAuth 2.1** в Molo |
+| l | Коды и картинки на экране | gozxing читает коды (на кропах картинок из дерева и на кадре), boombuler/barcode рисует. Ответ: формат, текст, байты, EC-уровень, версия QR, bounds |
+| m | Требование 9 | Берём дешёвое: без heads-up и шторки, без keyguard плюс свой оверлей, без диалогов «приложение остановлено» (с событием в Molo), оверлей «Агент работает» в клиенте. Подмену лаунчера и форк SystemUI не делаем ([launcher-and-calls.md](launcher-and-calls.md) §3a) |
+| n | Гайды | Раздел docs «Agents»: локальные клиенты по заголовку, claude.ai/ChatGPT по OAuth, облачные и cron-агенты по URL + токен с узким пресетом; пять примеров |
+| o | Порядок | Web и MCP первыми (P2c → P2d → P2e), нативные клиенты получают Wallet, листы `owner.*` и inbox агентов в P5/P6 |
+
+## 1. Что меняется в mcp.md
+
+| mcp.md | Было | Стало |
+|---|---|---|
+| §1, §1.3 | `molo_skill` | **`molo_studio`**: задачи, скрипты, виджеты, Wallet, переменные, `notify`, git. Инструментов по-прежнему четыре; `molo_skill` не реализован, переименование ничего не ломает |
+| §0 п. 5, §5.1 | Навык — JS-файл с YAML-шапкой | **Скрипт** — TypeScript-модуль с `export const meta = {...} satisfies Meta`; `params` типизируют аргумент `run` |
+| §5.2 | goja в агенте устройства, обратный канал агент → api по токену запуска | goja **на сервере** в подпроцессе; обратный канал не нужен (−0.5 ew). Агент holtdroid и образ сессии не меняются. API асинхронный (`await`), esbuild понижает его до ES2017 |
+| §5.3 | Секреты отдельно, ключ `env:MOLO_SECRETS_KEY` | Часть общей системы переменных (раздел 9), ключ из `sessionKey`; привязка к пакетам и хостам остаётся |
+| §5.5 | 20 последних версий в storage | git; одобрения расписаний и «всегда разрешать» привязаны к sha коммита |
+| §5.6 | Статическая проверка | Плюс линт правил работы (раздел 5) и, опционально, проверка типов |
+| §5.7 | «Один навык на устройстве, ждёт 10 минут» | Общая модель lease и очереди (раздел 7) |
+| §5.10 | QR из чата: текст или `local` через мост | Плюс загрузка через MCP App и одноразовую ссылку (раздел 11) |
+| §6.1 | `skills.run` / `skills.write` | `skills.run` остаётся; `skills.write` → `studio.write`; новые `studio.read`, `ai`, `notify`, `wallet` |
+| §3.1 | `task` — строка-баннер | `task` принимает строку (баннер, как сейчас в коде) или id `t_…` постоянной задачи (баннер — её заголовок) |
+
+Остальное в mcp.md (селекторы, `molo_do`, активность, подтверждения, список запрета, CDP и Frida) не меняется.
+
+## 2. Поверхность MCP
+
+| Инструмент | Аннотации | Что нового |
+|---|---|---|
+| `molo_look` | read-only | Действия `codes` и `images` (раздел 12). Параметр `keep: "<label>"` вместе с `task: "t_…"` сохраняет ответ в наблюдения задачи |
+| `molo_do` | destructive | Шаги `camera: {code: {format, text}}` (код рисует сервер) и `camera: {upload: "up_…"}` |
+| `molo_studio` | destructive | `task.*`, `script.*`, `widget.*`, `wallet.*`, `vars.list`, `vars.request`, `notify`, `upload.link`, `types`, `history`, `diff`, `rollback` |
+| `molo_help` | read-only | Темы `rules`, `types` (`molo.d.ts`), `widgets` (схема блоков), плейбуки `write-script`, `wallet-card`, `multi-day-task`, `repair-script` |
+
+Действия `molo_studio` и capabilities:
+
+| Действие | Аргументы | Capability |
+|---|---|---|
+| `task.list` / `task.get` | `status?` / `id` | `studio.read` |
+| `task.create` / `task.update` | `title, goal` / `id, status?, goal?` | `studio.write` |
+| `task.note` / `task.notes` / `task.clear` | `id, text, pin?` / `id` / `id, what: notes\|observations\|all, before?` | `studio.write` / `studio.read` / `studio.write` |
+| `task.observations` / `task.compare` | `id, label?, since?` / `id, a, b` | `studio.read` |
+| `script.list` / `script.get` | `find?` / `slug, rev?` | `studio.read` |
+| `script.save` | `slug, files{path: source}, note` | `studio.write` |
+| `script.run` | `slug, params?, device?, dryRun?, watch?` | `skills.run` |
+| `script.log` | `slug, run?` | `studio.read` |
+| `widget.save` / `widget.preview` / `widget.show` | `id, spec` / `id \| spec, format: html\|png, theme?` / `id` | `studio.write` / `studio.read` / `studio.read` |
+| `wallet.save` / `wallet.update` / `wallet.show` | `id, spec` / `id, patch` / `id` | `wallet` |
+| `vars.list` / `vars.request` | – / `name, kind: var\|secret, why, scope` | `studio.read` / `studio.write` |
+| `notify` | раздел 10 | `notify` |
+| `upload.link` | `purpose: code\|image, ttl?` | `studio.write` |
+| `types` | – | `studio.read` |
+| `history` / `diff` / `rollback` | `path?` / `a, b` / `path, rev` | `studio.read` / `studio.read` / `studio.write` |
+
+Пресеты токенов после изменения: **Ассистент** — как в mcp.md §6.1 плюс `studio.read`, `studio.write`, `notify`, `wallet`; **Автоматизация** (новый, для облачных и cron-агентов) — `screen`, `skills.run`, `studio.read`, `notify`, со сроком по умолчанию 90 дней; **Только смотреть** — плюс `studio.read`; **Разработчик** — всё, включая `ai` (только из web, 30 дней). `ai` в остальные пресеты не входит: текст экрана уходит третьей стороне.
+
+## 3. Рантайм скриптов на TypeScript
+
+### 3.1 Варианты
+
+| Вариант | За | Против | Решение |
+|---|---|---|---|
+| **esbuild + goja** | Чистый Go; goja уже в дереве зависимостей molo (indirect через holtdroid, #210) [V]; esbuild Go API: `api.Build` с `LoaderTS` и плагином-резолвером; опыт holtdroid (`watch`, `dismissIf`) переносится | Нет жёсткого лимита памяти в процессе — решается подпроцессом | **Да** |
+| esbuild + QuickJS на wazero (`fastschema/qjs`) | ES2023, лимиты памяти и времени в опциях | Мало релизов, форк называет проект неподдерживаемым; wasm-граница медленнее | Запасной вариант |
+| Frida JS на устройстве | Уже в образе | Root в процессе приложения, анти-Frida, нет TS-инструментов | Нет: Frida остаётся capability разработчика |
+
+### 3.2 Сохранение
+
+1. `esbuild.Build`: точка входа `main.ts`, `Format: IIFE`, `Target: ES2017`, `Bundle: true`; плагин резолвит `@scripts/<slug>` в файлы из git на текущем HEAD. Ни npm, ни `fs`, ни сети в бандле.
+2. Разбор бандла `goja/parser`; линт правил (раздел 5) и проверка `meta`: селекторы, `needs` не шире capabilities токена, имена в `secrets` и `vars`, запрет `eval`/`Function`, циклы `stage`.
+3. Проверка типов — опционально: `tsgo --noEmit` против `molo.d.ts` и `scripts.d.ts` с таймаутом 5 с, если нативный компилятор TS 7 уложится в ≈ 30 МБ образа [U, спайк в P2c]. Без него агент проверяет типы у себя: `molo_studio types` отдаёт `.d.ts` и `tsconfig.json`.
+4. Коммит в git: исходники, бандл и `lock.json` с sha импортированных скриптов.
+
+### 3.3 Запуск
+
+- Подпроцесс `molo script-host` (тот же бинарь) получает бандл и замороженный набор capabilities; говорит с сервером JSON-RPC по stdin/stdout. Каждый вызов API — RPC, сервер исполняет его как шаг активности (`actor.kind: script`) через `contract.AgentClient`, как `molo_do`.
+- Лимиты: 5 минут на запуск (до 15 через `meta.timeout`), 2 000 шагов, `GOMEMLIMIT=96MiB` плюс сторож RSS (128 МБ → kill, причина `memory_limit`), `vm.Interrupt` по таймауту, `nice`. Наружу скрипт выходит только через API: нет `fetch`, `eval`, `Function`, файлов.
+- `watch()` опрашивает `/v1/device/ui` с сервера раз в ≈ 1.5 с (дамп дерева занимает 1–2 с), а не раз в 900 мс, как в агенте holtdroid.
+- Задержка HTTP до агента на каждом шаге — та же цена, что уже принята для `molo_do`.
+
+### 3.4 Типы
+
+Каждая функция API — одна запись в Go-таблице: имя, TS-сигнатура, capability, привязка. Из неё генерируются `molo.d.ts` (с фильтром по capabilities токена) и тест, что каждая привязка в goja есть в таблице и наоборот. `molo_studio types` добавляет `scripts.d.ts` (экспорты скриптов владельца) и union имён переменных. Ресурс `molo://types/molo.d.ts` — для клиентов с Resources.
+
+### 3.5 Скрипты вызывают скрипты (треб. 1.3)
+
+- **`import { ensureLoggedIn } from "@scripts/gm-login"`** — библиотечный код, связывается при сохранении, пинится sha в `lock.json`. Конвенция: этап — идемпотентная функция `ensure*`.
+- **`await stage("gm-login", params)`** — вложенный запуск со своими `needs` и `secrets` (пересечение с правами вызывающего), своей группой в ленте и типизированным результатом. Для этапов, которые запускают и отдельно. Глубина ≤ 3, циклы ловятся при сохранении.
+
+### 3.6 API скриптов (v1)
+
+```ts
+screen.tree / find / all / exists / wait / dismissIf / tap / swipe / scroll / type / key / shot   // как mcp.md §5.2, но async
+screen.images(): ImageNode[]  ·  barcode.scan({region?}): Code[]  ·  barcode.render(code): Image
+web.*  ·  app.open / restart / clearCache  ·  camera.feed({code} | {upload} | file) / camera.off()
+step({why, done?, act, verify?, atomic?})  ·  stage(slug, params)  ·  note(text)
+vars.get(name)  ·  secret(name)              // непрозрачный дескриптор
+store.get / set                              // JSON ≤ 256 КБ на скрипт
+widget.set(id, data)  ·  wallet.update(id, patch)
+owner.choose(q, options) / owner.confirm(q) / owner.input({kind, prompt})
+notify({title, body, level, actions})  ·  ai.summarize / translate / classify / extract
+output.text / image / code / table / json   ·  params, log, sleep
+```
+
+Пример (комментарии в коде — требование 1.1, их видит владелец через `why`):
+
+```ts
+import { ensureLoggedIn } from "@scripts/gm-login"
+
+export const meta = {
+  name: "ГастроМаркет: активировать промокод",
+  icon: "svg:promo-tag", app: "com.example.gastromarket",
+  params: { code: s.string() }, needs: ["screen", "input"], secrets: ["GM_PHONE"],
+} as const satisfies Meta
+
+export async function run(p: Params<typeof meta>) {
+  // Экран промокодов доступен только после входа; этап входа идемпотентен
+  await ensureLoggedIn()
+  await step({
+    why: `Ввести промокод ${p.code} в разделе «Промокоды»`,
+    done: () => screen.exists(`text~=${p.code} >> near=text~=Активирован`),
+    act: async () => {
+      await screen.tap(["id=nav_promo", "text~=Промокоды"])
+      await screen.type(p.code, { into: "role=textbox", submit: true })
+    },
+    // «Уже использован» — тоже успех: промокод активирован раньше
+    verify: () => screen.wait(["text~=Активирован", "text~=уже использован"], { ms: 8000 }),
+  })
+}
+```
+
+## 4. Версии через go-git
+
+- Раскладка `studio.git`: `scripts/<slug>/*.ts`, `widgets/<id>.json`, `wallet/<id>.json`, `icons/<name>.svg`, `tasks/<id>/brief.md`. Заметки, наблюдения, данные виджетов и переменные — в sqlite: они растут и чистятся по ретенции.
+- Только plumbing go-git (blob/tree/commit без worktree) и `transport/ssh|http`. Автор коммита — имя токена или `owner`, сообщение — `note` из save. Откат — новый коммит.
+- **Remote** (Settings → Studio): URL плюс deploy-ключ ed25519, который генерирует сервер, или HTTPS-токен из секрета. Push после каждого коммита с повтором. Pull по кнопке или расписанию, только fast-forward; при расхождении панель показывает его, сервер ничего не сливает. Скрипт с одобренным расписанием после pull требует повторного одобрения, если изменилось содержимое по его sha.
+- `database.type: memory`: репозиторий во временном каталоге, панель пишет «Studio lives until restart»; расписания и секреты выключены, как в mcp.md §5.7.
+- go-git v5 и esbuild прогнать через оценку зависимостей перед добавлением.
+
+## 5. Задачи, заметки, наблюдения и правила работы (треб. 1.1)
+
+### 5.1 Модель
+
+```
+task         {id t_…, title ≤ 80, goal ≤ 2 КБ, status: open|paused|done, createdAt, updatedAt}
+task_link    {task, kind: script|widget|wallet|var, ref}
+task_note    {id, task, at, author: owner|<token>|<script>, text ≤ 2 КБ, pinned, deletedAt?}
+observation  {id, task, label, at, device, action, text (ответ molo_look), image? (только keepImage:true), bytes}
+```
+
+- Заметки: `task.note`, `task.notes`, `task.clear`. Удаление мягкое, 7 дней.
+- Наблюдения: `molo_look … keep:"promo-screen" task:"t_…"` сохраняет текст ответа (дерево, коды, state). Картинка — только с `keepImage: true`, и видит её только владелец в панели (в MCP не отдаётся повторно). Ретенция: 30 дней, 200 наблюдений и 20 МБ на задачу, что раньше. `task.compare` — `mcpfmt.DiffUI` между двумя наблюдениями: «как было в понедельник» против «как сейчас».
+- Точка входа агента, вернувшегося через несколько дней: `molo_look devices` и `task.list` показывают открытые задачи с последней закреплённой заметкой.
+- Маскирование секретов (раздел 9) применяется к наблюдениям до записи.
+
+### 5.2 Правила и где они звучат
+
+Правила: **комментируй, проверяй результат, будь идемпотентен, не доверяй экрану.** Повторяются в instructions сервера (≤ 600 символов), в описании `molo_studio` («скрипты без why/done/verify не сохраняются»), в `molo_help rules`, плейбуках и MCP Prompt `write-script`. Работает всегда только линт при сохранении:
+
+| Правило линта | Уровень |
+|---|---|
+| У каждого `step` непустой `why` (≥ 12 символов, не повторяет имя) | error |
+| Шаг с изменяющими вызовами (`tap`, `type`, `swipe`, `open`, `camera`, `web.click`…) без `verify` | error |
+| Такой шаг без `done` | error, если нет `// molo:non-idempotent <причина>` |
+| Изменяющий вызов вне `step` | error |
+| Секрет передан не в `type`/`fill` | error |
+| `camera.feed` без `camera.off()` в `finally` | warning |
+| Меньше 5% строк с комментариями при > 40 строках; нет комментария над `run` | warning |
+| `screen.wait` без альтернатив и без `ms`; селектор только `at=`/координаты | warning |
+
+`why` попадает в ленту активности и в отчёт `needs_repair`: комментарий становится данными для владельца.
+
+### 5.3 Идемпотентность в рантайме
+
+- `done()` вернул true — шаг пропущен со статусом `skipped: already done`.
+- После паузы или вытеснения текущий шаг начинается заново с `done()`.
+- `verify` с альтернативами: совпадение со второй («уже использован») — успех с пометкой `verified: alt`. Это и есть «промокод уже активирован — не ошибка».
+- `needs_repair` и дрейф селекторов — как в mcp.md §5.4.
+
+## 6. Виджеты, иконки, превью, Wallet (треб. 1.2, 1.4)
+
+### 6.1 Схема блоков v1
+
+`widget {id, title, icon, description, size: s|m|l, blocks[], refresh?}`. Блок — объект с одним ключом-типом:
+
+`text{md, tone}` · `stat{label, value, unit?, delta?}` · `progress{label, value, max}` · `tier{name, next?, progress?}` · `list{items[{title, subtitle?, trailing?, icon?}], max}` · `chart{kind: line|bar|spark, series[{name, points[]}]}` (≤ 3 серии, ≤ 60 точек) · `code{format, text, caption?, number?}` · `image{app: "<package>"} | {icon: "svg:<name>"}` · `button{label, run: slug, params?, confirm?}` · `row{blocks[]}` · `divider` · `updated{at, by}`.
+
+- Форматы `code`: QR, Aztec, DataMatrix, PDF417, EAN-8/13, UPC-A/E, Code39/93/128, ITF, Codabar; для QR — `ecLevel` и `version?`.
+- Значения — литералы или ссылки `{"$": "data.balance"}` на данные, которые пишет скрипт (`widget.set`). Структура — в git, данные — в sqlite, для `chart` — 90 последних точек.
+- Валидация — JSON Schema при сохранении; та же схема отдаётся в `molo_help widgets`.
+- Markdown в `text` — без ссылок, картинок и HTML: текст от агента недоверенный.
+
+### 6.2 Иконки
+
+- `app: "<pkg>"` — иконка пакета с устройства (через `apk` holtdroid и кэш); агент картинок не загружает.
+- `svg:<name>` — свой SVG из `icons/`, санитайзер по белому списку:
+  - элементы `svg, g, path, circle, rect, line, polyline, polygon, ellipse`;
+  - атрибуты `d, cx, cy, r, x, y, width, height, rx, points, transform, fill, stroke, stroke-width, stroke-linecap, stroke-linejoin, opacity, viewBox`;
+  - `fill`/`stroke` — только `currentColor`, `none` или токены палитры `--accent|--ink|--muted`;
+  - нет `style`, `href`, `<text>`, градиентов, фильтров, `on*`; `viewBox` 24×24, ≤ 4 КБ, ≤ 64 элемента.
+- SVG пересобирается из разобранного дерева, а не пропускается как есть. Это подмножество одинаково рисуют oksvg (PNG) и браузер.
+
+### 6.3 Рендереры
+
+1. **React** в web-панели: интерактив, светлая и тёмная тема из `design/STYLE.md`.
+2. **Go `html/template`**: статичный HTML с инлайн-CSS для MCP Apps и `widget.preview format:"html"`.
+3. **Go PNG**: вертикальный стек и `row`, ширина 360/720 px; текст — `x/image/font/opentype` со встроенным Onest, SVG — oksvg + rasterx (уже зависимости holtdroid), коды — boombuler/barcode, графики — линии rasterx. Без headless-браузера. Тот же рендер позже даёт картинки для WidgetKit и Glance.
+
+Дрейф рендереров ловят golden-тесты на общем наборе фикстур (HTML — снапшот, PNG — `-update`).
+
+### 6.4 Wallet
+
+Карта — виджет вида `wallet`:
+
+```json
+{"kind":"wallet","program":"ГастроМаркет","icon":{"app":"com.example.gastromarket"},
+ "fields":{"balance":{"$":"data.points"},"tier":{"$":"data.tier"},"number":{"$":"data.card"}},
+ "code":{"format":"ean13","text":{"$":"data.card"}},
+ "actions":[{"label":"Активировать акции","run":"gm-promos"},
+            {"label":"Скидка по QR","run":"gm-scan","input":{"kind":"code"}}],
+ "refresh":{"run":"gm-sync","every":"6h"}}
+```
+
+- Экран «показать на кассе»: код на весь экран, максимальная яркость, номер крупно. Код всегда **перерисован** из `{format, text}`, не скриншот.
+- `refresh` — предложение агента; включает владелец, как расписание (mcp.md §5.7). Обновление — `wallet.update(id, patch)` из скрипта.
+- Ветвления — обычный код: `owner.choose("Какой магазин?", options)`, `owner.confirm("Списать 500 баллов?")`, `owner.input({kind: "code"|"text"|"number"|"photo", prompt})`. Запрос висит листом в панели (и push'ем, когда есть P4) до 10 минут; ответ — недоверенные данные. `input.kind: "code"` в web: загрузка картинки, вставка текста или вебкамера, декодирует сервер. Отдельного DSL потоков нет.
+- **«Отсканировать QR в приложении»**: `camera.feed({code})` → сервер рисует PNG → одноразовый URL `/internal/camera/<token>` (10 минут, один получатель — агент устройства) → `SetCamera{source: "file", fileUrl, image: true}` контракта Agent [V, `contract/camera.go`]. Камера есть только на образах с camera HAL (`Camera.Available`); иначе понятная ошибка.
+
+## 7. Устройство на несколько исполнителей (треб. 1.5)
+
+```
+device_lease  {device, holder{kind: owner|mcp|run, id}, priority, since, heartbeat, atomicUntil?}
+run_queue     {id, device, script, params, priority, enqueuedAt, maxWaitUntil, state}
+```
+
+| Кто | Приоритет | Сколько держит |
+|---|---|---|
+| Владелец | 100 | Пока управляет экраном, плюс 60 с |
+| Интерактивный MCP | 50 | Вызов плюс «липкие» 120 с после последнего, чтобы расписание не вклинилось между вызовами агента |
+| Запуск владельцем из карточки или Wallet | 40 | До конца запуска |
+| Расписание, refresh, триггеры | 10 | До конца запуска |
+
+- На устройстве одновременно работает **один** исполнитель. Ожидающие запуски — FIFO внутри приоритета, ждут до `meta.maxWait` (10 минут), потом `skipped: device busy` в журнал и следующий слот.
+- **Вытеснение кооперативное.** Каждый RPC скрипта и каждый шаг `molo_do` проверяют lease; старший приоритет ставит младшего на паузу на границе вызова. Исключение — `step({atomic: true})` не дольше 30 с (ввод кода, оплата). MCP-агент получает `preempted_by_owner` или `device_busy` с `retryAfterMs` и описанием, кто занял устройство.
+- **Владелец:** «Пауза очереди» на устройство и глобально (новое не стартует, текущее на паузе); «Перехватить» — lease без таймера; «Вернуть» — `released_by_owner` и сводка действий владельца без текста. Присутствие без кнопок: прокси `/d/{id}/agent/*` видит управляющие фреймы scrcpy от браузера, любой продлевает lease владельца — это же «прерывание касанием» из mcp.md §3.4.
+- **Связь с кодом.** Сейчас `POST /api/v1/devices/{id}/agent-control {pause|resume|stop}` и флаг в памяти (`internal/activity`, [server.md](server.md) «MCP»). Флаг переезжает в `device_lease` (переживает рестарт), маршрут остаётся, добавляются `takeover`, `release`, `queue.pause`, `queue.resume`. Планировщик cron (5 полей, минимум 15 минут) с одобрением по sha живёт здесь же, в `internal/scheduler`.
+
+## 8. AI внутри сервера (треб. 2)
+
+- Провайдеры в Settings → AI: `{name, kind: openai|anthropic, baseUrl, model, keySecret, pricePerMTok?}`. Покрывает OpenAI, OpenRouter, Ollama, vLLM, LM Studio, Groq и Anthropic.
+- Два адаптера на `net/http` (как OpenBao в holtdroid #12): `chat/completions` с `response_format: json_schema` и Messages API со схемой через принудительный tool. SDK не тянем.
+- API скриптов: `ai.summarize(text, {lang?, maxWords?})`, `ai.translate(text, to)`, `ai.classify(text, labels)`, `ai.extract(textOrImage, s.object({...}))` — типизированный JSON через `Infer<>`.
+- Безопасность: `ai` в `needs`, одобряется вместе с расписанием (текст экрана уходит третьей стороне). Значения секретов вырезаются из промпта. Ответ модели — недоверенные данные: не передаётся в `stage`/`run` как slug, помечен в ленте.
+- Бюджеты: месячный лимит токенов и стоимости на скрипт и на сервер, таймаут 30 с, таблица `ai_usage`, ошибка `ai_budget`.
+- Без провайдера всё остальное работает; `ai.*` возвращает `ai_unconfigured`.
+
+## 9. Переменные и секреты (треб. 8)
+
+- `vars` — видимые значения (id магазина, город), читаются через MCP. `secrets` — запись только в web, агент видит имена.
+- Области: `server` и `script` (перекрывает). Имена `[A-Z][A-Z0-9_]*`.
+- Хранение: таблица `variables {scope, name, kind, ciphertext, keyId, updatedAt}`, AES-256-GCM ключом `HKDF(sessionKey, "molo-vars-at-rest")`; `molo vars rekey` для смены `sessionKey`. Та же схема, что у фразы Molo ID ([server.md](server.md) «Molo ID»). С `memory` секреты выключены.
+- Маскирование: точное значение, base64, URL-кодировка и hex вырезаются из деревьев, DOM, логов, `output`, `notify`, промптов AI и наблюдений. Привязка секретов к пакетам и хостам — mcp.md §5.3.
+- `vars.request {name, kind, why, scope}` — карточка владельцу с полем ввода. Агент значений не создаёт.
+- В скриптах: `vars.get("CITY")`, `secret("GM_PHONE")`.
+
+## 10. Уведомления от агентов (треб. 6)
+
+- `molo_studio notify {title ≤ 80, body ≤ 1 КБ (md без ссылок и картинок), level: info|success|warning|action, task?, card?, actions[]: open-card|run-script|open-device|open-task}`; `notify()` в скриптах — та же форма.
+- Хранение: `agent_notifications`, 90 дней, вкладка «Agents» в inbox рядом с уведомлениями устройств; отправитель — имя токена или скрипта с иконкой.
+- Доставка: SSE в панель сразу (P2d); Web Push и relay — когда есть P4 (шифротекст ≤ 2.9 КБ, только текст и id).
+- Лимиты: 10 в час на отправителя, `action` — 5 за 10 минут; владелец глушит отправителя.
+
+## 11. MCP UI, QR из чата, подключение веб-клиентов (треб. 3)
+
+- **MCP Apps.** У `widget.show`, `wallet.show`, `task.show` — `_meta.ui.resourceUri = "ui://molo/widget/<id>"`, ресурс — HTML из Go-рендерера (`text/html;profile=mcp-app`). Claude поддерживает MCP Apps с января 2026, остальные клиенты — по матрице [V, блог MCP]; у ChatGPT свой `text/html+skybridge` [U, спайк]. Клиенту без MCP Apps — PNG как `ImageContent` и текстовая сводка. Кнопки в приложении вызывают `tools/call` через мост хоста; подтверждение спрашивает хост.
+- **QR из чата** (LLM не отдаёт байты картинки и ненадёжно читает QR):
+  1. MCP App «Scan in app» с drop-зоной: в HTML ресурса одноразовый upload-токен (10 минут, одна загрузка, выдан при авторизованном `resources/read`); `connectDomains` в CSP — только origin Molo. Сервер декодирует → `up_…` → `molo_do camera:{upload:"up_…"}` подаёт **перерисованный** код.
+  2. `molo_studio upload.link` — короткая ссылка, владелец открывает её на телефоне и загружает картинку или сканирует камерой.
+  3. Текст кода, если пользователь его вставил, и `local:` у stdio-моста.
+- **OAuth 2.1.** Удалённые коннекторы claude.ai и ChatGPT ждут OAuth, а не статический `Authorization` [U, перепроверить]. Molo — свой authorization server по MCP auth spec: `/.well-known/oauth-protected-resource` и `oauth-authorization-server`, Client ID Metadata Documents и DCR, PKCE, вход владельца passkey'ем, экран согласия с пресетом, устройствами и сроком. Токены видны в Settings → MCP access рядом с `mo_…`. «Разработчик» через OAuth не выдаётся.
+
+## 12. Коды и картинки на экране (треб. 10)
+
+- **`molo_look images`**: из дерева — `ImageView`, `ImageButton`, `*Image*` и пустые листья площадью ≥ 2% экрана; выдача — `eN`, bounds, desc; в дереве такие узлы помечены `[img 540×540]`. Compose и Flutter часто не дают классов — тогда честное «нет данных» и совет взять `screen`. Стоит почти ничего: дерево уже есть.
+- **`molo_look codes {region?}`** и `barcode.scan()`: один скриншот, кропы `images` (+8%) и весь кадр; gozxing `MultiFormatReader` с `TRY_HARDER`, для нескольких QR — `QRCodeMultiReader`. Бюджет ≤ 8 кропов и ≤ 1.5 с CPU, лимит как у скриншотов.
+- Ответ: `[{format, text (untrusted), bytesB64?, ecLevel?, version?, bounds, node?}]`; версия QR — из размерности матрицы. Агент перерисовывает код в виджет или карту.
+- gozxing не читает PDF417 [V, README]; рисует PDF417 и Aztec boombuler/barcode. Чтение PDF417 — `ericlevine/zxinggo` [U] или v2.
+
+## 13. Требование 9
+
+| Идея | Решение | ew |
+|---|---|---|
+| Не показывать системные уведомления, показывать свои с историей | Да: `statusbar-expansion` и `heads_up_notifications_enabled 0` (уже в launcher-and-calls §3), inbox и «Только в шторке Molo» — P4; дизайн истории — в шторке устройства | 0.5 (P3) |
+| Свой экран блокировки | Да: `locksettings set-disabled true` в госте; «заблокировано/спит» рисует клиент поверх стрима (eco/sleep, опционально PIN Molo) | 0.5 (P3) |
+| Свой лаунчер для агентов, пользователь видит наш оверлей | Лаунчер-подмену **не делаем**. Задачу решает оверлей «Agent is working» в клиенте: размытый стрим, лента шагов, «Перехватить»; переключатель «показывать экран» | 1 (P2d, web) |
+| «Приложение остановлено», ANR | Да: `hide_error_dialogs` / `show_first_crash_dialog` [U, спайк на 16]; падение — из logcat crash → уведомление Molo, событие агенту и `needs_repair` | 0.5 + спайк (P3) |
+| Диалоги разрешений, share sheet | Нет (mainline); политика автогранта | — |
+
+## 14. Гайды для пользователей (треб. 7)
+
+Раздел docs «Agents», на плейсхолдерах `molo.example.dev`:
+
+1. **Токены и пресеты**: что выдавать себе, облачному агенту и cron. Облачным — «Автоматизация» со сроком; права на изменения — отдельный токен.
+2. **Claude Code**: `claude mcp add --transport http molo https://molo.example.dev/mcp --header "Authorization: Bearer $MOLO_TOKEN"`; stdio-мост `molo mcp`. Claude Desktop и claude.ai — коннектор по URL с OAuth.
+3. **Cursor, VS Code** (`mcp.json` с `headers`), **Codex CLI** (`config.toml`, `[mcp_servers.molo]` с `url` и переменной токена [U, сверить имя ключа]).
+4. **ChatGPT**: коннектор в developer mode, OAuth.
+5. **Облачные и фоновые агенты** (Claude Code on the web и scheduled tasks, Codex cloud, GitHub Actions, cron с `claude -p`): `.mcp.json` в репозитории с `${MOLO_TOKEN}`, секрет в окружении, домен в network allowlist. Совет: облачный агент пишет и чинит скрипты, регулярный запуск — расписание Molo, а не LLM каждый раз.
+6. **Примеры** с промптом и ожидаемыми вызовами: «каждый понедельник активируй акции и обнови карту»; «вот QR из письма, отсканируй в приложении магазина»; «собери программы лояльности в Wallet» (многодневная задача с заметками); «каждое утро — сводка непрочитанного на русском» (`ai.*` + `notify`); «почини сломавшийся скрипт» (`needs_repair` → `task.compare` → новая версия).
+
+## 15. Раскладка в коде
+
+Новые пакеты (общая раскладка — [architecture.md](architecture.md) §3); `internal/skills` из прежней раскладки заменяют `studio` и `scripthost`:
+
+| Пакет | Что |
+|---|---|
+| `internal/studio` | go-git хранилище, сохранение (esbuild, линт, `lock.json`), история, remote |
+| `internal/scripthost` | `molo script-host`: goja, таблица API → привязки и `molo.d.ts`, JSON-RPC, лимиты |
+| `internal/runs` | запуски, `stage`, `needs_repair`, дрейф, журнал |
+| `internal/tasks` | задачи, заметки, наблюдения, ретенция |
+| `internal/vars` | переменные и секреты, шифрование, маскирование |
+| `internal/lease` | lease, очередь, вытеснение; заменяет флаг паузы в `internal/activity` |
+| `internal/scheduler` | cron и refresh с одобрением по sha |
+| `internal/widgets` | схема, валидация, SVG-санитайзер, HTML- и PNG-рендереры, Wallet |
+| `internal/codes` | чтение и генерация баркодов, `images` из дерева |
+| `internal/ai` | адаптеры провайдеров, бюджеты |
+| `internal/oauth` | authorization server для MCP |
+| `internal/notify` | (уже в плане) плюс `agent_notifications` |
+
+Новые подкоманды: `molo script-host` (внутренняя), `molo vars rekey`. Новые таблицы — append-only миграциями goose.
+
+## 16. Фазы и оценки
+
+| Фаза | Состав | ew | Web/MCP или клиенты |
+|---|---|---|---|
+| **P2c. Ядро платформы** | Переменные и секреты; go-git; рантайм TS (esbuild, script-host, лимиты, таблица API, `import`/`stage`); `molo_studio script.*`, линт, `step`, `needs_repair`; задачи, заметки, наблюдения, `keep`; lease, очередь, вытеснение, перенос `agent-control`, планировщик; коды и картинки (`codes`, `images`, `barcode.*`, `camera.feed({code})`, загрузки `up_…`); OAuth 2.1 и гайды | 11.5–13.5 | web + MCP |
+| **P2d. Виджеты и Wallet** | Схема, три рендерера, SVG, иконки пакетов, `widget.preview`; карты, экран «на кассе», `owner.*`, refresh; уведомления агентов (inbox и SSE); оверлей «Agent is working» в web; MCP Apps, PNG-фолбэк, drop-зона | 7.5–8 | web + MCP |
+| **P2e. AI в сервере** | Провайдеры, два адаптера, `ai.*` со схемами, бюджеты | 1.5 | web + скрипты |
+| Требование 9 | Heads-up, keyguard, диалоги ошибок | 1.5 | P3 (гость) |
+| Нативные клиенты | Wallet и экран «на кассе», листы `owner.*`, inbox агентов, PNG-превью в WidgetKit/Glance | +2 Android (P5), +2 iOS (P6) | клиенты |
+
+Итого сервер и web — **≈ 20.5–23 ew**. Это поглощает из прежнего плана навыки из P2b (рантайм, обратный канал, версии, починка, секреты, баркоды) и агентскую часть P4 (планировщик, `notify`). P2b остаётся с Frida и WebView, подтверждениями, списком запрета и capabilities (≈ 3.5–4 ew).
+
+**Порядок:** P2c → P2d → P2e. P2c и lease — фундамент: всё остальное — скрипты, которые делят устройство; коды нужны карточкам. OAuth можно поднять раньше, если claude.ai и ChatGPT нужны сразу: он не зависит от остального. AI — последним: без него всё работает, а с ним растёт поверхность утечки. Web Push из P4 нужен P2d только для доставки на телефон; без него — inbox и SSE.
+
+## 17. Риски
+
+1. goja без жёсткого лимита памяти — закрыт подпроцессом; запасной вариант QuickJS/wazero.
+2. PDF417 на чтение.
+3. MCP Apps в ChatGPT (свой MIME) и OAuth у claude.ai/ChatGPT — без OAuth веб-клиенты не подключатся.
+4. Три рендерера виджетов дрейфуют — golden-фикстуры.
+5. Задержка шагов скрипта через HTTP до агента; `watch` реже, чем в holtdroid.
+6. Линт правил — эвристика: агент может написать формальный `why`. Владелец видит `why` в ленте и первом прогоне (`watch: true`).
+
+## 18. Записи для решений
+
+1. Встроенного LLM-агента нет; агенты внешние через MCP; AI в сервере — только ограниченные функции.
+2. Скрипты на сервере Molo: TypeScript → esbuild → goja в подпроцессе; обратный канал агент → api из mcp.md §5.2 отменён.
+3. Версии — встроенный go-git, remote — зеркало, pull только fast-forward, одобрения по sha.
+4. Правила работы — API (`why/done/verify`) и линт на save.
+5. `molo_skill` → `molo_studio`; инструментов четыре.
+6. Виджеты — JSON-схема с тремя рендерерами и SVG из белого списка; ветвления Wallet — код с `owner.*`.
+7. Lease и очередь на устройство, кооперативное вытеснение, приоритет владельца.
+8. AI — два адаптера на `net/http`, capability `ai`, бюджеты, без sampling.
+9. Переменные по образцу GitHub Actions, ключ из `sessionKey`.
+10. MCP Apps для показа и загрузки; OAuth 2.1 authorization server в Molo.
+11. Требование 9 — только дешёвые части; подмена лаунчера отклонена.
+
+Источники: [MCP Apps SEP-1865](https://modelcontextprotocol.io/seps/1865-mcp-apps-interactive-user-interfaces-for-mcp), [блог MCP о запуске MCP Apps](https://blog.modelcontextprotocol.io/posts/2026-01-26-mcp-apps/), [makiuchi-d/gozxing](https://github.com/makiuchi-d/gozxing), [ericlevine/zxinggo](https://pkg.go.dev/github.com/ericlevine/zxinggo), [fastschema/qjs](https://github.com/fastschema/qjs). Локально: holtdroid `contract/camera.go`, `contract/scripts.go`, `contract/types.go` (`UINode`), `agentproxy/agentproxy.go`.

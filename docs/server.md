@@ -302,6 +302,7 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 - `doctor` как публичная библиотека holtdroid (сейчас — `internal/doctor` в molo), проверка DNS-записи домена autocert, reflink и systemd-юнит, запускающий `doctor` при загрузке.
 - Установщик не ставит Docker и модули ядра сам, не настраивает файрвол; DNS-01 и wildcard-сертификаты; `X-Forwarded-Proto`/`Forwarded` не читаются (схема — из `publicUrl`).
 - Приложения: подписи в списке для сборок, поставленных не через панель, установка из нескольких файлов (split APK, `.apks`/`.xapk`), очистка данных, событие установки в ленте активности.
-- MCP за пределами MVP: `molo_skill`, подтверждения, список запрета, веб/CDP, capabilities кроме `screen` и `input`, журнал активности в sqlite, stdio-мост.
+- MCP за пределами MVP: `molo_studio` и вся платформа агентов ([agent-platform.md](agent-platform.md)), подтверждения, список запрета, веб/CDP, capabilities кроме `screen` и `input`, журнал активности в sqlite, stdio-мост.
 - Слияние ID в Hub (`POST /v1/merges`), удаление и экспорт данных в Hub, relay, проверка обновлений; счётчики уведомлений, экрана, MCP и навыков — вместе с этими функциями.
+- Mesh: `molo node`, подчинённые узлы, `molo-link` ([mesh.md](mesh.md)).
 - Litestream, pairing; подписанные теги образа (cosign) и проверка обновлений.
