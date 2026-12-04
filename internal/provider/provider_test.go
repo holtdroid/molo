@@ -5,6 +5,9 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/holtdroid/holtdroid/contract"
+	dockerprovider "github.com/holtdroid/holtdroid/provider/docker"
 )
 
 func TestDockerConfig(t *testing.T) {
@@ -30,7 +33,7 @@ func TestDockerConfig(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			cfg, err := DockerConfig(":8081", tt.raw)
+			cfg, err := DockerConfig(":8081", tt.raw, contract.HostInfo{})
 			if tt.ok {
 				if s, err := cfg.Redroid.Screen(""); err != nil || s != Screen {
 					t.Fatalf("default screen %+v, %v", s, err)
@@ -50,6 +53,38 @@ func TestDockerConfig(t *testing.T) {
 			}
 			if tt.check != nil {
 				tt.check(t, cfg.Image, cfg.Slots, cfg.StateFile)
+			}
+		})
+	}
+}
+
+func TestDockerConfigSwap(t *testing.T) {
+	zram := contract.HostInfo{SwapTotal: 2 << 30, Zram: 2 << 30}
+	disk := contract.HostInfo{SwapTotal: 2 << 30}
+	tests := []struct {
+		name string
+		raw  map[string]any
+		host contract.HostInfo
+		want string
+	}{
+		{"zram", nil, zram, "3Gi"},
+		{"zram with own memory", map[string]any{"resources": map[string]any{"limits": map[string]any{"memory": "2Gi"}}}, zram, "2Gi"},
+		{"zram with own swap", map[string]any{"resources": map[string]any{"limits": map[string]any{"swap": "1Gi"}}}, zram, "1Gi"},
+		{"zram with swap off", map[string]any{"resources": map[string]any{"limits": map[string]any{"swap": "0"}}}, zram, "0"},
+		{"disk swap only", nil, disk, ""},
+		{"no swap", nil, contract.HostInfo{}, ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cfg, err := DockerConfig(":8081", tt.raw, tt.host)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := cfg.Resources.Limits["swap"]; got != tt.want {
+				t.Fatalf("swap = %q, want %q", got, tt.want)
+			}
+			if d := dockerprovider.DefaultConfig(); d.Resources.Limits["swap"] != "" {
+				t.Fatalf("holtdroid's defaults changed: %v", d.Resources.Limits)
 			}
 		})
 	}

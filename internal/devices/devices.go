@@ -307,7 +307,7 @@ func (c *Client) Create(ctx context.Context, spec Spec) (Device, error) {
 	id := newID()
 	d, err := c.p.PutDevice(ctx, id, withEconomy(contract.DeviceSpec{
 		Name: spec.Name, Owner: Owner, Mode: contract.DeviceMode(spec.Mode), Android: android, Screen: c.opts.Screen,
-	}, economy))
+	}, economy, c.zram(ctx)))
 	if err != nil {
 		return Device{}, providerError(err)
 	}

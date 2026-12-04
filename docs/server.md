@@ -57,7 +57,7 @@
 | `agent.secret` (`MOLO_AGENT__SECRET`) | — | Только для профиля compose `agent`: общий с `molo-agentd` секрет (≥ 32 символов, литерал или ссылка). Задан — режим `manual`, панель не запускает контейнер |
 | `agent.fake` | `false` | Бэкенд `fake` для тестов и e2e |
 | `provider.agent.image` (`MOLO_PROVIDER__AGENT__IMAGE`) | `ghcr.io/holtdroid/molo-agent:<версия>` | Образ контейнера агента для `molo provider`. Остальные `provider.agent.*`: `name` (`molo-agent`), `network` (`molo-agent`, должна существовать), `volume` (`molo-agent-home`), `proxy` (`server:3128`), `memoryMb` (`MOLO_PROVIDER__AGENT__MEMORYMB`, 1024, от 256 до 16384), `cpus` (1.0), `fake` |
-| `provider.docker.*` | `provider/docker` holtdroid | Его `Config`, ключи без учёта регистра: `slots` (2), `network`, `host`, `image` (`SessionImage` — образ `holtdroid-session` того же коммита, что в `go.mod`), `stateFile`, `redroid`, `resources`, `vpn`… Неизвестный ключ — ошибка |
+| `provider.docker.*` | `provider/docker` holtdroid | Его `Config`, ключи без учёта регистра: `slots` (2), `network`, `host`, `image` (`SessionImage` — образ `holtdroid-session` того же коммита, что в `go.mod`), `stateFile`, `redroid`, `resources`, `vpn`… Неизвестный ключ — ошибка. Если на хосте есть zram (`/proc/swaps`) и `resources.limits.swap` не задан, `molo provider` ставит его равным `resources.limits.memory` (3Gi). Эконом-устройства на таком хосте получают свои `resources.memory` и `resources.swap` по 1536Mi; эти значения записываются в устройство при создании или переключении эконом-режима, и `swap: 0` провайдера на них не действует. Дисковый swap без zram ничего не включает |
 
 Ссылки (`sessionKey`, `identity`, секреты `provider.docker.vpn`) разрешает публичный пакет `secrets` holtdroid; литерал без схемы — само значение, пустой секрет — ошибка.
 
@@ -548,7 +548,7 @@ docker compose exec server molo owner setup-link
 | `btrfs` | — | нет модуля btrfs (будущие sparse-образы устройств) |
 | `steal` | — | больше 10% CPU с загрузки украдено гипервизором |
 | `memory` | меньше 2 GB всего | доступно меньше 1 GB на устройство + 1 GB |
-| `swap` | — | памяти меньше 1 GB + 2 GB на устройство, а swap нет или он только на диске без zram (`fix:` — `systemd-zram-generator`, см. [low-memory.md](low-memory.md)) |
+| `swap` | — | памяти меньше 1 GB + 2 GB на устройство, а swap нет или он только на диске без zram; OK с zram — тогда устройства уходят в swap (`fix:` — `systemd-zram-generator`, см. [low-memory.md](low-memory.md)) |
 | `disk` | меньше 4 GB свободно на `/var/lib/docker` (или `/`) — столько занимают образы | меньше 4 GB + 2 GB на устройство |
 | `docker` | сокет (`DOCKER_HOST=unix://…` или `/var/run/docker.sock`) недоступен или Docker API ниже 1.44 (Docker 25) | — |
 | `ports` | — | 80 или 443 заняты |
@@ -584,7 +584,7 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 
 ## Эконом-режим
 
-У каждого устройства есть `economy` (в ответе всегда, `false` по умолчанию на больших серверах). Включённый режим даёт контейнеру Android лимит памяти `1536Mi` (`DeviceSpec.resources.memory` у провайдера, поэтому настройка живёт в спеке устройства и применяется со следующего запуска) и выключает системные анимации (`animationScale: 0` через `PUT /v1/device` агента; цикл reconcile ставит его один раз на каждый запуск, переключатель — сразу).
+У каждого устройства есть `economy` (в ответе всегда, `false` по умолчанию на больших серверах). Включённый режим даёт контейнеру Android лимит памяти `1536Mi` (`DeviceSpec.resources.memory` у провайдера, поэтому настройка живёт в спеке устройства и применяется со следующего запуска), на хосте с zram — ещё столько же swap (`resources.swap: 1536Mi`), и выключает системные анимации (`animationScale: 0` через `PUT /v1/device` агента; цикл reconcile ставит его один раз на каждый запуск, переключатель — сразу).
 
 Сервер считается слабым (`settings.devices.constrained` и `constrainedReason`, функция `devices.Constrained`), если памяти хоста меньше 2.5 GiB на слот провайдера или у него не больше двух ядер; новые устройства там создаются с эконом-режимом, и галочка в диалоге стоит по умолчанию.
 

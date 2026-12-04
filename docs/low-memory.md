@@ -1,19 +1,19 @@
 # Слабые серверы: сжатие памяти и swap
 
-Статус: заметка для будущего гайда «Molo на слабом железе», 2026-12-04. Сделано только предупреждение `swap` в `molo doctor`; swap для устройств ещё нет. Связано: [install.md](install.md), эконом-режим устройств (`internal/devices/economy.go`).
+Статус: заметка для будущего гайда «Molo на слабом железе», 2026-12-04. Сделано: swap для контейнера Android в holtdroid (решения #240 и #241), swap для устройств Molo на хостах с zram и проверка `swap` в `molo doctor`. Не сделаны гайд для хоста и замеры. Связано: [install.md](install.md), эконом-режим устройств (`internal/devices/economy.go`).
 
 ## Идея
 
 На VPS с 2–4 ГБ памяти добавить сжатие памяти (zram) и несколько ГБ swap на диске, чтобы Android и сервер Molo помещались с запасом. Android на телефонах и так живёт на zram, и анонимная память его процессов хорошо сжимается.
 
-## Что мешает сейчас [V]
+## Что мешало [V]
 
-holtdroid `provider/docker` создаёт контейнеры Android и агента с `MemorySwap` равным `Memory` (`androidHostConfig` и конфиг агента в `provider/docker/docker.go`). Так Docker запрещает контейнеру swap. Swap или zram на хосте помогают только процессам вне лимитов (серверу Molo, провайдеру, системе), а память Android в swap не уходит никогда: при лимите он упирается в OOM контейнера, как в эконом-режиме с 1.5 ГиБ.
+До holtdroid `35aeb990` `provider/docker` создавал контейнеры Android и агента с `MemorySwap` равным `Memory` (`androidHostConfig` и конфиг агента в `provider/docker/docker.go`). Так Docker запрещал контейнеру swap, и Android при лимите упирался в OOM контейнера. Контейнер агента swap не использует и сейчас.
 
 ## Что нужно сделать
 
-1. **holtdroid, `provider/docker`:** настройка swap для контейнера Android, например `redroid.swap` (`0` — как сейчас, `-1` — без ограничения, размер — `MemorySwap = Memory + swap`), плюс `MemorySwappiness` по желанию. Изменение публичного пакета: запись в `CHANGELOG.md` и решение в holtdroid `design/decisions.md`.
-2. **Molo:** включать swap для устройств, когда на хосте есть swap или zram, и эконом-режим (`devices.Constrained`) учитывает его при оценке сервера. Готово: `doctor` показывает swap и zram и предлагает zram на слабом сервере (проверка `swap`).
+1. **holtdroid, `provider/docker` (готово):** `resources.limits.swap` провайдера и `resources.swap` устройства (`MemorySwap = Memory + swap`, `0` — без swap), swap и zram хоста в `HostInfo`, расход swap устройства в метриках агента, предупреждение, если Docker не умеет ограничивать swap.
+2. **Molo (готово, кроме оценки сервера):** на хосте с zram `molo provider` ставит swap устройств равным `resources.limits.memory` (3Gi), если `provider.docker.resources.limits.swap` не задан, а эконом-устройства получают свой swap 1536Mi, как и память; на дисковом swap не включает. `doctor` показывает swap и zram и предлагает zram на слабом сервере. Эконом-режим (`devices.Constrained`) swap пока не учитывает.
 3. **Гайд для хоста** (Ubuntu/Debian):
    - zram: `zram-tools` или `systemd-zram-generator`, `zstd`, размер около 50–100% RAM, приоритет выше дискового swap;
    - swap-файл на 2–4 ГБ как запасной слой (`fallocate`, `mkswap`, `/etc/fstab`), `vm.swappiness` повыше для zram (100–180 на ядрах 5.8+);

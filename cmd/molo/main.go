@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/holtdroid/holtdroid/hostinfo"
 	"github.com/spf13/cobra"
 
 	"github.com/holtdroid/molo/internal/config"
@@ -207,7 +208,7 @@ func providerCmd(c *common) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			dcfg, err := provider.DockerConfig(cfg.Provider.Listen, cfg.Provider.Docker)
+			dcfg, err := provider.DockerConfig(cfg.Provider.Listen, cfg.Provider.Docker, hostinfo.Read(os.DirFS("/")))
 			if err != nil {
 				return err
 			}
@@ -217,7 +218,7 @@ func providerCmd(c *common) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			slog.Info("molo provider listening", "addr", dcfg.Listen, "image", dcfg.Image, "slots", dcfg.Slots)
+			slog.Info("molo provider listening", "addr", dcfg.Listen, "image", dcfg.Image, "slots", dcfg.Slots, "swap", dcfg.Resources.Limits["swap"])
 			return listenAndServe(cmd.Context(), &http.Server{Addr: dcfg.Listen, Handler: h, ReadHeaderTimeout: 10 * time.Second})
 		},
 	}

@@ -62,21 +62,34 @@ func economyOn(spec contract.DeviceSpec) bool {
 	return spec.Resources != nil && spec.Resources.Memory == EconomyMemory
 }
 
-func withEconomy(spec contract.DeviceSpec, on bool) contract.DeviceSpec {
+func withEconomy(spec contract.DeviceSpec, on, zram bool) contract.DeviceSpec {
 	switch {
 	case on:
 		r := contract.DeviceResources{Memory: EconomyMemory}
+		if zram {
+			r.Swap = EconomyMemory
+		}
 		if spec.Resources != nil {
 			r.CPU = spec.Resources.CPU
 		}
 		spec.Resources = &r
 	case economyOn(spec):
-		spec.Resources.Memory = ""
-		if spec.Resources.CPU == "" {
+		r := *spec.Resources
+		r.Memory = ""
+		if r.Swap == EconomyMemory {
+			r.Swap = ""
+		}
+		spec.Resources = &r
+		if r == (contract.DeviceResources{}) {
 			spec.Resources = nil
 		}
 	}
 	return spec
+}
+
+func (c *Client) zram(ctx context.Context) bool {
+	host, _, err := c.Host(ctx)
+	return err == nil && host.Zram > 0
 }
 
 // SetEconomy turns economy mode on or off: the memory limit applies from the
@@ -90,7 +103,7 @@ func (c *Client) SetEconomy(ctx context.Context, id string, on bool) (Device, er
 		return Device{}, err
 	}
 	if economyOn(d.DeviceSpec) != on {
-		if d, err = c.p.PutDevice(ctx, id, withEconomy(d.DeviceSpec, on)); err != nil {
+		if d, err = c.p.PutDevice(ctx, id, withEconomy(d.DeviceSpec, on, c.zram(ctx))); err != nil {
 			return Device{}, providerError(err)
 		}
 	}

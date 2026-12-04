@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"slices"
@@ -23,7 +24,7 @@ import (
 )
 
 // SessionImage is the agent image of the holtdroid commit pinned in go.mod.
-const SessionImage = "ghcr.io/holtdroid/holtdroid-session:3c207ae7671904f2c4d0e222115fc227418143e9"
+const SessionImage = "ghcr.io/holtdroid/holtdroid-session:e79eced200534c03d37d308f5bedf894dcc13509"
 
 // Screen is the default screen of Molo's devices: 1x density, so px are dp,
 // and 16:9, which leaves a phone's browser room for controls around it.
@@ -35,8 +36,10 @@ var Screen = contract.Display{ID: "molo", Label: "Molo 16:9", Like: "360×640 dp
 const BarsArg = "androidboot.holtdroid_bars=minimal"
 
 // DockerConfig is holtdroid's provider/docker configuration with Molo's
-// defaults, overridden by the provider.docker keys.
-func DockerConfig(listen string, raw map[string]any) (dockerprovider.Config, error) {
+// defaults, overridden by the provider.docker keys. On a host with zram,
+// devices may swap as much as their memory limit unless resources.limits.swap
+// is set.
+func DockerConfig(listen string, raw map[string]any, host contract.HostInfo) (dockerprovider.Config, error) {
 	cfg := dockerprovider.DefaultConfig()
 	cfg.Image = SessionImage
 	cfg.HostName = "molo"
@@ -60,6 +63,10 @@ func DockerConfig(listen string, raw map[string]any) (dockerprovider.Config, err
 	}
 	if !slices.Contains(cfg.Redroid.Args, BarsArg) {
 		cfg.Redroid.Args = append(cfg.Redroid.Args, BarsArg)
+	}
+	if _, set := cfg.Resources.Limits["swap"]; !set && host.Zram > 0 && cfg.Resources.Limits["memory"] != "" {
+		cfg.Resources.Limits = maps.Clone(cfg.Resources.Limits)
+		cfg.Resources.Limits["swap"] = cfg.Resources.Limits["memory"]
 	}
 	cfg.Listen = listen
 	return cfg, cfg.Validate()
