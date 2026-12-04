@@ -8,6 +8,7 @@ import { ApiError } from "@/api"
 import { keys } from "@/api/queries"
 import { AppShell } from "@/components/app-shell"
 import { AuthGate } from "@/components/auth-gate"
+import { MotionProvider } from "@/components/motion"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { AchievementsPage } from "@/pages/achievements"
@@ -177,12 +178,14 @@ if (!root) throw new Error("#root is missing")
 createRoot(root).render(
   <StrictMode>
     <ThemeProvider attribute="class" forcedTheme="light" enableSystem={false}>
-      <QueryClientProvider client={queryClient}>
-        <TooltipProvider>
-          <RouterProvider router={router} />
-          <Toaster />
-        </TooltipProvider>
-      </QueryClientProvider>
+      <MotionProvider>
+        <QueryClientProvider client={queryClient}>
+          <TooltipProvider>
+            <RouterProvider router={router} />
+            <Toaster />
+          </TooltipProvider>
+        </QueryClientProvider>
+      </MotionProvider>
     </ThemeProvider>
   </StrictMode>,
 )

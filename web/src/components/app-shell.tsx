@@ -1,4 +1,4 @@
-import { Link, useMatchRoute } from "@tanstack/react-router"
+import { Link, useMatchRoute, useRouterState } from "@tanstack/react-router"
 import {
   ActivityIcon,
   CalendarClockIcon,
@@ -18,6 +18,7 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 import { icon } from "@/components/kit"
+import { Indicator, IndicatorGroup, Pop, RouteTransition, Tick, routeKey } from "@/components/motion"
 import { Wordmark } from "@/components/molo"
 import {
   useAchievements,
@@ -47,7 +48,7 @@ type NavTo =
   | "/support"
 
 const item =
-  "flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium text-foreground no-underline hover:bg-surface-2 hover:text-foreground data-[status=active]:bg-primary-soft data-[status=active]:font-semibold data-[status=active]:text-primary"
+  "flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium text-foreground no-underline hover:bg-surface-2 hover:text-foreground relative isolate data-[status=active]:font-semibold data-[status=active]:hover:bg-transparent data-[status=active]:text-primary"
 
 function NavItem({
   to,
@@ -64,24 +65,30 @@ function NavItem({
 }) {
   return (
     <Link to={to} className={cn(item, dim && "text-muted-foreground")}>
-      <Icon className="size-5" {...icon} />
-      <span className="flex-1">{label}</span>
-      {trailing}
+      {({ isActive }) => (
+        <>
+          {isActive && <Indicator id="nav" className="rounded-xl bg-primary-soft" />}
+          <Icon className="size-5" {...icon} />
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          {trailing}
+        </>
+      )}
     </Link>
   )
 }
 
 function Count({ value, tone = "ink" }: { value: number; tone?: "ink" | "soft" }) {
-  if (value <= 0) return null
   return (
-    <span
-      className={cn(
-        "min-w-[22px] rounded-full px-[7px] py-0.5 text-center text-[13px] font-semibold",
-        tone === "ink" ? "bg-foreground text-background" : "bg-surface-2 text-muted-foreground",
-      )}
-    >
-      {value}
-    </span>
+    <Pop show={value > 0}>
+      <span
+        className={cn(
+          "min-w-[22px] rounded-full px-[7px] py-0.5 text-center text-[13px] font-semibold",
+          tone === "ink" ? "bg-foreground text-background" : "bg-surface-2 text-muted-foreground",
+        )}
+      >
+        <Tick value={value} />
+      </span>
+    </Pop>
   )
 }
 
@@ -98,12 +105,19 @@ function DeviceLinks() {
             params={{ deviceId: d.id }}
             className={cn(item, "min-h-10 text-[15px]")}
           >
-            <Icon className="size-[18px]" {...icon} />
-            <span className="flex-1 truncate">{d.name}</span>
-            {isAwake(d.state) ? (
-              <Count value={d.unread ?? 0} />
-            ) : (
-              <span className="text-[13px] font-normal text-muted-foreground">{stateView[d.state].label}</span>
+            {({ isActive }) => (
+              <>
+                {isActive && <Indicator id="nav-device" className="rounded-xl bg-primary-soft" />}
+                <Icon className="size-[18px]" {...icon} />
+                <span className="min-w-0 flex-1 truncate" title={d.name}>
+                  {d.name}
+                </span>
+                {isAwake(d.state) ? (
+                  <Count value={d.unread ?? 0} />
+                ) : (
+                  <span className="text-[13px] font-normal text-muted-foreground">{stateView[d.state].label}</span>
+                )}
+              </>
             )}
           </Link>
         )
@@ -127,6 +141,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const unread = inbox.filter((n) => n.unread).length + agentUnread
   const achievementsOff = integrations !== undefined && !integrations.enabled
   const onDevice = Boolean(matchRoute({ to: "/devices/$deviceId" }))
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -141,42 +156,46 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Link to="/devices" className="flex min-h-11 items-center px-3 no-underline">
             <Wordmark />
           </Link>
-          <div className="flex flex-col gap-1">
-            <NavItem to="/devices" label="Devices" Icon={SmartphoneIcon} />
-            {onDevice && <DeviceLinks />}
-            <NavItem to="/tasks" label="Tasks" Icon={ListTodoIcon} />
-            <NavItem to="/skills" label="Skills" Icon={CodeXmlIcon} />
-            <NavItem to="/wallet" label="Wallet" Icon={WalletCardsIcon} />
-            <NavItem
-              to="/schedules"
-              label="Schedules"
-              Icon={CalendarClockIcon}
-              trailing={<Count value={approvals} />}
-            />
-            <NavItem
-              to="/activity"
-              label="Agent activity"
-              Icon={ActivityIcon}
-              trailing={
-                agentWorking ? (
-                  <span role="img" aria-label="Agent is working" className="size-2 rounded-full bg-agent" />
-                ) : undefined
-              }
-            />
-            <NavItem to="/inbox" label="Inbox" Icon={InboxIcon} trailing={<Count value={unread} />} />
-            <NavItem to="/storage" label="Storage" Icon={DatabaseIcon} />
-            <NavItem to="/settings" label="Settings" Icon={SlidersHorizontalIcon} />
-          </div>
-          <div className="flex flex-col gap-1">
-            <NavItem
-              to="/achievements"
-              label="Achievements"
-              Icon={TrophyIcon}
-              dim={achievementsOff}
-              trailing={achievements?.state === "on" ? <Count value={achievements.unlocked} tone="soft" /> : undefined}
-            />
-            <NavItem to="/support" label="Support" Icon={HeartIcon} />
-          </div>
+          <IndicatorGroup>
+            <div className="flex flex-col gap-1">
+              <NavItem to="/devices" label="Devices" Icon={SmartphoneIcon} />
+              {onDevice && <DeviceLinks />}
+              <NavItem to="/tasks" label="Tasks" Icon={ListTodoIcon} />
+              <NavItem to="/skills" label="Skills" Icon={CodeXmlIcon} />
+              <NavItem to="/wallet" label="Wallet" Icon={WalletCardsIcon} />
+              <NavItem
+                to="/schedules"
+                label="Schedules"
+                Icon={CalendarClockIcon}
+                trailing={<Count value={approvals} />}
+              />
+              <NavItem
+                to="/activity"
+                label="Agent activity"
+                Icon={ActivityIcon}
+                trailing={
+                  agentWorking ? (
+                    <span role="img" aria-label="Agent is working" className="size-2 rounded-full bg-agent" />
+                  ) : undefined
+                }
+              />
+              <NavItem to="/inbox" label="Inbox" Icon={InboxIcon} trailing={<Count value={unread} />} />
+              <NavItem to="/storage" label="Storage" Icon={DatabaseIcon} />
+              <NavItem to="/settings" label="Settings" Icon={SlidersHorizontalIcon} />
+            </div>
+            <div className="flex flex-col gap-1">
+              <NavItem
+                to="/achievements"
+                label="Achievements"
+                Icon={TrophyIcon}
+                dim={achievementsOff}
+                trailing={
+                  achievements?.state === "on" ? <Count value={achievements.unlocked} tone="soft" /> : undefined
+                }
+              />
+              <NavItem to="/support" label="Support" Icon={HeartIcon} />
+            </div>
+          </IndicatorGroup>
           <div className="mt-auto flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
             <div className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-surface-2">
               <ServerIcon className="size-5" {...icon} />
@@ -195,8 +214,10 @@ export function AppShell({ children }: { children: ReactNode }) {
             </button>
           </div>
         </nav>
-        <main className="box-border flex min-w-0 flex-[999_1_560px] flex-col gap-7 px-4 pt-4 pb-12 md:px-10 md:pt-8">
-          {children}
+        <main className="box-border min-w-0 flex-[999_1_560px] px-4 pt-4 pb-12 md:px-10 md:pt-8">
+          <RouteTransition routeKey={routeKey(pathname)} className="flex flex-col gap-7">
+            {children}
+          </RouteTransition>
         </main>
       </div>
     </div>

@@ -15,6 +15,7 @@ import {
 } from "@/api/queries"
 import { icon, Meter, Mono, Muted, PageHeader, Panel, Pill, QueryView, SectionLabel, tap } from "@/components/kit"
 import { Molo } from "@/components/molo"
+import { Collapse, Presence, PresenceItem } from "@/components/motion"
 import { OwnerApprovals } from "@/components/approvals"
 import { OwnerPrompts } from "@/components/card-actions"
 import { NewDeviceForm } from "@/components/new-device"
@@ -176,7 +177,7 @@ export function DeviceCard({ device, slots }: { device: Device; slots?: number }
   return (
     <article
       className={cn(
-        "flex flex-col gap-4 rounded-2xl bg-card p-5",
+        "flex flex-1 flex-col gap-4 rounded-2xl bg-card p-5",
         agent ? "border-[1.5px] border-agent" : "border border-border",
       )}
     >
@@ -380,11 +381,11 @@ export function DevicesPage() {
         }
       />
       {host.data && <HostStrip host={host.data} />}
-      {creating && !empty && (
+      <Collapse open={creating && !empty}>
         <Panel aria-label="New device" className="max-w-[560px]">
           <NewDeviceForm onCancel={() => setCreating(false)} />
         </Panel>
-      )}
+      </Collapse>
       <section aria-labelledby="devices-label" className="flex flex-col gap-3">
         <SectionLabel id="devices-label">On this server</SectionLabel>
         <QueryView query={devices}>
@@ -392,10 +393,14 @@ export function DevicesPage() {
             items.length === 0 ? (
               <FirstDevice />
             ) : (
-              <div className="grid grid-cols-[repeat(auto-fit,minmax(min(280px,100%),1fr))] gap-4">
-                {items.map((d) => (
-                  <DeviceCard key={d.id} device={d} slots={slots} />
-                ))}
+              <div className="relative grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4">
+                <Presence>
+                  {items.map((d) => (
+                    <PresenceItem key={d.id} className="flex min-w-0 flex-col">
+                      <DeviceCard device={d} slots={slots} />
+                    </PresenceItem>
+                  ))}
+                </Presence>
               </div>
             )
           }
