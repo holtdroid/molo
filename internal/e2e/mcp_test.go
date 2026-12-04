@@ -303,7 +303,7 @@ func TestMCP(t *testing.T) {
 	if err != nil || format != "jpeg" {
 		t.Fatalf("screenshot: %v %s", err, format)
 	}
-	if wantH := cfg.Width * st.Screen.Height / st.Screen.Width; max(cfg.Width, cfg.Height) != 1024 || cfg.Height < wantH-2 || cfg.Height > wantH+2 {
+	if wantH := cfg.Width * st.Screen.Height / st.Screen.Width; max(cfg.Width, cfg.Height) != min(1024, max(st.Screen.Width, st.Screen.Height)) || cfg.Height < wantH-2 || cfg.Height > wantH+2 {
 		t.Fatalf("screenshot %dx%d for a %dx%d screen", cfg.Width, cfg.Height, st.Screen.Width, st.Screen.Height)
 	}
 	t.Logf("screenshot %dx%d (%d bytes) of %dx%d", cfg.Width, cfg.Height, len(img.Data), st.Screen.Width, st.Screen.Height)

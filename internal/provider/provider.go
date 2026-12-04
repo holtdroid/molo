@@ -20,7 +20,11 @@ import (
 )
 
 // SessionImage is the agent image of the holtdroid commit pinned in go.mod.
-const SessionImage = "ghcr.io/holtdroid/holtdroid-session:06683283b30f23a2f1f6528040ebd47370bec9f1"
+const SessionImage = "ghcr.io/holtdroid/holtdroid-session:d3004a03cb7d2bd0c7705ca9d6c3c359173fd60a"
+
+// Screen is the default screen of Molo's devices: 1x density, so px are dp,
+// and 16:9, which leaves a phone's browser room for controls around it.
+var Screen = contract.Display{ID: "molo", Label: "Molo 16:9", Like: "360×640 dp, 1x", Width: 360, Height: 640, DPI: 160, Radius: 12, Cutout: "none"}
 
 // DockerConfig is holtdroid's provider/docker configuration with Molo's
 // defaults, overridden by the provider.docker keys.
@@ -28,6 +32,7 @@ func DockerConfig(listen string, raw map[string]any) (dockerprovider.Config, err
 	cfg := dockerprovider.DefaultConfig()
 	cfg.Image = SessionImage
 	cfg.HostName = "molo"
+	cfg.Redroid.Screens = append([]contract.Display{Screen}, cfg.Redroid.Screens...)
 	dec, err := mapstructure.NewDecoder(&mapstructure.DecoderConfig{
 		DecodeHook: mapstructure.ComposeDecodeHookFunc(
 			mapstructure.StringToTimeDurationHookFunc(),

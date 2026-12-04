@@ -30,6 +30,14 @@ func TestDockerConfig(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			cfg, err := DockerConfig(":8081", tt.raw)
+			if tt.ok {
+				if s, err := cfg.Redroid.Screen(""); err != nil || s != Screen {
+					t.Fatalf("default screen %+v, %v", s, err)
+				}
+				if _, err := cfg.Redroid.Screen("classic"); err != nil {
+					t.Fatalf("holtdroid's screens are gone: %v", err)
+				}
+			}
 			if (err == nil) != tt.ok {
 				t.Fatalf("err = %v", err)
 			}

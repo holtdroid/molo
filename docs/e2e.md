@@ -93,7 +93,7 @@ Lima `molo` (vz, aarch64, 6 CPU, 12 GiB, Ubuntu с ядром 7.0), Docker 29.10
 |---|---|
 | первый `molo_do` на спящем устройстве (пробуждение, `home`, `launch` Settings, поиск, ввод `wifi`, `wait_for` Wi-Fi) | 23,5 с, с первой попытки |
 | `Clear query` + `wait_for gone`, diff со строками `- …` | 6,2 с |
-| `molo_look screen` | JPEG 576×1024 (21,9 КБ) при экране 1080×1920 |
+| `molo_look screen` | JPEG 576×1024 (21,9 КБ) при экране 1080×1920; с экраном `molo` (360×640) — без уменьшения, 360×640 |
 | SSE активности | 31 событие |
 
 `TestSmoke` — `PASS` за 63,8 с:
