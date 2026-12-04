@@ -16,3 +16,4 @@ CLAUDE.local.md
 /deploy/.env
 /.e2e/
 /link/target/
+/web/storybook-static/

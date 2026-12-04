@@ -19,6 +19,10 @@ export function formatDuration(seconds: number): string {
   return `${m} m ${String(s % 60).padStart(2, "0")} s`
 }
 
+export function clampPercent(value: number): number {
+  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : 0
+}
+
 export function percent(current: number, total: number): number {
   if (total <= 0) return 0
   return Math.min(100, Math.max(0, Math.round((current / total) * 100)))

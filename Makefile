@@ -5,7 +5,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w -X main.version=$(VERSION)
 LINK_TARGET := $(CURDIR)/link/target
 
-.PHONY: all build web web-dev device-screen openapi sqlc check test lint fmt dev work image e2e clean link link-check
+.PHONY: all build web web-dev storybook build-storybook device-screen openapi sqlc check test lint fmt dev work image e2e clean link link-check
 
 all: build
 
@@ -17,6 +17,12 @@ web: node_modules
 
 web-dev: node_modules
 	$(BUN) run --cwd web dev
+
+storybook: node_modules
+	$(BUN) run --cwd web storybook
+
+build-storybook: node_modules
+	$(BUN) run --cwd web build-storybook
 
 build: web
 	CGO_ENABLED=0 $(GO) build -trimpath -ldflags '$(LDFLAGS)' -o bin/molo ./cmd/molo
@@ -45,7 +51,7 @@ fmt: node_modules
 	golangci-lint fmt ./...
 	$(BUN) run fmt
 
-check: device-screen openapi sqlc lint test build
+check: device-screen openapi sqlc lint test build build-storybook
 	git diff --exit-code -- web/openapi.json web/src/api/schema.d.ts internal/db web/vendor
 	test -z "$$(git ls-files --others --exclude-standard -- web/vendor)"
 

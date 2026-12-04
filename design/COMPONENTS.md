@@ -52,3 +52,51 @@ superellipse corner, `corner-shape: superellipse(var(--squircle, 1.4))`, as prog
 
 Keep the radius scale from `STYLE.md` (buttons 12, cards 16, stage 20, sheets 24). Never clip with `clip-path` or
 masks: borders, focus rings and shadows must keep working.
+
+## Dumb components and containers
+
+- Presentational components (`components/ui`, `components/kit.tsx`, `components/motion`, and every new component)
+  take plain props and callbacks. No `useQuery`/`useMutation`, no router hooks, no `fetch`, no `localStorage`
+  inside them. Links are passed in as elements or `href`s, actions as `onX` callbacks.
+- Pages (`pages/*`) and small container hooks or wrappers next to the component (like `useThemeChoice`) fetch, mutate and route, then render dumb components. When splitting a big page, move
+  the markup into a dumb component first and keep the hooks in the page.
+- Types come from `@/api/types`; story data from `@/api/fixtures` (`createFixtureApi()`, used through Storybook
+  `loaders`), never the network.
+- Text is unpredictable: every flex child that holds text gets `min-w-0`. Names, ids and labels truncate on one
+  line (`truncate` plus `title` with the full text); sentences, notes and errors wrap (`[overflow-wrap:anywhere]`
+  for ids and URLs that have no spaces). `Pill` truncates string children by itself; `Button` labels that can be
+  long go in `<span className="truncate">`.
+- Empty and failed states use `Empty` and `LoadError` from the kit; `QueryView` covers loading → error → data.
+
+## Cursors
+
+Base rules in `web/src/index.css` give `pointer` to links, buttons, tabs, menu items, options, switches and
+labels that wrap a control; `text` to inputs, textareas and code; `not-allowed` to anything disabled;
+`grab`/`grabbing` to `draggable="true"`/`data-draggable`/`data-dragging`; `default` everywhere else. So:
+
+- make clickable things real `<a>`/`<button>` and the cursor follows; a clickable `div` needs `data-clickable`,
+  `role`, `tabIndex` and a key handler;
+- don't use `pointer-events-none` to disable a control (the `not-allowed` cursor disappears); write hover styles as
+  `not-disabled:hover:`;
+- don't set `cursor-*` classes unless a component is an exception to these rules.
+
+## Stories
+
+Storybook 11 (`@storybook/react-vite`) in `web/.storybook`, stories in `web/src/stories` (`ui/`, `kit/`,
+`motion.stories.tsx`), shared samples in `stories/sample.tsx`. `make storybook` serves it on :6006;
+`make build-storybook` builds it headlessly and is part of `make check`. The toolbar switches light and dark.
+`stories/coverage.test.ts` fails when a `components/ui` file or a kit export has no story.
+
+Checklist for every component's stories:
+
+- [ ] default, with realistic data from the fixtures;
+- [ ] very long text and an unbroken id (`text.long`, `text.word`) in a narrow frame (`<Narrow>`): it truncates
+      with a `title` or wraps, never overflows;
+- [ ] very short and empty text;
+- [ ] many items (`many(40, …)`) and zero items (an `Empty` state);
+- [ ] loading (skeleton) and error (`LoadError`) where the component shows data;
+- [ ] disabled and invalid states for controls;
+- [ ] checked in both themes from the toolbar.
+
+Verification stays the maintainer's way: `tsc`, oxlint, oxfmt, `bun test` and `make check`; nobody needs to open
+Storybook to merge.

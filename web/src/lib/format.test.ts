@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import {
+  clampPercent,
   formatBytes,
   formatDate,
   formatDateTime,
@@ -69,4 +70,16 @@ describe("formatBytes", () => {
     [42_000_000, "42 MB"],
     [3_100_000_000, "3.1 GB"],
   ])("%i", (n, want) => expect(formatBytes(n)).toBe(want))
+})
+
+describe("clampPercent", () => {
+  test.each([
+    [42, 42],
+    [-5, 0],
+    [180, 100],
+    [Number.NaN, 0],
+    [Number.POSITIVE_INFINITY, 0],
+  ])("%p → %p", (v, want) => {
+    expect(clampPercent(v)).toBe(want)
+  })
 })
