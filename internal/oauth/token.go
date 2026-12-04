@@ -117,7 +117,7 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request, clientID strin
 	case code.ClientID != clientID:
 		invalidGrant(w, "the code belongs to another client")
 		return
-	case f.Get("redirect_uri") != code.RedirectUri:
+	case code.RedirectUri != "" && f.Get("redirect_uri") != code.RedirectUri:
 		invalidGrant(w, "redirect_uri differs from the authorization request")
 		return
 	case !verifierMatches(f.Get("code_verifier"), code.Challenge):

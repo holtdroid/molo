@@ -355,6 +355,12 @@ func (s *Server) devicesFor(ctx context.Context, c caller) ([]devices.Device, er
 	return slices.DeleteFunc(list, func(d devices.Device) bool { return !c.token.CanUseDevice(d.ID) }), nil
 }
 
+// mayUse reports whether a record bound to device is the caller's to see;
+// a record without a device is only for unrestricted tokens.
+func (c caller) mayUse(device string) bool {
+	return len(c.token.Devices) == 0 || device != "" && c.token.CanUseDevice(device)
+}
+
 func names(list []devices.Device) string {
 	if len(list) == 0 {
 		return "the owner has no devices yet"

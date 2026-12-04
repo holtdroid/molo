@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -51,6 +53,7 @@ func (s *Server) schedule(ctx context.Context, c caller, action string, in Studi
 		if err != nil {
 			return nil, err
 		}
+		list = slices.DeleteFunc(list, func(sc scheduler.Schedule) bool { return !c.mayUse(sc.Device) })
 		return s.jsonResult(false, map[string]any{"schedules": list}), nil
 	case "schedule.add":
 		kind, expr := scheduler.KindCron, in.Cron
@@ -90,6 +93,15 @@ func (s *Server) schedule(ctx context.Context, c caller, action string, in Studi
 		id := strings.TrimSpace(in.Schedule)
 		if id == "" {
 			return nil, errors.New("schedule.remove takes schedule: the id s_…")
+		}
+		if len(c.token.Devices) > 0 {
+			sc, err := s.opts.Scheduler.Get(ctx, id)
+			if err != nil {
+				return nil, err
+			}
+			if !c.mayUse(sc.Device) {
+				return nil, fmt.Errorf("schedule %s runs on a device this token may not use", id)
+			}
 		}
 		if err := s.opts.Scheduler.Delete(ctx, id); err != nil {
 			return nil, err

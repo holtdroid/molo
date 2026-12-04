@@ -317,6 +317,17 @@ func TestOAuthFlow(t *testing.T) {
 		t.Fatalf("refresh after revoke: %d %+v", status, out)
 	}
 
+	rec = approve(params(map[string]string{"redirect_uri": ""}), nil)
+	b.expect(rec, http.StatusOK)
+	bare := query(decode[OAuthRedirect](t, rec).Redirect)["code"]
+	status, tok = exchange(bare, map[string]string{"redirect_uri": ""})
+	if status != http.StatusOK {
+		t.Fatalf("exchange without redirect_uri after a request without one: %d %+v", status, tok)
+	}
+	if status, _ := h.form(oauth.RevokePath, url.Values{"token": {tok.AccessToken}, "client_id": {clientID}}); status != http.StatusOK {
+		t.Fatalf("revoke: %d", status)
+	}
+
 	h.setClock(h.clock().Add(oauth.ClientIdleTTL + time.Hour))
 	if err := h.app.opts.OAuth.Prune(context.Background()); err != nil {
 		t.Fatal(err)

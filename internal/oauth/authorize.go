@@ -28,6 +28,7 @@ type Request struct {
 	Client    Client
 	Resource  string
 	Requested []tokens.Capability
+	Bound     string
 }
 
 // Error is an authorization request the server refuses.
@@ -50,6 +51,7 @@ func (s *Server) Check(ctx context.Context, p AuthorizeParams) (Request, error) 
 	if err != nil {
 		return Request{}, err
 	}
+	bound := p.RedirectURI
 	if p.RedirectURI == "" && len(c.RedirectURIs) == 1 {
 		p.RedirectURI = c.RedirectURIs[0]
 	}
@@ -68,7 +70,7 @@ func (s *Server) Check(ctx context.Context, p AuthorizeParams) (Request, error) 
 	if err != nil {
 		return Request{}, err
 	}
-	req := Request{Params: p, Client: c, Resource: resource}
+	req := Request{Params: p, Client: c, Resource: resource, Bound: bound}
 	known := tokens.PresetAssistant.Capabilities()
 	for sc := range strings.FieldsSeq(p.Scope) {
 		if c := tokens.Capability(sc); slices.Contains(known, c) && !slices.Contains(req.Requested, c) {
@@ -98,7 +100,7 @@ func (s *Server) Approve(ctx context.Context, req Request, c Consent) (string, e
 	}
 	now := s.opts.Now().UTC()
 	if err := s.opts.DB.CreateOAuthCode(ctx, db.CreateOAuthCodeParams{
-		Hash: hash(code), ClientID: req.Client.ID, RedirectUri: req.Params.RedirectURI, Challenge: req.Params.CodeChallenge,
+		Hash: hash(code), ClientID: req.Client.ID, RedirectUri: req.Bound, Challenge: req.Params.CodeChallenge,
 		Resource: req.Resource, Preset: string(c.Preset), Capabilities: strings.Join(caps, " "), Devices: strings.Join(c.Devices, " "),
 		ExpiresAt: now.Add(CodeTTL),
 	}); err != nil {

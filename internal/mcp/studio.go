@@ -218,6 +218,9 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 			if err != nil {
 				return nil, err
 			}
+			if !c.mayUse(r.Device) {
+				return nil, fmt.Errorf("run %s is on a device this token may not use", r.ID)
+			}
 			return s.runResult(r), nil
 		}
 		if in.Slug == "" {
@@ -227,6 +230,7 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 		if err != nil {
 			return nil, err
 		}
+		list = slices.DeleteFunc(list, func(r runs.Run) bool { return !c.mayUse(r.Device) })
 		return s.jsonResult(false, map[string]any{"runs": list}), nil
 	}
 	return nil, fmt.Errorf("unknown molo_studio action %q", action)
