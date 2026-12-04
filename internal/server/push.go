@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 
 	"github.com/danielgtaylor/huma/v2"
 
@@ -120,7 +121,7 @@ func approvalPush(a approvals.Approval) (push.Message, bool) {
 	}
 	return push.Message{
 		Kind: push.KindApproval, Title: a.Agent + " needs your OK", Body: a.Text,
-		URL: "/devices/" + a.Device, Tag: a.ID,
+		URL: "/devices/" + url.PathEscape(a.Device), Tag: a.ID,
 	}, true
 }
 

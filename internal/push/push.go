@@ -94,6 +94,7 @@ type Service struct {
 	key    *ecdsa.PrivateKey
 	public string
 	wg     sync.WaitGroup
+	subMu  sync.Mutex
 }
 
 func New(ctx context.Context, opts Options) (*Service, error) {
@@ -231,6 +232,8 @@ func (s *Service) Subscribe(ctx context.Context, in SubscribeInput) (Browser, er
 	if label == "" {
 		label = "Browser"
 	}
+	s.subMu.Lock()
+	defer s.subMu.Unlock()
 	n, err := s.opts.DB.CountPushSubscriptions(ctx)
 	if err != nil {
 		return Browser{}, err
@@ -347,6 +350,7 @@ const (
 
 func (s *Service) sendOne(ctx context.Context, r db.PushSubscription, payload []byte, kind string) outcome {
 	status, err := s.deliver(ctx, r, payload, kind)
+	ctx = context.WithoutCancel(ctx)
 	switch {
 	case status == http.StatusNotFound || status == http.StatusGone:
 		_, _ = s.opts.DB.DeletePushSubscription(ctx, r.ID)
@@ -357,7 +361,7 @@ func (s *Service) sendOne(ctx context.Context, r db.PushSubscription, payload []
 			_, _ = s.opts.DB.DeletePushSubscription(ctx, r.ID)
 			return dropped
 		}
-		_ = s.opts.DB.MarkPushFailed(context.WithoutCancel(ctx), r.ID)
+		_ = s.opts.DB.MarkPushFailed(ctx, r.ID)
 		return failed
 	}
 	now := s.opts.Now().UTC()

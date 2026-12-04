@@ -41,11 +41,16 @@ sw.addEventListener("notificationclick", (e: NotificationEvent) => {
   e.waitUntil(
     sw.clients.matchAll({ type: "window", includeUncontrolled: true }).then(async (list) => {
       const open = list.find((c) => new URL(c.url).origin === sw.location.origin)
-      if (open) {
-        await open.navigate(url)
-        return open.focus()
-      }
-      return sw.clients.openWindow(url)
+      const shown = open
+        ? await open
+            .focus()
+            .then(() => open.navigate(url))
+            .then(
+              () => true,
+              () => false,
+            )
+        : false
+      if (!shown) await sw.clients.openWindow(url)
     }),
   )
 })

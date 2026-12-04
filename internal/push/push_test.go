@@ -14,6 +14,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -321,5 +322,22 @@ func TestSendDropsAfterFailures(t *testing.T) {
 	}
 	if list, _ := s.List(ctx); len(list) != 0 {
 		t.Fatalf("left %+v", list)
+	}
+}
+
+func TestSubscribeLimitUnderConcurrency(t *testing.T) {
+	ctx := context.Background()
+	s, err := push.New(ctx, push.Options{DB: openDB(t), AtRestKey: key(1), AllowHTTP: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := newBrowser(201)
+	var wg sync.WaitGroup
+	for i := range push.MaxSubscriptions + 10 {
+		wg.Go(func() { _, _ = s.Subscribe(ctx, b.input(fmt.Sprintf("https://push.example/%d", i))) })
+	}
+	wg.Wait()
+	if list, _ := s.List(ctx); len(list) != push.MaxSubscriptions {
+		t.Fatalf("%d subscriptions", len(list))
 	}
 }
