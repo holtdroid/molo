@@ -24,7 +24,10 @@ import (
 	"github.com/holtdroid/molo/internal/widgets"
 )
 
-const maxCodeImage = 8 << 20
+const (
+	maxCodeImage = 8 << 20
+	maxCodeBody  = maxCodeImage/3*4 + 64<<10
+)
 
 // WidgetView is a widget or wallet card with what the panel needs to draw
 // it: codes drawn by the server and the icons it refers to.
@@ -115,7 +118,7 @@ func (s *Server) registerWidgets(api huma.API, mux *http.ServeMux) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "runWidgetAction", Method: http.MethodPost, Path: "/api/v1/widgets/{kind}/{id}/run", Tags: tags, Security: signedIn,
-		Summary: "Start the script behind a wallet action, a widget button or refresh", DefaultStatus: http.StatusCreated,
+		Summary: "Start the script behind a wallet action, a widget button or refresh", DefaultStatus: http.StatusCreated, MaxBodyBytes: maxCodeBody,
 		Description: "The run waits in the device's queue like any other (docs/agent-platform.md §7) and is started by the owner.",
 	},
 		func(ctx context.Context, in *struct {
@@ -168,7 +171,7 @@ func (s *Server) registerWidgets(api huma.API, mux *http.ServeMux) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "answerPrompt", Method: http.MethodPost, Path: "/api/v1/prompts/{id}", Tags: tags, Security: signedIn,
-		Summary: "Answer or decline a script's question", DefaultStatus: http.StatusNoContent,
+		Summary: "Answer or decline a script's question", DefaultStatus: http.StatusNoContent, MaxBodyBytes: maxCodeBody,
 	},
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id"`
@@ -218,12 +221,11 @@ func (s *Server) widgetView(ctx context.Context, it widgets.Item) WidgetView {
 	codes := widgets.Codes(it.Kind, it.ID, it.Spec, it.Data)
 	if s.opts.Variables != nil {
 		mask := s.opts.Variables.Mask
-		if b, err := json.Marshal(it.Data); err == nil {
-			var masked widgets.Data
-			if json.Unmarshal([]byte(mask(string(b))), &masked) == nil {
-				it.Data = masked
-			}
+		var masked widgets.Data
+		if b, err := json.Marshal(it.Data); err != nil || json.Unmarshal([]byte(mask(string(b))), &masked) != nil {
+			masked = widgets.Data{}
 		}
+		it.Data = masked
 		for k, c := range codes {
 			c.Number, c.Error = mask(c.Number), mask(c.Error)
 			codes[k] = c

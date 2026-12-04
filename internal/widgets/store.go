@@ -10,6 +10,7 @@ import (
 	"maps"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/holtdroid/molo/internal/db"
@@ -34,6 +35,7 @@ type Store struct {
 	db       *db.DB
 	now      func() time.Time
 	AppIcons AppIcons
+	dataMu   sync.Mutex
 }
 
 func NewStore(files *studio.Studio, d *db.DB, now func() time.Time) *Store {
@@ -266,6 +268,8 @@ func (s *Store) Delete(ctx context.Context, kind, id, author string) error {
 	if err != nil {
 		return err
 	}
+	s.dataMu.Lock()
+	defer s.dataMu.Unlock()
 	if _, _, err := s.files.WriteFile(p, nil, author, ""); err != nil {
 		if errors.Is(err, studio.ErrNotFound) {
 			return fmt.Errorf("%w: no %s %q", ErrNotFound, kind, id)
@@ -299,6 +303,8 @@ func (s *Store) PatchData(ctx context.Context, kind, id string, patch json.RawMe
 }
 
 func (s *Store) writeData(ctx context.Context, kind, id, by string, next func(Data) (any, error)) (Data, error) {
+	s.dataMu.Lock()
+	defer s.dataMu.Unlock()
 	it, err := s.Get(ctx, kind, id)
 	if err != nil {
 		return nil, err

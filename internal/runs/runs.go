@@ -243,7 +243,7 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (Run, error) {
 			}
 		}
 		defer held.Release()
-		r.execute(l, held, bundle, in.Params, caps, sc.Meta, timeout)
+		r.execute(l, held, bundle, in.Params, caps, in.Caps == nil || slices.Contains(in.Caps, "wallet"), sc.Meta, timeout)
 	}()
 	return run, nil
 }
@@ -307,12 +307,12 @@ func (r *Runner) release(run Run) {
 	delete(r.live, run.ID)
 }
 
-func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.RawMessage, caps []string, meta studio.Meta, timeout time.Duration) {
+func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.RawMessage, caps []string, wallet bool, meta studio.Meta, timeout time.Duration) {
 	run := l.snapshot()
 	name := meta.Name
 	actor := activity.Actor{Kind: activity.ActorScript, Name: run.Slug + " · " + run.StartedBy}
 	r.publish(activity.Event{Device: run.Device, Actor: actor, Type: activity.TypeCall, Tool: "script", Action: run.Slug, Task: name, Status: activity.StatusRunning})
-	b := &backend{r: r, l: l, lease: held, actor: actor, caps: caps, meta: meta, whys: map[float64]string{}, masker: vars.NewMasker(nil)}
+	b := &backend{r: r, l: l, lease: held, actor: actor, caps: caps, wallet: wallet, meta: meta, whys: map[float64]string{}, masker: vars.NewMasker(nil)}
 	res := scripthost.Run(r.root, scripthost.Options{
 		Command: r.opts.Command, Bundle: bundle, Params: params, Timeout: timeout, MaxCalls: r.opts.MaxCalls, Backend: b,
 	})
@@ -445,6 +445,7 @@ type backend struct {
 	atomic float64
 	actor  activity.Actor
 	caps   []string
+	wallet bool
 	meta   studio.Meta
 	mu     sync.Mutex
 	steps  int
@@ -553,6 +554,9 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 func (b *backend) widgetData(ctx context.Context, method string, raw json.RawMessage) (any, error) {
 	if b.r.opts.Widgets == nil {
 		return nil, fmt.Errorf("%s: widgets are not available on this server", method)
+	}
+	if method == "wallet.update" && !b.wallet {
+		return nil, errors.New("wallet.update: the token that started this run lacks the wallet capability")
 	}
 	var p struct {
 		ID    string          `json:"id"`

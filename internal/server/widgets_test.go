@@ -124,6 +124,9 @@ func TestWidgetsAPI(t *testing.T) {
 		t.Fatalf("prompts = %s", rec.Body)
 	}
 	b.expect(b.do(http.MethodPost, "/api/v1/prompts/q_missing", map[string]any{"cancel": true}), http.StatusNotFound)
+	if rec := b.do(http.MethodPost, "/api/v1/prompts/q_missing", map[string]any{"image": make([]byte, 3<<20)}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "not a PNG or JPEG") {
+		t.Fatalf("a 3 MiB picture: %d %.200s", rec.Code, rec.Body)
+	}
 	b.expect(b.do(http.MethodGet, "/api/v1/icons/app/com.example.greenleaf", nil), http.StatusNotFound)
 	b.expect(b.do(http.MethodGet, "/api/v1/icons/app/not-a-package", nil), http.StatusNotFound)
 

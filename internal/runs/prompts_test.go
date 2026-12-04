@@ -119,3 +119,54 @@ func TestOwnerDeclines(t *testing.T) {
 		t.Fatalf("run %+v", run)
 	}
 }
+
+func TestWalletUpdateNeedsWalletCapability(t *testing.T) {
+	ctx := context.Background()
+	const script = `export const meta = { name: "Card writer" } satisfies Meta
+
+// Writes the card's data; nothing on the device changes
+export async function run() {
+  await wallet.update("greenleaf", { points: 1 })
+}
+`
+	e := setup(t, map[string]string{"card-writer": script})
+	board := widgets.NewStore(e.studio, e.db, nil)
+	if _, err := board.Save(widgets.DocWallet, "greenleaf", []byte(`{"kind":"wallet","program":"Greenleaf Market"}`), "test", ""); err != nil {
+		t.Fatal(err)
+	}
+	runner, err := runs.New(ctx, runs.Options{
+		DB: e.db, Studio: e.studio, Device: e.device, Activity: activity.New(0, nil), Leases: lease.New(lease.Options{Poll: 5 * time.Millisecond}),
+		Widgets: board, Command: self, Logger: slog.New(slog.DiscardHandler),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(runner.Close)
+	tests := []struct {
+		name string
+		caps []string
+		ok   bool
+	}{
+		{"owner", nil, true},
+		{"token with wallet", []string{"skills.run", "wallet"}, true},
+		{"token without wallet", []string{"skills.run", "studio.write"}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			run, err := runner.Start(ctx, runs.StartInput{Slug: "card-writer", Caps: tt.caps, By: tt.name})
+			if err != nil {
+				t.Fatal(err)
+			}
+			run, err = runner.Wait(ctx, run.ID, 30*time.Second)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := run.Status == runs.StatusOK; got != tt.ok {
+				t.Fatalf("run %+v", run)
+			}
+			if !tt.ok && !strings.Contains(run.Error, "wallet capability") {
+				t.Fatalf("error %q", run.Error)
+			}
+		})
+	}
+}

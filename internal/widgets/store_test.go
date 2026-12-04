@@ -5,7 +5,9 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/holtdroid/molo/internal/db"
@@ -160,5 +162,29 @@ func TestRenderSpecPreview(t *testing.T) {
 	}
 	if _, err := s.RenderSpec(context.Background(), "", "x", []byte(`{"title":"x"}`), nil, "png", 0); err == nil {
 		t.Fatal("rendered an invalid spec")
+	}
+}
+
+func TestConcurrentPatchesKeepEveryKey(t *testing.T) {
+	ctx := context.Background()
+	s := newStore(t)
+	if _, err := s.Save(DocWallet, "greenleaf", []byte(cardSpec), "Claude", ""); err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for i := range 20 {
+		wg.Go(func() {
+			if _, err := s.PatchData(ctx, DocWallet, "greenleaf", json.RawMessage(fmt.Sprintf(`{"k%d":%d}`, i, i)), "test"); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	wg.Wait()
+	it, err := s.Get(ctx, DocWallet, "greenleaf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(it.Data) != 20 {
+		t.Fatalf("data has %d keys, want 20: %v", len(it.Data), it.Data)
 	}
 }

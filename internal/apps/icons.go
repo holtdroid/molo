@@ -23,6 +23,7 @@ const (
 	iconFresh     = 7 * 24 * time.Hour
 	iconMissTTL   = 10 * time.Minute
 	iconTimeout   = 60 * time.Second
+	iconPulls     = 2
 )
 
 var ErrNoIcon = errors.New("apps: no icon")
@@ -48,6 +49,7 @@ type Icons struct {
 	group  singleflight.Group
 	mu     sync.Mutex
 	misses map[string]time.Time
+	pulls  chan struct{}
 }
 
 func (i *Icons) now() time.Time {
@@ -83,6 +85,18 @@ func (i *Icons) AppIcon(ctx context.Context, pkg string) ([]byte, error) {
 	v, err, _ := i.group.Do(pkg, func() (any, error) {
 		fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), iconTimeout)
 		defer cancel()
+		i.mu.Lock()
+		if i.pulls == nil {
+			i.pulls = make(chan struct{}, iconPulls)
+		}
+		pulls := i.pulls
+		i.mu.Unlock()
+		select {
+		case pulls <- struct{}{}:
+			defer func() { <-pulls }()
+		case <-fctx.Done():
+			return nil, fmt.Errorf("%w for %s: %w", ErrNoIcon, pkg, fctx.Err())
+		}
 		png, err := i.fetch(fctx, pkg)
 		if err != nil {
 			i.mu.Lock()
