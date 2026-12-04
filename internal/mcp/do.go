@@ -37,7 +37,7 @@ const (
 	defaultSwipeMS = 300
 )
 
-var verbs = []string{"tap", "long_press", "swipe", "type", "key", "back", "home", "recents", "launch", "open_url", "wait_for", "confirm"}
+var verbs = []string{"tap", "long_press", "swipe", "type", "key", "back", "home", "recents", "launch", "open_url", "wait_for", "confirm", "camera"}
 
 var aliases = map[string]string{"open": "open", "wait": "wait_for"}
 
@@ -85,6 +85,7 @@ type step struct {
 	note     string
 	optional bool
 	timeout  time.Duration
+	camera   *cameraFeed
 }
 
 var commonKeys = []string{"note", "optional", "timeoutMs"}
@@ -213,6 +214,10 @@ func parseStep(m map[string]any) (step, error) {
 			return st, fmt.Errorf("key %q", str(v))
 		}
 	case "back", "home", "recents":
+	case "camera":
+		if st.camera, err = parseCamera(v); err != nil {
+			return st, err
+		}
 	case "confirm":
 		if st.text, err = parseConfirm(v); err != nil {
 			return st, err
@@ -504,6 +509,8 @@ func (r *run) exec(ctx context.Context, st step, ev *activity.Step) error {
 	switch st.verb {
 	case "confirm":
 		return r.confirm(ctx, ev.Index, st, ev)
+	case "camera":
+		return r.camera(ctx, st.camera)
 	case "tap", "long_press":
 		t, err := r.resolve(ctx, st.target, timeout)
 		if err != nil {
@@ -880,6 +887,8 @@ func selectorOf(st step) string {
 		return st.from.String() + " -> " + st.to.String()
 	case st.target.point != nil || len(st.target.sels) > 0:
 		return st.target.String()
+	case st.camera != nil:
+		return st.camera.label
 	case st.verb == "launch", st.verb == "open_url", st.verb == "key", st.verb == "confirm":
 		return st.text
 	case st.dir != "":

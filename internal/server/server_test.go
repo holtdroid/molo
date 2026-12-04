@@ -41,6 +41,9 @@ type harness struct {
 	mu   sync.Mutex
 	now  time.Time
 	logs *bytes.Buffer
+	push *httptest.Server
+	// pushed answers the push service's requests when set.
+	pushed http.HandlerFunc
 }
 
 func (h *harness) clock() time.Time {
@@ -77,8 +80,19 @@ func newHarness(t *testing.T, mutate func(*config.Config)) *harness {
 	h.hub = hubtest.New(h.clock)
 	t.Cleanup(h.hub.Close)
 	cfg.Hub.URL = h.hub.URL
+	h.push = httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h.mu.Lock()
+		f := h.pushed
+		h.mu.Unlock()
+		if f == nil {
+			w.WriteHeader(http.StatusCreated)
+			return
+		}
+		f(w, r)
+	}))
+	t.Cleanup(h.push.Close)
 	app, err := OpenApp(context.Background(), cfg, AppOptions{
-		Version: "test", Logger: slog.New(slog.NewTextHandler(h.logs, nil)), Now: h.clock,
+		Version: "test", Logger: slog.New(slog.NewTextHandler(h.logs, nil)), Now: h.clock, PushHTTP: h.push.Client(),
 	})
 	if err != nil {
 		t.Fatal(err)

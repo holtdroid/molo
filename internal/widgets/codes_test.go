@@ -1,8 +1,10 @@
 package widgets
 
 import (
+	"bytes"
 	"image"
 	"image/color"
+	"image/png"
 	"strings"
 	"testing"
 
@@ -143,5 +145,53 @@ func TestEncodeErrors(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), tc.msg) {
 			t.Errorf("%s %q: got %v, want an error with %q", tc.format, tc.text, err, tc.msg)
 		}
+	}
+}
+
+func TestCodePNG(t *testing.T) {
+	cases := []struct {
+		format Format
+		text   string
+		reader gozxing.Reader
+		err    string
+	}{
+		{FormatQR, "https://example.dev/pay?id=42", qrcode.NewQRCodeReader(), ""},
+		{FormatDataMatrix, "PK-7731-0042", datamatrix.NewDataMatrixReader(), ""},
+		{FormatEAN13, "4006381333931", oned.NewEAN13Reader(), ""},
+		{FormatCode128, "Greenleaf/2026", oned.NewCode128Reader(), ""},
+		{FormatEAN13, "12", nil, "digits"},
+		{"nope", "x", nil, "unknown code format"},
+	}
+	for _, tc := range cases {
+		t.Run(string(tc.format)+" "+tc.text, func(t *testing.T) {
+			data, err := CodePNG(tc.format, tc.text, "")
+			if tc.err != "" {
+				if err == nil || !strings.Contains(err.Error(), tc.err) {
+					t.Fatalf("err = %v, want %q", err, tc.err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			img, err := png.Decode(bytes.NewReader(data))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if b := img.Bounds(); b.Dx() < 300 || b.Dx() > 1000 {
+				t.Fatalf("width %d", b.Dx())
+			}
+			bmp, err := gozxing.NewBinaryBitmapFromImage(img)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := tc.reader.Decode(bmp, map[gozxing.DecodeHintType]any{gozxing.DecodeHintType_TRY_HARDER: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if res.GetText() != tc.text {
+				t.Fatalf("decoded %q", res.GetText())
+			}
+		})
 	}
 }

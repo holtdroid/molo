@@ -157,6 +157,23 @@ type Passkey struct {
 	LastUsedAt *time.Time
 }
 
+type PushKey struct {
+	ID            int64
+	PrivateKeyEnc []byte
+	CreatedAt     time.Time
+}
+
+type PushSubscription struct {
+	ID        string
+	Endpoint  string
+	P256dh    []byte
+	Auth      []byte
+	Label     string
+	CreatedAt time.Time
+	SentAt    *time.Time
+	Failures  int64
+}
+
 type ReminderMilestone struct {
 	Variant int64
 	At      time.Time

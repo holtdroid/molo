@@ -19,6 +19,7 @@ import {
 import type { ReactNode } from "react"
 import { icon } from "@/components/kit"
 import { Wordmark } from "@/components/molo"
+import { usePushSync } from "@/components/push-settings"
 import {
   useAchievements,
   useAgentInbox,
@@ -122,6 +123,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const integrations = useIntegrations().data
   const achievements = useAchievements().data
   const signOut = useSignOut()
+  usePushSync()
 
   const agentWorking = devices.some(agentRunning)
   const unread = inbox.filter((n) => n.unread).length + agentUnread

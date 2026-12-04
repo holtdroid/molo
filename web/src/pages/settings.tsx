@@ -47,6 +47,7 @@ import {
   VariableRequests,
 } from "@/components/logins"
 import { icon, Muted, PageHeader, Panel, Pill, QueryView, tap } from "@/components/kit"
+import { PushSettings } from "@/components/push-settings"
 import { CapabilityPicker, DeviceScopePicker, TokenAccessForm } from "@/components/token-access"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -67,6 +68,7 @@ const sections = [
   { id: "server", label: "Server" },
   { id: "mcp", label: "MCP access" },
   { id: "variables", label: "Variables" },
+  { id: "notifications", label: "Notifications" },
   { id: "signin", label: "Sign-in" },
 ]
 
@@ -754,6 +756,13 @@ export function SettingsPage() {
                 </>
               )}
             </QueryView>
+            <Section
+              id="notifications"
+              title="Notifications"
+              intro="Web Push straight from this server to your browsers: no Molo service in between."
+            >
+              <PushSettings />
+            </Section>
             <SignInSection />
           </div>
         </div>

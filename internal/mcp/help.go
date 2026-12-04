@@ -64,6 +64,10 @@ Each step has one verb key plus options; every step takes note?, optional? (a fa
   {"wait_for": T, "gone"?: false, "timeoutMs"?: 10000}   or {"wait_for": {"ms": 500}} (≤10000)
   {"confirm": "Pay 4.99 €"}                      asks the owner before the next step (≤120 chars): put it before a payment,
                                                  purchase, transfer, sending a message, deleting an account or data, a password change
+  {"camera": {"code": {"format": "qr", "text": "…"}}}   the server draws the code and the device's camera shows it,
+                                                 for an app's scanner; formats as in widgets (qr, ean13, code128, …)
+  {"camera": {"image": "<base64 PNG/JPEG/GIF/WebP>", "name"?: "qr.png"}}   at most 2 MiB; a data: URL works too
+  {"camera": "off"}                              back to the test card ("black": no picture); turn it off when done
 T is a target: a selector string, a list of fallback selectors, [x, y] or {"x", "y"} in device pixels.
 Selectors wait up to 5 s for their element (timeoutMs per step changes it).
 Result: {ok, completed, failedStep?, error?, hint?, status?, device, activityId} and the observed screen

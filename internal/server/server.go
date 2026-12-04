@@ -31,6 +31,7 @@ import (
 	"github.com/holtdroid/molo/internal/notify"
 	"github.com/holtdroid/molo/internal/oauth"
 	"github.com/holtdroid/molo/internal/owner"
+	"github.com/holtdroid/molo/internal/push"
 	"github.com/holtdroid/molo/internal/reminders"
 	"github.com/holtdroid/molo/internal/scheduler"
 	"github.com/holtdroid/molo/internal/tasks"
@@ -75,6 +76,7 @@ type Options struct {
 	Approvals         *approvals.Store
 	AppBlocks         *appblock.Store
 	OAuth             *oauth.Server
+	Push              *push.Service
 	Logger            *slog.Logger
 	Now               func() time.Time
 }
@@ -141,6 +143,8 @@ func New(opts Options) *Server {
 	s.registerSchedules(api)
 	s.registerTraffic(api)
 	s.registerSafety(api)
+	s.registerPush(api)
+	s.registerCamera(api, mux)
 	s.registerUI(mux)
 	s.handler = s.withRequest(s.crossOrigin().Handler(mux))
 	return s

@@ -1,5 +1,5 @@
 import createClient from "openapi-fetch"
-import { apiMessage } from "@/lib/errors"
+import { apiMessage, type ErrorBody } from "@/lib/errors"
 import type { VariantId } from "@/lib/support-card"
 import { ApiError, type MoloApi, type ReminderInputs } from "./api"
 import type { pendingPaths } from "./pending"
@@ -7,6 +7,7 @@ import { upload } from "./upload"
 import type { paths } from "./schema"
 import type {
   ActivityEvent,
+  DeviceCamera,
   DeviceSnapshot,
   ErrorModel,
   InstalledApp,
@@ -43,6 +44,12 @@ export function importUrl(baseUrl: string, deviceId: string, label: string): str
   const url = `${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/snapshots/import`
   const l = label.trim()
   return l ? `${url}?${new URLSearchParams({ label: l })}` : url
+}
+
+export function cameraUploadUrl(baseUrl: string, deviceId: string, name: string): string {
+  const url = `${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/camera/file`
+  const n = name.trim().slice(0, 200)
+  return n ? `${url}?${new URLSearchParams({ file: n })}` : url
 }
 
 function data<T>(result: Result<T>): T {
@@ -198,6 +205,28 @@ export function createHttpApi(baseUrl = ""): MoloApi {
       ),
     installApp: (deviceId, file, onProgress) =>
       upload<InstalledApp>(`${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/apps`, file, onProgress),
+    camera: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/camera", id(deviceId))),
+    setCamera: async (deviceId, source) =>
+      data(await c.PUT("/api/v1/devices/{id}/camera", { ...id(deviceId), body: { source } })),
+    uploadCamera: async (deviceId, file) => {
+      const response = await reachableFetch()(
+        new Request(cameraUploadUrl(baseUrl, deviceId, file.name), {
+          method: "PUT",
+          credentials: "include",
+          headers: { "Content-Type": file.type || "application/octet-stream" },
+          body: file,
+        }),
+      )
+      const body: unknown = await response.json().catch(() => undefined)
+      if (!response.ok) throw new ApiError(response.status, apiMessage(response.status, body as ErrorBody | undefined))
+      return body as DeviceCamera
+    },
+
+    push: async () => data(await c.GET("/api/v1/push")),
+    subscribePush: async (input) => data(await c.POST("/api/v1/push/subscriptions", { body: input })),
+    unsubscribePush: async (subscriptionId) =>
+      done(await c.DELETE("/api/v1/push/subscriptions/{id}", id(subscriptionId))),
+    testPush: async () => data(await c.POST("/api/v1/push/test")),
 
     mcpTokens: async () => data(await c.GET("/api/v1/mcp/tokens")) ?? [],
     mcpTokenOptions: async () => data(await c.GET("/api/v1/mcp/token-options")),

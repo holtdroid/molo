@@ -32,6 +32,7 @@ import (
 	"github.com/holtdroid/molo/internal/notify"
 	"github.com/holtdroid/molo/internal/oauth"
 	"github.com/holtdroid/molo/internal/owner"
+	"github.com/holtdroid/molo/internal/push"
 	"github.com/holtdroid/molo/internal/reminders"
 	"github.com/holtdroid/molo/internal/runs"
 	"github.com/holtdroid/molo/internal/scheduler"
@@ -51,6 +52,7 @@ type App struct {
 	Owner  *owner.Service
 	Runs   *runs.Runner
 	Studio *studio.Studio
+	Push   *push.Service
 }
 
 type AppOptions struct {
@@ -59,6 +61,8 @@ type AppOptions struct {
 	Now     func() time.Time
 	UI      fs.FS
 	HubHTTP *http.Client
+	// PushHTTP reaches the browsers' push services; nil is a default client.
+	PushHTTP *http.Client
 	// ScriptHost starts `molo script-host`; nil is this binary.
 	ScriptHost func(ctx context.Context) *exec.Cmd
 }
@@ -194,9 +198,18 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	}
 	board := widgets.NewStore(st, d, opts.Now)
 	board.AppIcons = &apps.Icons{Devices: dev, DB: d, TempDir: cfg.UploadDir(), Now: opts.Now, Logger: opts.Logger}
-	notes := notify.New(notify.Options{DB: d, Now: opts.Now, Mask: vs.Mask})
+	pushKey, err := owner.DeriveKey(key, "molo-push-vapid")
+	if err != nil {
+		return nil, err
+	}
+	pusher, err := push.New(ctx, push.Options{DB: d, AtRestKey: pushKey, Subject: pushSubject(cfg.PublicURL), HTTP: opts.PushHTTP, Now: opts.Now, Logger: opts.Logger})
+	if err != nil {
+		return nil, err
+	}
+	notes := notify.New(notify.Options{DB: d, Now: opts.Now, Mask: vs.Mask, OnSend: func(n notify.AgentNotification) { pusher.Notify(notificationPush(n)) }})
 	runner, err := runs.New(ctx, runs.Options{
 		DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Widgets: board, Notify: notes, Traffic: appTraffic, Command: host, Now: opts.Now, Logger: opts.Logger,
+		OnPrompt: func(p runs.Prompt) { pusher.Notify(promptPush(p)) },
 	})
 	if err != nil {
 		return nil, err
@@ -207,7 +220,13 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	taskStore := tasks.New(d, opts.Now, vs.Mask)
 	agents.AttachTasks(taskStore)
 	agents.AttachWidgets(board)
-	asks := approvals.New(opts.Now, mcp.ApprovalEvents(act))
+	approvalEvents := mcp.ApprovalEvents(act)
+	asks := approvals.New(opts.Now, func(a approvals.Approval) {
+		approvalEvents(a)
+		if m, ok := approvalPush(a); ok {
+			pusher.Notify(m)
+		}
+	})
 	agents.AttachSafety(asks, blocks)
 	uploads, err := apps.NewUploads(cfg.UploadDir(), cfg.MaxUpload())
 	if err != nil {
@@ -217,19 +236,26 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
 		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, MaxSnapshotImport: cfg.MaxSnapshotImport(), Tasks: taskStore, Runs: runner, Widgets: board,
-		Scheduler: sched, Notifications: notes, Traffic: appTraffic, Approvals: asks, AppBlocks: blocks, OAuth: auths,
+		Scheduler: sched, Notifications: notes, Traffic: appTraffic, Approvals: asks, AppBlocks: blocks, OAuth: auths, Push: pusher,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {
 		return nil, err
 	}
-	return &App{Server: srv, DB: d, Owner: own, Runs: runner, Studio: st}, nil
+	return &App{Server: srv, DB: d, Owner: own, Runs: runner, Studio: st, Push: pusher}, nil
 }
 
 func trafficHide(blocks *appblock.Store) func(context.Context, string, *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
 	return func(ctx context.Context, device string, a *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
 		return blocks.Traffic(ctx, device, func(ctx context.Context) ([]string, error) { return apps.Packages(ctx, a) })
 	}
+}
+
+func pushSubject(publicURL string) string {
+	if u, err := url.Parse(publicURL); err == nil && u.Scheme == "https" && u.Host != "" {
+		return "https://" + u.Host
+	}
+	return ""
 }
 
 func originOf(publicURL string) string {
@@ -285,5 +311,6 @@ func (a *App) AnnounceSetup(ctx context.Context) error {
 
 func (a *App) Close() error {
 	a.Runs.Close()
+	a.Push.Wait()
 	return a.DB.Close()
 }

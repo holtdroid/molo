@@ -181,6 +181,9 @@ func (b *backend) ask(ctx context.Context, raw json.RawMessage) (any, error) {
 		b.r.mu.Unlock()
 	}()
 	b.l.line(now, "log", b.prefix+"asked the owner: "+pr.prompt.Question, "")
+	if b.r.opts.OnPrompt != nil {
+		b.r.opts.OnPrompt(pr.prompt)
+	}
 	t := time.NewTimer(PromptWait)
 	defer t.Stop()
 	select {

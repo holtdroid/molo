@@ -126,6 +126,17 @@ func (q *Queries) CountOAuthClients(ctx context.Context) (int64, error) {
 	return count, err
 }
 
+const countPushSubscriptions = `-- name: CountPushSubscriptions :one
+SELECT COUNT(*) FROM push_subscriptions
+`
+
+func (q *Queries) CountPushSubscriptions(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countPushSubscriptions)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countSchedules = `-- name: CountSchedules :one
 SELECT count(*) FROM schedules
 `
@@ -606,6 +617,15 @@ func (q *Queries) DeleteAllAgentNotifications(ctx context.Context) (int64, error
 	return result.RowsAffected()
 }
 
+const deleteAllPushSubscriptions = `-- name: DeleteAllPushSubscriptions :exec
+DELETE FROM push_subscriptions
+`
+
+func (q *Queries) DeleteAllPushSubscriptions(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, deleteAllPushSubscriptions)
+	return err
+}
+
 const deleteAppBlocks = `-- name: DeleteAppBlocks :exec
 DELETE FROM app_blocks WHERE device_id = ?
 `
@@ -828,6 +848,30 @@ DELETE FROM passkeys WHERE id = ?
 
 func (q *Queries) DeletePasskey(ctx context.Context, id []byte) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deletePasskey, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deletePushSubscription = `-- name: DeletePushSubscription :execrows
+DELETE FROM push_subscriptions WHERE id = ?
+`
+
+func (q *Queries) DeletePushSubscription(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deletePushSubscription, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deletePushSubscriptionByEndpoint = `-- name: DeletePushSubscriptionByEndpoint :execrows
+DELETE FROM push_subscriptions WHERE endpoint = ?
+`
+
+func (q *Queries) DeletePushSubscriptionByEndpoint(ctx context.Context, endpoint string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deletePushSubscriptionByEndpoint, endpoint)
 	if err != nil {
 		return 0, err
 	}
@@ -1198,6 +1242,17 @@ func (q *Queries) GetOwnerToken(ctx context.Context, hash []byte) (OwnerToken, e
 	row := q.db.QueryRowContext(ctx, getOwnerToken, hash)
 	var i OwnerToken
 	err := row.Scan(&i.Hash, &i.Kind, &i.ExpiresAt)
+	return i, err
+}
+
+const getPushKey = `-- name: GetPushKey :one
+SELECT id, private_key_enc, created_at FROM push_keys WHERE id = 1
+`
+
+func (q *Queries) GetPushKey(ctx context.Context) (PushKey, error) {
+	row := q.db.QueryRowContext(ctx, getPushKey)
+	var i PushKey
+	err := row.Scan(&i.ID, &i.PrivateKeyEnc, &i.CreatedAt)
 	return i, err
 }
 
@@ -1772,6 +1827,42 @@ func (q *Queries) ListPasskeys(ctx context.Context) ([]Passkey, error) {
 	return items, nil
 }
 
+const listPushSubscriptions = `-- name: ListPushSubscriptions :many
+SELECT id, endpoint, p256dh, auth, label, created_at, sent_at, failures FROM push_subscriptions ORDER BY created_at, id
+`
+
+func (q *Queries) ListPushSubscriptions(ctx context.Context) ([]PushSubscription, error) {
+	rows, err := q.db.QueryContext(ctx, listPushSubscriptions)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []PushSubscription
+	for rows.Next() {
+		var i PushSubscription
+		if err := rows.Scan(
+			&i.ID,
+			&i.Endpoint,
+			&i.P256dh,
+			&i.Auth,
+			&i.Label,
+			&i.CreatedAt,
+			&i.SentAt,
+			&i.Failures,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listSchedules = `-- name: ListSchedules :many
 SELECT id, slug, kind, expr, tz, params, device, note, created_by, created_at, approved_rev, approved_at, enabled, next_at, last_at, last_run, last_skip FROM schedules ORDER BY slug, created_at
 `
@@ -2134,6 +2225,29 @@ func (q *Queries) MarkOnline(ctx context.Context, date string) error {
 	return err
 }
 
+const markPushFailed = `-- name: MarkPushFailed :exec
+UPDATE push_subscriptions SET failures = failures + 1 WHERE id = ?
+`
+
+func (q *Queries) MarkPushFailed(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, markPushFailed, id)
+	return err
+}
+
+const markPushSent = `-- name: MarkPushSent :exec
+UPDATE push_subscriptions SET sent_at = ?, failures = 0 WHERE id = ?
+`
+
+type MarkPushSentParams struct {
+	SentAt *time.Time
+	ID     string
+}
+
+func (q *Queries) MarkPushSent(ctx context.Context, arg MarkPushSentParams) error {
+	_, err := q.db.ExecContext(ctx, markPushSent, arg.SentAt, arg.ID)
+	return err
+}
+
 const muteAgentSender = `-- name: MuteAgentSender :exec
 INSERT INTO agent_notification_mutes (sender, muted_at) VALUES (?, ?) ON CONFLICT (sender) DO NOTHING
 `
@@ -2296,6 +2410,21 @@ type PutIdentityParams struct {
 
 func (q *Queries) PutIdentity(ctx context.Context, arg PutIdentityParams) error {
 	_, err := q.db.ExecContext(ctx, putIdentity, arg.PublicID, arg.PhraseEnc, arg.CreatedAt)
+	return err
+}
+
+const putPushKey = `-- name: PutPushKey :exec
+INSERT INTO push_keys (id, private_key_enc, created_at) VALUES (1, ?, ?)
+ON CONFLICT (id) DO UPDATE SET private_key_enc = excluded.private_key_enc, created_at = excluded.created_at
+`
+
+type PutPushKeyParams struct {
+	PrivateKeyEnc []byte
+	CreatedAt     time.Time
+}
+
+func (q *Queries) PutPushKey(ctx context.Context, arg PutPushKeyParams) error {
+	_, err := q.db.ExecContext(ctx, putPushKey, arg.PrivateKeyEnc, arg.CreatedAt)
 	return err
 }
 
@@ -2709,6 +2838,44 @@ func (q *Queries) UpsertDeviceLease(ctx context.Context, arg UpsertDeviceLeasePa
 		arg.UpdatedAt,
 	)
 	return err
+}
+
+const upsertPushSubscription = `-- name: UpsertPushSubscription :one
+INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, label, created_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, label = excluded.label, failures = 0
+RETURNING id, endpoint, p256dh, auth, label, created_at, sent_at, failures
+`
+
+type UpsertPushSubscriptionParams struct {
+	ID        string
+	Endpoint  string
+	P256dh    []byte
+	Auth      []byte
+	Label     string
+	CreatedAt time.Time
+}
+
+func (q *Queries) UpsertPushSubscription(ctx context.Context, arg UpsertPushSubscriptionParams) (PushSubscription, error) {
+	row := q.db.QueryRowContext(ctx, upsertPushSubscription,
+		arg.ID,
+		arg.Endpoint,
+		arg.P256dh,
+		arg.Auth,
+		arg.Label,
+		arg.CreatedAt,
+	)
+	var i PushSubscription
+	err := row.Scan(
+		&i.ID,
+		&i.Endpoint,
+		&i.P256dh,
+		&i.Auth,
+		&i.Label,
+		&i.CreatedAt,
+		&i.SentAt,
+		&i.Failures,
+	)
+	return i, err
 }
 
 const useMCPToken = `-- name: UseMCPToken :exec
