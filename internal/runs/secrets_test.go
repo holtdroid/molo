@@ -13,8 +13,8 @@ import (
 
 type fakeVars struct{ masker *vars.Masker }
 
-func newFakeVars() *fakeVars {
-	return &fakeVars{masker: vars.NewMasker([]string{"0000-secret", "hunter2-pass"})}
+func newFakeVars(more ...string) *fakeVars {
+	return &fakeVars{masker: vars.NewMasker(append([]string{"0000-secret", "hunter2-pass"}, more...))}
 }
 
 func (f *fakeVars) Get(_ context.Context, script, name string) (vars.Value, error) {
@@ -116,5 +116,29 @@ func TestRunVaultNeedsDeclaration(t *testing.T) {
 	run, _ = e.runner.Wait(ctx, run.ID, 30*time.Second)
 	if run.Status != runs.StatusError || !strings.Contains(run.Error, `add "SHOP" to meta.secrets`) || len(e.device.does) != 0 {
 		t.Fatalf("run %+v", run)
+	}
+}
+
+func TestRunMaskKeepsNumbers(t *testing.T) {
+	ctx := context.Background()
+	src := `export const meta = { name: "Numbers" } satisfies Meta
+
+// Returns numbers that contain a short secret's digits
+export async function run() {
+  log("pin 1234 at", 12345)
+  return { n: 12345, at: [1234, 5], label: "pin 1234", "k1234": true }
+}
+`
+	e := setupWith(t, map[string]string{"numbers": src}, newFakeVars("1234"))
+	run, err := e.runner.Start(ctx, runs.StartInput{Slug: "numbers"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, _ = e.runner.Wait(ctx, run.ID, 30*time.Second)
+	if run.Status != runs.StatusOK || string(run.Result) != `{"at":[1234,5],"k***":true,"label":"pin ***","n":12345}` {
+		t.Fatalf("result %s (%+v)", run.Result, run)
+	}
+	if len(run.Log) == 0 || strings.Contains(run.Log[len(run.Log)-1].Text, "pin 1234") {
+		t.Fatalf("log %+v", run.Log)
 	}
 }

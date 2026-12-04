@@ -1,6 +1,7 @@
 package runs
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -28,15 +29,41 @@ func (b *backend) remember(values ...string) {
 	b.masker = vars.NewMasker(b.values)
 }
 
+func (b *backend) maskValue(v any) any {
+	switch v := v.(type) {
+	case string:
+		return b.mask(v)
+	case []any:
+		for i := range v {
+			v[i] = b.maskValue(v[i])
+		}
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for k, x := range v {
+			out[b.mask(k)] = b.maskValue(x)
+		}
+		return out
+	}
+	return v
+}
+
 func (b *backend) maskJSON(raw json.RawMessage) json.RawMessage {
 	if len(raw) == 0 {
 		return raw
 	}
-	masked := b.mask(string(raw))
-	if !json.Valid([]byte(masked)) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil {
 		return json.RawMessage(`"***"`)
 	}
-	return json.RawMessage(masked)
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(b.maskValue(v)); err != nil {
+		return json.RawMessage(`"***"`)
+	}
+	return json.RawMessage(bytes.TrimSuffix(buf.Bytes(), []byte("\n")))
 }
 
 func (b *backend) masked(v any, err error) (any, error) {
@@ -47,11 +74,13 @@ func (b *backend) masked(v any, err error) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.UseNumber()
 	var out any
-	if err := json.Unmarshal(b.maskJSON(data), &out); err != nil {
+	if err := dec.Decode(&out); err != nil {
 		return nil, err
 	}
-	return out, nil
+	return b.maskValue(out), nil
 }
 
 func (b *backend) store() (Vars, error) {
