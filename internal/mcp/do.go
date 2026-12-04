@@ -767,9 +767,13 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 		if in.WaitMS > 0 {
 			wait = min(time.Duration(in.WaitMS)*time.Millisecond, maxQueue)
 		}
-		l, err := s.opts.Leases.Acquire(ctx, d.ID, lease.Request{
+		req := lease.Request{
 			Kind: lease.KindMCP, ID: c.token.ID, Name: c.name, Token: c.token.ID, Priority: lease.PriorityMCP, Wait: min(wait, s.opts.Budget/2), Sticky: lease.Sticky,
-		})
+		}
+		if c.token.LeaseRun != "" {
+			req.Kind, req.ID, req.Priority, req.Sticky = lease.KindRun, c.token.LeaseRun, lease.PriorityRun, 0
+		}
+		l, err := s.opts.Leases.Acquire(ctx, d.ID, req)
 		if h := haltOf(err); h != nil {
 			h.fill(out)
 			return finish(statusOf(h), h.status, "")

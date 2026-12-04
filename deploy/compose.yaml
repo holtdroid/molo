@@ -9,6 +9,12 @@
 #
 # With autocert, COMPOSE_FILE=compose.yaml:compose.tls.yaml in .env also
 # publishes HTTPS.
+#
+# The built-in agent: the provider runs the molo-agent container when the
+# owner switches it on in Settings → AI. Without the provider's Docker
+# socket, COMPOSE_PROFILES=agent and MOLO_AGENT_SECRET in .env run it here
+# instead. Either way it sits alone on the internal molo-agent network and
+# reaches the internet only through the server's egress proxy.
 
 name: molo
 
@@ -46,6 +52,8 @@ services:
       MOLO_DEVICES__MAX_IMPORT_MB: ${MOLO_DEVICES__MAX_IMPORT_MB:-16384}
       MOLO_INTEGRATIONS: ${MOLO_INTEGRATIONS:-on}
       MOLO_LOG_LEVEL: ${MOLO_LOG_LEVEL:-info}
+      MOLO_AGENT__PROXYLISTEN: ":3128"
+      MOLO_AGENT__SECRET: ${MOLO_AGENT_SECRET:-}
       # MOLO_IDENTITY: file:/run/secrets/molo_identity
     secrets:
       - session_key
@@ -55,6 +63,7 @@ services:
     networks:
       - default
       - devices
+      - agent
     depends_on:
       provider:
         condition: service_healthy
@@ -75,6 +84,8 @@ services:
       MOLO_PROVIDER__DOCKER__NETWORK: molo-devices
       MOLO_PROVIDER__DOCKER__SLOTS: ${MOLO_SLOTS:-2}
       MOLO_PROVIDER__DOCKER__STATE_FILE: /var/lib/molo/provider.json
+      MOLO_PROVIDER__AGENT__IMAGE: ${MOLO_AGENT_IMAGE:-}
+      MOLO_PROVIDER__AGENT__MEMORYMB: ${MOLO_AGENT_MEMORY_MB:-1024}
       MOLO_LOG_LEVEL: ${MOLO_LOG_LEVEL:-info}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
@@ -88,13 +99,51 @@ services:
       start_period: 20s
       retries: 3
 
+  agent:
+    image: ${MOLO_AGENT_IMAGE:-ghcr.io/holtdroid/molo-agent:latest}
+    build:
+      context: ..
+      dockerfile: images/agent.Dockerfile
+    profiles: ["agent"]
+    restart: unless-stopped
+    user: "10001:10001"
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${MOLO_AGENT_MEMORY_MB:-1024}m
+    memswap_limit: ${MOLO_AGENT_MEMORY_MB:-1024}m
+    cpus: 1.0
+    pids_limit: 512
+    environment:
+      MOLO_AGENTD_SECRET: ${MOLO_AGENT_SECRET:-}
+      MOLO_AGENTD_PROXY: server:3128
+      HOME: /home/agent
+      TMPDIR: /tmp
+    volumes:
+      - agent-home:/home/agent
+    networks:
+      agent:
+        aliases: [agent]
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "5"
+
 networks:
   devices:
     name: molo-devices
+  agent:
+    name: molo-agent
+    internal: true
 
 volumes:
   server-data:
   provider-data:
+  agent-home:
+    name: molo-agent-home
 
 secrets:
   session_key:

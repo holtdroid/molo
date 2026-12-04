@@ -333,6 +333,24 @@
         ],
         "type": "object"
       },
+      "AgentBudget": {
+        "additionalProperties": false,
+        "properties": {
+          "script": {
+            "$ref": "#/components/schemas/AgentLimits",
+            "description": "each script"
+          },
+          "server": {
+            "$ref": "#/components/schemas/AgentLimits",
+            "description": "the whole server, the owner's own questions included"
+          }
+        },
+        "required": [
+          "server",
+          "script"
+        ],
+        "type": "object"
+      },
       "AgentControl": {
         "additionalProperties": false,
         "properties": {
@@ -392,6 +410,83 @@
         ],
         "type": "object"
       },
+      "AgentEvent": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {},
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "isError": {
+            "type": "boolean"
+          },
+          "seq": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "task": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "tool": {
+            "type": "string"
+          },
+          "toolId": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "init",
+              "text",
+              "tool_call",
+              "tool_result",
+              "log",
+              "error",
+              "result"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "task",
+          "seq",
+          "at",
+          "type"
+        ],
+        "type": "object"
+      },
+      "AgentHost": {
+        "additionalProperties": false,
+        "properties": {
+          "allowed": {
+            "type": "boolean"
+          },
+          "count": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "host": {
+            "type": "string"
+          },
+          "last": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "host",
+          "allowed",
+          "count",
+          "last"
+        ],
+        "type": "object"
+      },
       "AgentInbox": {
         "additionalProperties": false,
         "properties": {
@@ -427,6 +522,35 @@
           "unread",
           "notifications",
           "muted"
+        ],
+        "type": "object"
+      },
+      "AgentLimits": {
+        "additionalProperties": false,
+        "properties": {
+          "minutes": {
+            "description": "minutes of agent work a month; 0 is no limit",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "tasks": {
+            "description": "agent tasks a month; 0 is no limit",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "usd": {
+            "description": "US dollars a month as the CLI reports them (API billing, or an estimate on a subscription); 0 is no limit",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "tasks",
+          "minutes",
+          "usd"
         ],
         "type": "object"
       },
@@ -489,6 +613,493 @@
           "level",
           "actions",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "AgentSettings": {
+        "additionalProperties": false,
+        "properties": {
+          "apiKeySecret": {
+            "description": "a server secret with the backend vendor's API key: tasks use API billing instead of the CLI's sign-in",
+            "type": "string"
+          },
+          "backend": {
+            "description": "the CLI tasks run on",
+            "enum": [
+              "claude",
+              "codex",
+              "agy",
+              "fake"
+            ],
+            "type": "string"
+          },
+          "budget": {
+            "$ref": "#/components/schemas/AgentBudget"
+          },
+          "capabilities": {
+            "description": "the most a task's token may hold; a script's task gets at most its run's needs on top",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "devices": {
+            "description": "devices the agent may use; empty is every device",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "egress": {
+            "description": "hosts the agent may reach besides its backend's; *.example.dev or example.dev, which covers subdomains",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "description": "the molo-agent container runs",
+            "type": "boolean"
+          },
+          "maxTurns": {
+            "format": "int64",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "scriptsAi": {
+            "description": "where scripts' ai.* calls go: the API providers of Settings → AI, or the built-in agent",
+            "enum": [
+              "provider",
+              "agent"
+            ],
+            "type": "string"
+          },
+          "timeoutSec": {
+            "description": "the longest a task runs",
+            "format": "int64",
+            "maximum": 1800,
+            "minimum": 10,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "enabled",
+          "backend",
+          "scriptsAi",
+          "capabilities",
+          "devices",
+          "egress",
+          "maxTurns",
+          "timeoutSec",
+          "budget"
+        ],
+        "type": "object"
+      },
+      "AgentStatus": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/AgentStatus.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allowlist": {
+            "description": "hosts the agent may reach now",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "backends": {
+            "description": "the backends this server offers",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "container": {
+            "$ref": "#/components/schemas/ContainerState"
+          },
+          "daemon": {
+            "$ref": "#/components/schemas/Health"
+          },
+          "daemonError": {
+            "type": "string"
+          },
+          "hosts": {
+            "description": "the latest hosts the agent asked for, allowed or not",
+            "items": {
+              "$ref": "#/components/schemas/AgentHost"
+            },
+            "type": "array"
+          },
+          "installing": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "description": "provider: the panel switch runs the container through molo provider; manual: the compose profile agent runs it; none: this server can't run it",
+            "enum": [
+              "provider",
+              "manual",
+              "none"
+            ],
+            "type": "string"
+          },
+          "proxy": {
+            "description": "the egress proxy listens",
+            "type": "boolean"
+          },
+          "queue": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "running": {
+            "$ref": "#/components/schemas/AgentTask"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AgentSettings"
+          },
+          "usage": {
+            "$ref": "#/components/schemas/AgentUsage"
+          }
+        },
+        "required": [
+          "settings",
+          "mode",
+          "backends",
+          "proxy",
+          "allowlist",
+          "hosts",
+          "installing",
+          "queue",
+          "usage"
+        ],
+        "type": "object"
+      },
+      "AgentStopped": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/AgentStopped.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "canceled": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "canceled"
+        ],
+        "type": "object"
+      },
+      "AgentTask": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/AgentTask.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "answer": {
+            "type": "string"
+          },
+          "backend": {
+            "type": "string"
+          },
+          "capabilities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "code": {
+            "type": "string"
+          },
+          "context": {
+            "description": "the data a script sent along, untrusted, secrets masked",
+            "type": "string"
+          },
+          "costUsd": {
+            "description": "as the CLI reported it; on a subscription an estimate",
+            "format": "double",
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "durationMs": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          },
+          "finishedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "hosts": {
+            "description": "hosts the CLI asked the egress proxy for while the task ran",
+            "items": {
+              "$ref": "#/components/schemas/AgentHost"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "kind": {
+            "enum": [
+              "ask",
+              "task",
+              "owner"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "answer",
+              "act"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "type": "string"
+          },
+          "outputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "position": {
+            "description": "place in the queue",
+            "format": "int64",
+            "type": "integer"
+          },
+          "prompt": {
+            "description": "what was asked, secrets masked",
+            "type": "string"
+          },
+          "requestedBy": {
+            "enum": [
+              "owner",
+              "script",
+              "schedule"
+            ],
+            "type": "string"
+          },
+          "requester": {
+            "description": "owner, the script's slug or the schedule",
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "schema": {},
+          "script": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "running",
+              "ok",
+              "failed",
+              "canceled",
+              "timeout"
+            ],
+            "type": "string"
+          },
+          "structured": {},
+          "title": {
+            "type": "string"
+          },
+          "token": {
+            "description": "the id of the task's MCP token while it lives",
+            "type": "string"
+          },
+          "turns": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "mode",
+          "backend",
+          "status",
+          "requestedBy",
+          "requester",
+          "title",
+          "prompt",
+          "capabilities",
+          "turns",
+          "inputTokens",
+          "outputTokens",
+          "durationMs",
+          "hosts",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "AgentTaskDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/AgentTaskDetail.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/AgentEvent"
+            },
+            "type": "array"
+          },
+          "task": {
+            "$ref": "#/components/schemas/AgentTask"
+          }
+        },
+        "required": [
+          "task",
+          "events"
+        ],
+        "type": "object"
+      },
+      "AgentTaskInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/AgentTaskInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "device": {
+            "description": "a device to act on; empty answers without tools",
+            "type": "string"
+          },
+          "followUp": {
+            "description": "an earlier task whose question and answer go along as context",
+            "type": "string"
+          },
+          "prompt": {
+            "description": "the question or the task",
+            "maxLength": 32768,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "prompt"
+        ],
+        "type": "object"
+      },
+      "AgentTaskList": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/AgentTaskList.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "next": {
+            "description": "pass as before for the next page",
+            "type": "string"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/AgentTask"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "AgentUpdate": {
+        "additionalProperties": false,
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/AgentEvent"
+          },
+          "task": {
+            "$ref": "#/components/schemas/AgentTask"
+          }
+        },
+        "type": "object"
+      },
+      "AgentUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "costUsd": {
+            "format": "double",
+            "type": "number"
+          },
+          "minutes": {
+            "format": "double",
+            "type": "number"
+          },
+          "month": {
+            "type": "string"
+          },
+          "tasks": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "turns": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "month",
+          "tasks",
+          "minutes",
+          "turns"
         ],
         "type": "object"
       },
@@ -698,6 +1309,69 @@
           "redirect_uri",
           "code_challenge",
           "code_challenge_method"
+        ],
+        "type": "object"
+      },
+      "Backend": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Backend.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "account": {
+            "type": "string"
+          },
+          "busy": {
+            "type": "boolean"
+          },
+          "checkedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "experimental": {
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "installed": {
+            "type": "boolean"
+          },
+          "installing": {
+            "type": "boolean"
+          },
+          "loggedIn": {
+            "description": "empty when the CLI has no way to tell without a model call",
+            "type": "boolean"
+          },
+          "login": {
+            "$ref": "#/components/schemas/SignIn"
+          },
+          "method": {
+            "description": "subscription or api-key, as the CLI reports it",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "installed",
+          "checkedAt"
         ],
         "type": "object"
       },
@@ -923,6 +1597,27 @@
         },
         "type": "object"
       },
+      "CodeInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/CodeInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
       "Comparison": {
         "additionalProperties": false,
         "properties": {
@@ -989,6 +1684,50 @@
         ],
         "type": "object"
       },
+      "ContainerState": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "exists": {
+            "type": "boolean"
+          },
+          "exitCode": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "image": {
+            "type": "string"
+          },
+          "imageId": {
+            "type": "string"
+          },
+          "memoryMb": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "oomKilled": {
+            "type": "boolean"
+          },
+          "running": {
+            "type": "boolean"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "Docker's state: created, running, exited…",
+            "type": "string"
+          }
+        },
+        "required": [
+          "exists",
+          "running"
+        ],
+        "type": "object"
+      },
       "CreateTaskInput": {
         "additionalProperties": false,
         "properties": {
@@ -1042,7 +1781,8 @@
                 "traffic",
                 "web",
                 "web.eval",
-                "ai"
+                "ai",
+                "agent"
               ],
               "type": "string"
             },
@@ -1722,6 +2462,29 @@
           "phrase",
           "id",
           "env"
+        ],
+        "type": "object"
+      },
+      "Health": {
+        "additionalProperties": false,
+        "properties": {
+          "backends": {
+            "items": {
+              "$ref": "#/components/schemas/Backend"
+            },
+            "type": "array"
+          },
+          "proxy": {
+            "description": "the egress proxy host the CLIs use",
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "backends"
         ],
         "type": "object"
       },
@@ -2620,7 +3383,8 @@
                 "traffic",
                 "web",
                 "web.eval",
-                "ai"
+                "ai",
+                "agent"
               ],
               "type": "string"
             },
@@ -2902,6 +3666,27 @@
           },
           "settings": {
             "$ref": "#/components/schemas/Config"
+          }
+        },
+        "required": [
+          "settings"
+        ],
+        "type": "object"
+      },
+      "PutAgentInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/PutAgentInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/AgentSettings"
           }
         },
         "required": [
@@ -3779,6 +4564,42 @@
         ],
         "type": "object"
       },
+      "SignIn": {
+        "additionalProperties": false,
+        "properties": {
+          "done": {
+            "type": "boolean"
+          },
+          "error": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "needsCode": {
+            "type": "boolean"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "description": "the vendor's page to open",
+            "type": "string"
+          },
+          "userCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url",
+          "needsCode",
+          "startedAt",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "SkippedLine": {
         "additionalProperties": false,
         "properties": {
@@ -4373,7 +5194,8 @@
                 "traffic",
                 "web",
                 "web.eval",
-                "ai"
+                "ai",
+                "agent"
               ],
               "type": "string"
             },
@@ -4407,15 +5229,20 @@
             "type": "string"
           },
           "kind": {
-            "description": "static: a secret mo_… sent as a header; oauth: a grant a connector got through OAuth, with access tokens that expire hourly",
+            "description": "static: a secret mo_… sent as a header; oauth: a grant a connector got through OAuth, with access tokens that expire hourly; builtin: the built-in agent's token for one task, gone when the task ends",
             "enum": [
               "static",
-              "oauth"
+              "oauth",
+              "builtin"
             ],
             "type": "string"
           },
           "lastUsedAt": {
             "format": "date-time",
+            "type": "string"
+          },
+          "leaseRun": {
+            "description": "the script run whose device lease a builtin token shares",
             "type": "string"
           },
           "name": {
@@ -4429,6 +5256,10 @@
               "automation",
               "custom"
             ],
+            "type": "string"
+          },
+          "task": {
+            "description": "the built-in agent's task a builtin token belongs to",
             "type": "string"
           }
         },
@@ -4469,7 +5300,8 @@
                 "traffic",
                 "web",
                 "web.eval",
-                "ai"
+                "ai",
+                "agent"
               ],
               "type": "string"
             },
@@ -4516,7 +5348,8 @@
                 "traffic",
                 "web",
                 "web.eval",
-                "ai"
+                "ai",
+                "agent"
               ],
               "type": "string"
             },
@@ -5262,6 +6095,87 @@
         ]
       }
     },
+    "/api/v1/agent": {
+      "get": {
+        "operationId": "getBuiltinAgent",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The built-in agent: settings, container, sign-ins, egress and the queue",
+        "tags": [
+          "agent"
+        ]
+      },
+      "put": {
+        "description": "Switching it on, letting it reach new hosts or giving it an API key needs a recent sign-in.",
+        "operationId": "putBuiltinAgent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutAgentInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentStatus"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Save the built-in agent's settings and start or stop its container",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
     "/api/v1/agent-notifications": {
       "get": {
         "operationId": "listAgentNotifications",
@@ -5478,6 +6392,618 @@
         "summary": "Mark notifications read",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/api/v1/agent/backends/{backend}": {
+      "get": {
+        "operationId": "getAgentBackend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "backend",
+            "required": true,
+            "schema": {
+              "enum": [
+                "claude",
+                "codex",
+                "agy",
+                "fake"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backend"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A backend's install and sign-in state",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/backends/{backend}/install": {
+      "post": {
+        "operationId": "installAgentBackend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "backend",
+            "required": true,
+            "schema": {
+              "enum": [
+                "claude",
+                "codex",
+                "agy",
+                "fake"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backend"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Install or update the backend's CLI with the vendor's official installer",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/backends/{backend}/login": {
+      "delete": {
+        "operationId": "logoutAgentBackend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "backend",
+            "required": true,
+            "schema": {
+              "enum": [
+                "claude",
+                "codex",
+                "agy",
+                "fake"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backend"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Sign the backend's CLI out, or cancel a pending sign-in",
+        "tags": [
+          "agent"
+        ]
+      },
+      "post": {
+        "operationId": "loginAgentBackend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "backend",
+            "required": true,
+            "schema": {
+              "enum": [
+                "claude",
+                "codex",
+                "agy",
+                "fake"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backend"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Start the vendor's sign-in: open its URL and finish in your browser",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/backends/{backend}/login/code": {
+      "post": {
+        "operationId": "agentBackendCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "backend",
+            "required": true,
+            "schema": {
+              "enum": [
+                "claude",
+                "codex",
+                "agy",
+                "fake"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CodeInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backend"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Pass the code the vendor's page showed to the CLI; Molo never stores it",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/stop": {
+      "post": {
+        "operationId": "stopBuiltinAgent",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentStopped"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Emergency stop: cancel every agent task and switch the container off",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/stream": {
+      "get": {
+        "description": "With task, first replays that task's events after after, then follows everything live.",
+        "operationId": "agentStream",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "task",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "after",
+            "schema": {
+              "format": "int64",
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "description": "Each oneOf object in the array represents one possible Server Sent Events (SSE) message, serialized as UTF-8 text according to the SSE specification.",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "properties": {
+                          "data": {
+                            "$ref": "#/components/schemas/AgentUpdate"
+                          },
+                          "event": {
+                            "const": "update",
+                            "description": "The event name.",
+                            "type": "string"
+                          },
+                          "id": {
+                            "description": "The event ID.",
+                            "oneOf": [
+                              {
+                                "type": "integer"
+                              },
+                              {
+                                "type": "string"
+                              }
+                            ]
+                          },
+                          "retry": {
+                            "description": "The retry time in milliseconds.",
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "data",
+                          "event"
+                        ],
+                        "title": "Event update",
+                        "type": "object"
+                      }
+                    ]
+                  },
+                  "title": "Server Sent Events",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Live task changes and events of the built-in agent",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/tasks": {
+      "get": {
+        "operationId": "listAgentTasks",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "q",
+            "schema": {
+              "maxLength": 200,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "queued",
+                "running",
+                "ok",
+                "failed",
+                "canceled",
+                "timeout",
+                ""
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "before",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "format": "int64",
+              "maximum": 200,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskList"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The agent's tasks, newest first; q searches titles, prompts, answers, errors, tool calls and their results",
+        "tags": [
+          "agent"
+        ]
+      },
+      "post": {
+        "operationId": "askBuiltinAgent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentTaskInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTask"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Ask the agent a question, or give it a task on a device",
+        "tags": [
+          "agent"
+        ]
+      }
+    },
+    "/api/v1/agent/tasks/{id}": {
+      "delete": {
+        "operationId": "cancelAgentTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Cancel a queued or running task",
+        "tags": [
+          "agent"
+        ]
+      },
+      "get": {
+        "operationId": "getAgentTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentTaskDetail"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A task with everything the agent did: prompt, tool calls with masked arguments and results, hosts reached, answer",
+        "tags": [
+          "agent"
         ]
       }
     },

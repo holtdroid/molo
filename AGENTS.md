@@ -28,6 +28,7 @@ committed.
 moloid/                 public: BIP39 phrase → HKDF → Ed25519, bech32m molo1… IDs, signing (imported by molo-hub)
 hubapi/                 public: Molo Hub v1 types, counter keys, request signing (shared with molo-hub)
 cmd/molo/               cobra: server, dev, provider, doctor, health, identity, owner, vars, openapi, script-host (hidden)
+cmd/molo-agentd/        molo-agentd in the molo-agent container: serve, health
 internal/config/        koanf: defaults, YAML, MOLO_* environment
 internal/db/            goose migrations and sqlc queries (generated code committed)
 internal/owner/         single-owner sign-in: setup link, argon2id password, passkeys, session cookie, rate limit
@@ -55,6 +56,8 @@ internal/tasks/         agents' persistent tasks: notes, observations (masked mo
 internal/widgets/       widget and wallet card schema v1, validation, SVG sanitizer, codes, HTML and PNG renderers; Store: definitions in studio.git, data in sqlite
 internal/traffic/       app traffic for agents: per-device mode off | on-demand | always (sqlite), capture windows up to 30 min, the agent's SetMITM, flow lists and bodies for MCP, scripts and the panel
 internal/ai/             AI for scripts: OpenAI-compatible and Anthropic providers over net/http, ai.summarize/translate/classify/extract, monthly budgets, usage in sqlite
+internal/agent/         the built-in agent: settings, task queue (one at a time), builtin tokens per task, history and search, budgets, egress CONNECT proxy, the provider container switch, Untrusted wrapping
+internal/agentd/        molo-agentd: HTTP API for the server, Claude Code, Codex CLI, agy and fake backends as subprocesses, official installers, vendor URL+code sign-in; Client for the server
 internal/scheduler/     script schedules (cron, interval) approved by the owner and bound to a studio.git commit; fires runs at schedule priority
 internal/notify/        the Agents inbox: notifications from MCP agents and scripts, rate limits, muted senders, retention, OnSend hook for Web Push
 internal/provider/      holtdroid provider/docker for `molo provider`, provider/fake in process for `molo dev`
@@ -69,7 +72,8 @@ web/src/stories/        Storybook stories (CSF3) for components/ui, kit and moti
 web/vendor/device-screen/  @holtdroid/device-screen from the go.mod holtdroid version (make device-screen, committed)
 scripts/device-screen.sh   copies it out of the Go module cache
 images/Dockerfile       distroless non-root image, linux/amd64 + arm64; .github/workflows/release.yml pushes ghcr.io/holtdroid/molo
-deploy/compose.yaml     molo server + molo provider (docker.sock only there); compose.tls.yaml publishes HTTPS, compose.e2e.yaml is the e2e overlay, .env.example lists every variable
+images/agent.Dockerfile molo-agent: debian slim, uid 10001, molo-agentd; CLIs install into its volume; release.yml pushes ghcr.io/holtdroid/molo-agent
+deploy/compose.yaml     molo server + molo provider (docker.sock only there), the internal molo-agent network and the agent profile; compose.tls.yaml publishes HTTPS, compose.e2e.yaml is the e2e overlay, .env.example lists every variable
 scripts/install.sh      VPS install and update: .env, session_key, molo doctor from the image, compose up, setup link (docs/install.md)
 scripts/e2e-lima.sh     Molo end to end in a Lima VM (docs/e2e.md)
 docs/, design/          plan, decisions and design (Russian docs, English UI); docs/guides/ user guides in English

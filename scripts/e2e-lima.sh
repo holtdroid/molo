@@ -95,6 +95,8 @@ cmd_up() {
   ensure_src
   log "building molo:e2e for $(vm uname -m)"
   vm docker build -f images/Dockerfile --build-arg VERSION="e2e-$(git -C "$ROOT" rev-parse --short HEAD)" -t molo:e2e .
+  log "building molo-agent:e2e"
+  vm docker build -f images/agent.Dockerfile --build-arg VERSION="e2e-$(git -C "$ROOT" rev-parse --short HEAD)" -t molo-agent:e2e .
   vm docker manifest inspect "$SESSION_IMAGE" >/dev/null || die "$SESSION_IMAGE isn't published: has holtdroid's release workflow built that commit?"
   log "pulling $SESSION_IMAGE and $REDROID_IMAGE"
   vm docker pull -q "$SESSION_IMAGE"
@@ -127,6 +129,7 @@ cmd_smoke() {
   MOLO_E2E_URL="$url" MOLO_E2E_SETUP_TOKEN="$(setup_token)" \
     MOLO_E2E_DOCKER="${MOLO_E2E_DOCKER:-limactl shell --workdir / $VM docker}" \
     MOLO_E2E_SERVER_CONTAINER=molo-e2e-server-1 \
+    MOLO_E2E_AGENT_CONTAINER=molo-e2e-agent \
     gocmd test -tags e2e -count=1 -v -timeout 30m ./internal/e2e/
 }
 
@@ -146,6 +149,8 @@ cmd_down() {
           } ;;
         esac
       done'
+  vm docker rm -f molo-e2e-agent >/dev/null 2>&1 || true
+  vm docker volume rm -f molo-e2e-agent-home >/dev/null 2>&1 || true
   compose down -v --remove-orphans
 }
 

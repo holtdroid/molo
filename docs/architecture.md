@@ -45,6 +45,7 @@ molo/
 ├─ moloid/                    публичный: фраза BIP39 → HKDF → Ed25519, bech32m molo1…, подпись запросов (импортирует molo-hub)
 ├─ hubapi/                    публичный: типы протокола Molo Hub v1 (общие с molo-hub)
 ├─ cmd/molo/                  cobra: server, provider, doctor, identity (show|new|import), owner recover, vars rekey, dev, openapi, script-host (внутренняя, есть); позже node (mesh), mcp (stdio-мост)
+├─ cmd/molo-agentd/           демон контейнера molo-agent: serve, health (есть, agent-runtime.md)
 ├─ internal/
 │  ├─ server/                 BFF: huma UI API /api/v1, раздача web/dist, autocert/tls, rate limit
 │  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on по намерению владельца раз в 30 с с бэкоффом (есть), кэш URL агента на 2 с (есть), сон on-demand без дела: «reaper = stop» по таймауту простоя (есть), экран без зрителя: `screen-off` агента через 30 с после ухода последнего зрителя, `unlock` перед вызовами MCP и открытием экрана (есть), скачивание и загрузка снапшотов потоком (есть); кэш устройств в sqlite, eco и расписания (позже)
@@ -68,6 +69,8 @@ molo/
 │  ├─ traffic/                трафик приложений для агентов: режим устройства off / on-demand / always в sqlite, окна захвата до 30 мин, SetMITM агента, чтение кольца потоков, сводки и тела для MCP и скриптов, для агентов — через хук Hide, связанный со списком запрета приложений (есть)
 │  ├─ codes/                  чтение кодов (gozxing) и картинки из UI-дерева для molo_look codes/images (есть); генерация кодов для виджетов — в internal/widgets
 │  ├─ ai/                     адаптеры OpenAI-совместимый и Anthropic, бюджеты
+│  ├─ agent/                  встроенный агент: настройки, очередь задач, токены builtin, история, бюджеты, egress-прокси, включение контейнера через провайдера (есть)
+│  ├─ agentd/                 molo-agentd: API для сервера, бэкенды Claude Code, Codex, agy и fake как подпроцессы, установщики, вход через URL и код (есть)
 │  ├─ oauth/                  OAuth 2.1 authorization server для удалённых MCP-клиентов: метаданные RFC 9728/8414, DCR, PKCE, resource, refresh, revoke (есть); CIMD (позже)
 │  ├─ link/                   mesh: клиент сокета molo-link, http.RoundTripper, roster
 │  ├─ nodes/                  mesh: реестр узлов, join-строки, enrollment, `molo node`
@@ -85,10 +88,11 @@ molo/
 ├─ web/                       React 19 + Vite + TanStack, свой дизайн «Milk & Ink», embed в бинарь
 │  └─ vendor/device-screen/   @holtdroid/device-screen из Go-модуля holtdroid (make device-screen, коммитится)
 ├─ deploy/
-│  ├─ compose.yaml            molo-server + molo-provider; образы holtdroid-session/redroid по тегу из go.mod
+│  ├─ compose.yaml            molo-server + molo-provider, сеть molo-agent и профиль agent; образы holtdroid-session/redroid по тегу из go.mod
 │  ├─ compose.tls.yaml        публикация HTTPS при autocert
 │  └─ .env.example            все переменные деплоя
 ├─ images/Dockerfile          distroless, один бинарь molo, non-root
+├─ images/agent.Dockerfile    molo-agent: debian slim, uid 10001, molo-agentd; CLI ставятся в том
 ├─ scripts/install.sh         установщик для VPS из клона: .env, session_key, doctor из образа, compose up (Docker и модули ядра не ставит)
 ├─ docs/, design/             план, решения, дизайн (как сейчас)
 └─ mise.toml, Makefile        make check = golangci-lint + go test -race + tsc + oxlint + oxfmt + проверка тегов

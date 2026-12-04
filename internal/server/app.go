@@ -17,6 +17,8 @@ import (
 
 	"github.com/holtdroid/molo/hubapi"
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/agent"
+	"github.com/holtdroid/molo/internal/agentd"
 	"github.com/holtdroid/molo/internal/ai"
 	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/approvals"
@@ -54,6 +56,9 @@ type App struct {
 	Runs   *runs.Runner
 	Studio *studio.Studio
 	Push   *push.Service
+	Agent  *agent.Service
+	// AgentProxy is the built-in agent's egress proxy and its way to /mcp.
+	AgentProxy http.Handler
 }
 
 type AppOptions struct {
@@ -67,6 +72,13 @@ type AppOptions struct {
 	PushHTTP *http.Client
 	// ScriptHost starts `molo script-host`; nil is this binary.
 	ScriptHost func(ctx context.Context) *exec.Cmd
+	// AgentDaemon makes the client of molo-agentd; nil dials agent.url.
+	AgentDaemon func(secret string) agent.Daemon
+	// AgentContainer replaces the provider's agent route; nil uses it unless
+	// agent.secret is set.
+	AgentContainer agent.Container
+	// AgentHTTP reaches the provider's agent route and molo-agentd.
+	AgentHTTP *http.Client
 }
 
 const sessionKeyHint = "generate one with `openssl rand -hex 32 > session_key`"
@@ -210,8 +222,12 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	}
 	notes := notify.New(notify.Options{DB: d, Now: opts.Now, Mask: vs.Mask, OnSend: func(n notify.AgentNotification) { pusher.Notify(notificationPush(n)) }})
 	models := ai.New(ai.Options{DB: d, Secrets: vs, Mask: vs.Mask, HTTP: opts.AIHTTP, Now: opts.Now, Logger: opts.Logger})
+	builtin, err := openAgent(ctx, cfg, opts, d, toks, vs, notes)
+	if err != nil {
+		return nil, err
+	}
 	runner, err := runs.New(ctx, runs.Options{
-		DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Widgets: board, Notify: notes, Traffic: appTraffic, AI: models, Command: host, Now: opts.Now, Logger: opts.Logger,
+		DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Widgets: board, Notify: notes, Traffic: appTraffic, AI: models, Agent: builtin, Command: host, Now: opts.Now, Logger: opts.Logger,
 		OnPrompt: func(p runs.Prompt) { pusher.Notify(promptPush(p)) },
 	})
 	if err != nil {
@@ -239,13 +255,41 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
 		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, MaxSnapshotImport: cfg.MaxSnapshotImport(), Tasks: taskStore, Runs: runner, Widgets: board,
-		Scheduler: sched, Notifications: notes, Traffic: appTraffic, Approvals: asks, AppBlocks: blocks, OAuth: auths, AI: models, Push: pusher,
+		Scheduler: sched, Notifications: notes, Traffic: appTraffic, Approvals: asks, AppBlocks: blocks, OAuth: auths, AI: models, Push: pusher, Agent: builtin,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {
 		return nil, err
 	}
-	return &App{Server: srv, DB: d, Owner: own, Runs: runner, Studio: st, Push: pusher}, nil
+	return &App{Server: srv, DB: d, Owner: own, Runs: runner, Studio: st, Push: pusher, Agent: builtin, AgentProxy: &agent.EgressProxy{S: builtin, MCP: agents.Handler()}}, nil
+}
+
+func openAgent(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, toks *tokens.Store, vs *vars.Store, notes *notify.Store) (*agent.Service, error) {
+	secret := ""
+	if cfg.Agent.Secret != "" {
+		v, err := config.Resolve(ctx, cfg.Registry(), cfg.Agent.Secret)
+		if err != nil {
+			return nil, fmt.Errorf("agent.secret: %w", err)
+		}
+		if len(v) < 32 {
+			return nil, errors.New("agent.secret: needs at least 32 characters")
+		}
+		secret = v
+	}
+	daemon := opts.AgentDaemon
+	if daemon == nil {
+		hc := opts.AgentHTTP
+		daemon = func(secret string) agent.Daemon { return agentd.NewClient(cfg.Agent.URL, secret, hc) }
+	}
+	container := opts.AgentContainer
+	if container == nil && secret == "" && cfg.Provider.URL != "" {
+		container = agent.ProviderContainer{URL: cfg.Provider.URL, HTTP: opts.AgentHTTP}
+	}
+	s := agent.New(agent.Options{
+		DB: d, Tokens: toks, Notify: notes, Vars: vs, Mask: vs.Mask, Now: opts.Now, Logger: opts.Logger, Daemon: daemon,
+		Container: container, Secret: secret, MCPURL: cfg.Agent.MCPURL, Fake: cfg.Agent.Fake, Proxy: cfg.Agent.ProxyListen != "",
+	})
+	return s, s.Load(ctx)
 }
 
 func trafficHide(blocks *appblock.Store) func(context.Context, string, *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
@@ -283,6 +327,9 @@ func (a *App) Run(ctx context.Context) {
 	if a.opts.Traffic != nil {
 		wg.Go(func() { a.opts.Traffic.Run(ctx) })
 	}
+	if a.Agent != nil {
+		wg.Go(func() { a.Agent.Run(ctx) })
+	}
 	a.RecordGauges(ctx)
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()
@@ -313,6 +360,7 @@ func (a *App) AnnounceSetup(ctx context.Context) error {
 }
 
 func (a *App) Close() error {
+	a.Agent.Close()
 	a.Runs.Close()
 	a.Push.Wait()
 	return a.DB.Close()

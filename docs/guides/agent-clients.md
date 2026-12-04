@@ -141,7 +141,7 @@ To keep the token out of the file, let VS Code ask for it once and store it:
 
 ## Codex CLI
 
-The panel has no Codex tab yet. Add the server to `~/.codex/config.toml`; `bearer_token_env_var` names the variable that holds the token and Codex sends it as `Authorization: Bearer …`:
+Settings → AI → Your agents shows this snippet with your server's address. Add the server to `~/.codex/config.toml`; `bearer_token_env_var` names the variable that holds the token and Codex sends it as `Authorization: Bearer …`:
 
 ```toml
 [mcp_servers.molo]
@@ -150,6 +150,23 @@ bearer_token_env_var = "MOLO_TOKEN"
 ```
 
 Codex's docs show `codex mcp add --url …` only with OAuth options, so edit the config file for a bearer token. Run `codex` with `MOLO_TOKEN` exported and check with `/mcp`.
+
+## Antigravity CLI (`agy`)
+
+Add Molo to `~/.gemini/config/mcp_config.json`. `agy` sends the headers as written, so the token sits in the file: keep it readable only by you (`chmod 600`) and give the token only the capabilities it needs.
+
+```json
+{
+  "mcpServers": {
+    "molo": {
+      "serverUrl": "https://molo.example.dev/mcp",
+      "headers": { "Authorization": "Bearer mo_…" }
+    }
+  }
+}
+```
+
+Check with `agy mcp list`. Antigravity's CLI is young; if it doesn't pick the server up, put the same file at `.agents/mcp_config.json` in the folder you run it from.
 
 ## ChatGPT
 

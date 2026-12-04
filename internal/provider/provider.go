@@ -18,6 +18,8 @@ import (
 	dockerprovider "github.com/holtdroid/holtdroid/provider/docker"
 	"github.com/holtdroid/holtdroid/provider/fake"
 	"github.com/holtdroid/holtdroid/secrets"
+
+	"github.com/holtdroid/molo/internal/config"
 )
 
 // SessionImage is the agent image of the holtdroid commit pinned in go.mod.
@@ -63,9 +65,10 @@ func DockerConfig(listen string, raw map[string]any) (dockerprovider.Config, err
 	return cfg, cfg.Validate()
 }
 
-// Docker serves the Provider contract on top of the Docker Engine. Only this
-// process talks to the Docker socket.
-func Docker(ctx context.Context, cfg dockerprovider.Config, reg *secrets.Registry) (http.Handler, error) {
+// Docker serves the Provider contract on top of the Docker Engine, and the
+// molo-agent container's route next to it. Only this process talks to the
+// Docker socket.
+func Docker(ctx context.Context, cfg dockerprovider.Config, reg *secrets.Registry, agent config.ProviderAgent) (http.Handler, error) {
 	engine, err := dockerprovider.NewClient(cfg.Host)
 	if err != nil {
 		return nil, err
@@ -76,6 +79,13 @@ func Docker(ctx context.Context, cfg dockerprovider.Config, reg *secrets.Registr
 	}
 	mux := http.NewServeMux()
 	contract.RegisterProvider(contract.NewAPI(mux, "Molo provider"), p)
+	if agent.Image != "" {
+		eng, err := NewEngine(cfg.Host)
+		if err != nil {
+			return nil, err
+		}
+		(&Agent{Cfg: agent, Docker: eng, Logger: slog.Default()}).Register(mux)
+	}
 	return mux, nil
 }
 

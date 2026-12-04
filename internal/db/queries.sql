@@ -517,3 +517,67 @@ UPDATE push_subscriptions SET sent_at = ?, failures = 0 WHERE id = ?;
 
 -- name: MarkPushFailed :exec
 UPDATE push_subscriptions SET failures = failures + 1 WHERE id = ?;
+
+-- name: CreateBuiltinToken :exec
+INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at, capabilities, devices, expires_at, agent_task, lease_run)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: DeleteExpiredBuiltinTokens :many
+DELETE FROM mcp_tokens WHERE agent_task IS NOT NULL AND expires_at <= ? RETURNING id;
+
+-- name: CreateAgentTask :exec
+INSERT INTO agent_tasks (id, kind, mode, backend, status, requested_by, requester, script, run, device, title, prompt, context, schema, capabilities, month, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: StartAgentTask :exec
+UPDATE agent_tasks SET status = ?, started_at = ?, token = ? WHERE id = ?;
+
+-- name: FinishAgentTask :exec
+UPDATE agent_tasks SET status = ?, answer = ?, structured = ?, code = ?, error = ?, model = ?, turns = ?, input_tokens = ?, output_tokens = ?,
+    cost_micros = ?, duration_ms = ?, hosts = ?, finished_at = ?
+WHERE id = ?;
+
+-- name: SetAgentTaskHosts :exec
+UPDATE agent_tasks SET hosts = ? WHERE id = ?;
+
+-- name: GetAgentTask :one
+SELECT * FROM agent_tasks WHERE id = ?;
+
+-- name: ListAgentTasks :many
+SELECT * FROM agent_tasks
+WHERE (sqlc.arg(status) = '' OR status = sqlc.arg(status))
+  AND (sqlc.arg(before_id) = '' OR created_at < sqlc.arg(before_at) OR (created_at = sqlc.arg(before_at) AND id < sqlc.arg(before_id)))
+  AND (sqlc.arg(q) = '' OR instr(lower(title), sqlc.arg(q)) > 0 OR instr(lower(prompt), sqlc.arg(q)) > 0 OR instr(lower(answer), sqlc.arg(q)) > 0
+       OR instr(lower(requester), sqlc.arg(q)) > 0 OR instr(lower(error), sqlc.arg(q)) > 0
+       OR EXISTS (SELECT 1 FROM agent_events e WHERE e.task = agent_tasks.id AND (instr(lower(e.text), sqlc.arg(q)) > 0 OR instr(lower(e.tool), sqlc.arg(q)) > 0 OR instr(lower(e.args), sqlc.arg(q)) > 0)))
+ORDER BY created_at DESC, id DESC
+LIMIT sqlc.arg(lim);
+
+-- name: ListUnfinishedAgentTasks :many
+SELECT * FROM agent_tasks WHERE status IN ('queued', 'running') ORDER BY created_at, id;
+
+-- name: AddAgentEvent :exec
+INSERT INTO agent_events (task, seq, at, type, text, tool, tool_id, args, is_error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: ListAgentEvents :many
+SELECT * FROM agent_events WHERE task = ? ORDER BY seq;
+
+-- name: AgentUsageMonth :one
+SELECT COUNT(*) AS tasks,
+       CAST(COALESCE(SUM(duration_ms), 0) AS INTEGER) AS duration_ms,
+       CAST(COALESCE(SUM(turns), 0) AS INTEGER) AS turns,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros
+FROM agent_tasks WHERE month = ? AND status NOT IN ('queued', 'canceled');
+
+-- name: AgentUsageScriptMonth :one
+SELECT COUNT(*) AS tasks,
+       CAST(COALESCE(SUM(duration_ms), 0) AS INTEGER) AS duration_ms,
+       CAST(COALESCE(SUM(turns), 0) AS INTEGER) AS turns,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros
+FROM agent_tasks WHERE month = ? AND script = ? AND status NOT IN ('queued', 'canceled');
+
+-- name: PruneAgentTasks :exec
+DELETE FROM agent_tasks WHERE created_at < ? AND status NOT IN ('queued', 'running');
+
+-- name: PruneAgentEvents :exec
+DELETE FROM agent_events WHERE NOT EXISTS (SELECT 1 FROM agent_tasks WHERE agent_tasks.id = agent_events.task);

@@ -1,6 +1,6 @@
 # Molo: свой агент для владельца — внешние агенты по MCP и встроенный агент в контейнере
 
-Статус: план, 2026-12-04. Предложение, не принято. Меняет подход из [agent-platform.md](agent-platform.md) §8 и [server.md](server.md) «AI в сервере»: скрипты перестают сами ходить в AI API и просят агента. Связанные документы: [mcp.md](mcp.md), [mesh.md](mesh.md), [plan.md](plan.md) §7, §9, §10.
+Статус: A0–A3 и режим A сделаны (2026-12-04), что вышло и чем реализация отличается от плана — §12; A4 и `hosts.shell` вне объёма. Меняет подход из [agent-platform.md](agent-platform.md) §8 и [server.md](server.md) «AI в сервере»: скрипты перестают сами ходить в AI API и просят агента. Связанные документы: [mcp.md](mcp.md), [mesh.md](mesh.md), [plan.md](plan.md) §7, §9, §10.
 
 Метки: **[V]** — проверено в официальной документации, первоисточнике или коде Molo (раунд 10); **[S]** — вторичные источники; **[U]** — не проверено, оценка или предложение. Условия вендоров менялись в 2026 году несколько раз; перед релизом перепроверить все ссылки из раздела 4.
 
@@ -109,7 +109,7 @@
 ```
 
 - Сеть `molo-agent` — `internal: true`. В ней `server`, `egress` и `molo-agent`. Агент **никогда** не входит в `molo-devices` и `default` [U, обоснование V: иначе он вызовет `/v1/adb/run` и API провайдера без токена].
-- Агент видит сервер по `http://server:8080/mcp`. Для статических токенов проверка ресурса OAuth не нужна, `publicUrl` неважен [V].
+- Агент видит сервер по `http://server:3128/mcp`. Для статических токенов проверка ресурса OAuth не нужна, `publicUrl` неважен [V].
 
 ### 3.2 Кто запускает контейнер
 
@@ -344,3 +344,25 @@ agent.clarify(question: string, opts?: { choices?: string[]; timeoutMs?: number 
 7. Сколько задач параллельно по умолчанию: одна на вход, или настраивается?
 8. Операции над узлами (A4) — нужны в первой версии, или хватает устройств узлов через MCP?
 9. Нужен ли когда-нибудь `hosts.shell` (общий агент для VPS), или это вне Molo?
+
+## 12. Что сделано (2026-12-04)
+
+Ответы на вопросы §11 — предложения по умолчанию: входы только в volume контейнера; Claude Code ставится официальным установщиком в volume, в образ не запекается; только родной `claude -p`, без ACP; `agy` экспериментальный; вход только «URL + код», без веб-терминала; одна задача за раз; A4 и `hosts.shell` не делаются. Устройство кода — [server.md](server.md) «Встроенный агент», гайд — [guides/builtin-agent.md](guides/builtin-agent.md).
+
+**A0, спайки** (Lima, aarch64, debian bookworm-slim, uid 10001, `--read-only --tmpfs /tmp --cap-drop ALL --security-opt no-new-privileges`, HOME на томе) [V]:
+- Claude Code 2.1.336: `curl -fsSL https://claude.ai/install.sh | bash` ставит в `~/.local` (≈ 390 МБ). `claude -p --output-format stream-json --verbose` работает; без входа результат `is_error` с `no_credential`. `claude auth status --json` (`loggedIn`, `authMethod`, `loginExpiresAt`, выход 1 без входа). `claude auth login --claudeai` работает без TTY: печатает URL и ждёт код в stdin.
+- Codex 0.174.0: musl-архив из GitHub releases (≈ 275 МБ). `codex login status`, `codex login --device-auth` (URL и одноразовый код), `codex exec --json`.
+- `agy` 1.5.24: `curl -fsSL https://antigravity.google/cli/install.sh | bash` (≈ 258 МБ). URL входа печатает только при терминале или `/dev/null` в stdin; поэтому вход идёт под `script -qfec … /dev/null`. Команды статуса нет; выход — удалить том.
+- Не проверено: работа с настоящим входом (ни один вход не выполнялся), потребление памяти во время задачи, переживёт ли вход `agy` отсутствие keyring.
+
+**A1–A3, режим A** — как в §3, §5 и §7, с такими отличиями от плана:
+- Секрет демона приходит переменной окружения `MOLO_AGENTD_SECRET`, а не файлом через `CopyToContainer`: тот не пишет в read-only rootfs и tmpfs. Демон убирает переменную из своего окружения и не передаёт CLI; в `/proc/1/environ` tini она остаётся. В профиле compose можно `MOLO_AGENTD_SECRET_FILE`.
+- Egress-прокси живёт внутри процесса `molo server` (`agent.proxyListen`), а не отдельным контейнером; на том же порту сервер отдаёт агенту `/mcp` (`agent.mcpUrl` `http://server:3128/mcp`): с autocert основной порт перенаправляет всё на HTTPS; CLI получают только производный пароль прокси, не секрет демона.
+- У провайдера свой маленький клиент Docker Engine: `ContainerCreate` holtdroid не умеет read-only rootfs, tmpfs, лимит процессов и алиасы сети.
+- Учёт и бюджеты агента — в `agent_tasks` (задачи, минуты, доллары), а не в `ai_usage`: у подписки нет токенов и цены за вызов.
+- Дочерние токены: один токен `builtin` на задачу; токен «агента вообще» не нужен, его роль играют настройки.
+- Токены `assistant`, выпущенные до миграции `00021`, заморожены как `custom` со старым набором: новая capability `agent` не достаётся им молча.
+- Проверка ненадёжного ответа — эвристика по равенству строк: значения enum и поля-тексты не помечаются.
+- Вкладка «Задачи агента» — страница Agent (Live, History, карточка задачи, Ask).
+
+**Проверка:** юнит-тесты `internal/agent`, `internal/agentd`, `cmd/molo-agentd`, `internal/runs`, `internal/studio`, `internal/tokens`, сценарии API в `internal/server`; e2e в Lima — `TestBuiltinAgent` ([e2e.md](e2e.md)): включение через провайдер, ответ и действие через MCP на бэкенде `fake`, поиск по истории, жёсткость контейнера, отсутствие прямого выхода в интернет и 407 у прокси без пароля.

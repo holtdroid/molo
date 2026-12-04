@@ -8,6 +8,7 @@ services:
     pull_policy: never
     environment:
       MOLO_INTEGRATIONS: "off"
+      MOLO_AGENT__FAKE: "true"
 
   provider:
     image: molo:e2e
@@ -15,12 +16,24 @@ services:
     environment:
       MOLO_PROVIDER__DOCKER__NETWORK: molo-e2e-devices
       MOLO_PROVIDER__DOCKER__HOSTNAME: molo-e2e
+      MOLO_PROVIDER__AGENT__IMAGE: molo-agent:e2e
+      MOLO_PROVIDER__AGENT__NETWORK: molo-e2e-agent
+      MOLO_PROVIDER__AGENT__NAME: molo-e2e-agent
+      MOLO_PROVIDER__AGENT__VOLUME: molo-e2e-agent-home
+      MOLO_PROVIDER__AGENT__FAKE: "true"
       MOLO_PROVIDER__DOCKER__IMAGE: ${MOLO_E2E_SESSION_IMAGE:?ghcr.io/holtdroid/holtdroid-session:<holtdroid commit from go.mod>}
 
 networks:
   devices:
     name: molo-e2e-devices
+  agent:
+    name: molo-e2e-agent
+    internal: true
 
 secrets:
   session_key:
     file: ../.e2e/session_key
+
+volumes:
+  agent-home:
+    name: molo-e2e-agent-home

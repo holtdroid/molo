@@ -33,6 +33,9 @@ func (b *backend) stage(ctx context.Context, raw json.RawMessage) (any, error) {
 	if len(p.Params) > maxParams || json.Unmarshal(p.Params, &obj) != nil {
 		return nil, fmt.Errorf("stage %s: params is a JSON object up to %d bytes", p.Slug, maxParams)
 	}
+	if b.taint.has(p.Slug) {
+		return nil, fmt.Errorf("stage: %q came from a model's answer: pass the slug as a string literal", clip(p.Slug, 60))
+	}
 	chain := append(slices.Clone(b.chain), b.slug)
 	switch {
 	case b.level >= studio.MaxStageDepth:
@@ -70,7 +73,7 @@ func (b *backend) stage(ctx context.Context, raw json.RawMessage) (any, error) {
 		r: b.r, l: b.l, lease: b.lease, slug: sc.Slug, level: b.level + 1, chain: chain, prefix: b.prefix + "[" + sc.Slug + "] ",
 		actor: activity.Actor{Kind: activity.ActorScript, Name: sc.Slug + " · stage of " + b.slug, Token: b.actor.Token},
 		caps:  needs(sc.Meta.Needs, b.caps), wallet: b.wallet, meta: sc.Meta, whys: map[float64]string{}, values: values, masker: vars.NewMasker(values),
-		tr: b.tr,
+		tr: b.tr, taint: b.taint,
 	}
 	started := b.r.opts.Now().UTC()
 	b.l.mu.Lock()

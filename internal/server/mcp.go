@@ -21,24 +21,24 @@ import (
 type CreateTokenInput struct {
 	Name          string              `json:"name" minLength:"1" maxLength:"64"`
 	Preset        tokens.Preset       `json:"preset,omitempty" enum:"assistant,viewer,automation,custom" doc:"assistant: look and act; viewer: look only; automation: look, run scripts and notify, for cloud and cron agents, 90 days by default; custom: the capabilities given. Defaults to assistant, or custom when capabilities are given"`
-	Capabilities  []tokens.Capability `json:"capabilities,omitempty" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval,ai" doc:"the token's own set instead of the preset's"`
+	Capabilities  []tokens.Capability `json:"capabilities,omitempty" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval,ai,agent" doc:"the token's own set instead of the preset's"`
 	Devices       []string            `json:"devices,omitempty" doc:"ids of the devices the token may use; empty is every device"`
 	ExpiresInDays *int                `json:"expiresInDays,omitempty" minimum:"0" maximum:"3650" doc:"0 never expires; empty takes the preset's default"`
 }
 
 type TokenAccessInput struct {
-	Capabilities []tokens.Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval,ai" minItems:"1"`
+	Capabilities []tokens.Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval,ai,agent" minItems:"1"`
 	Devices      []string            `json:"devices" doc:"ids of the devices the token may use; empty is every device"`
 }
 
 type PresetInfo struct {
 	Name          tokens.Preset       `json:"name" enum:"assistant,automation,viewer"`
-	Capabilities  []tokens.Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval,ai"`
+	Capabilities  []tokens.Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval,ai,agent"`
 	ExpiresInDays int                 `json:"expiresInDays" doc:"the default lifetime; 0 never expires"`
 }
 
 type TokenOptions struct {
-	Capabilities []tokens.Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval,ai" doc:"every capability a token can hold"`
+	Capabilities []tokens.Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval,ai,agent" doc:"every capability a token can hold"`
 	Presets      []PresetInfo        `json:"presets"`
 }
 

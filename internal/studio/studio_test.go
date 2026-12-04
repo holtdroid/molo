@@ -198,6 +198,10 @@ func TestLint(t *testing.T) {
 		{"few comments", wrap(strings.Repeat("log(\"line\")\n", 45)), "comments", studio.LevelWarning},
 		{"type error is not checked", wrap(`const n: number = 1; log(n)`), "", ""},
 		{"syntax", wrap(`const = 1`), "syntax", studio.LevelError},
+		{"agent without the need", wrap(`await agent.ask("Is it raining?")`), "agent", studio.LevelError},
+		{"agent ask", "export const meta = { name: \"x\", needs: [\"agent\"] }\n// Asks the agent\nexport async function run() { log(await agent.ask(\"Is it raining?\")) }\n", "", ""},
+		{"agent task without screen", "export const meta = { name: \"x\", needs: [\"agent\"] }\n// Gives a task\nexport async function run() { await agent.task(\"Open the app\") }\n", "agent", studio.LevelError},
+		{"agent task", "export const meta = { name: \"x\", needs: [\"agent\", \"screen\"] }\n// Gives a task\nexport async function run() { await agent.task(\"Open the app\") }\n", "", ""},
 	}
 	s, err := studio.Open("", nil)
 	if err != nil {
@@ -205,7 +209,7 @@ func TestLint(t *testing.T) {
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			res, err := s.Save(studio.SaveInput{Slug: "lint", Files: map[string]string{"main.ts": tt.src}, Note: tt.name, Caps: []string{"screen", "input"}})
+			res, err := s.Save(studio.SaveInput{Slug: "lint", Files: map[string]string{"main.ts": tt.src}, Note: tt.name, Caps: []string{"screen", "input", "agent"}})
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -305,6 +305,12 @@ func (d *device) free(w *waiter, now time.Time) bool {
 func (m *Manager) grant(id string, d *device, req Request, now time.Time) *Lease {
 	if d.holder != nil && d.holder.same(req.Holder) {
 		d.refs++
+		if d.refs > 1 {
+			if exp := now.Add(cmp.Or(req.TTL, DefaultTTL)); exp.After(d.expires) {
+				d.expires = exp
+			}
+			return &Lease{m: m, device: id, h: req.Holder, gen: d.gen}
+		}
 	} else {
 		h := req.Holder
 		d.gen++

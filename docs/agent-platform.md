@@ -298,6 +298,8 @@ run_queue     {id, device, script, params, priority, enqueuedAt, maxWaitUntil, s
 
 ## 8. AI внутри сервера (треб. 2)
 
+> 2026-12-04: решение дополнено встроенным агентом — [agent-runtime.md](agent-runtime.md). Скрипты могут звать его через `agent.ask/task/wait/clarify`, а переключатель Settings → AI → AI for scripts отправляет `ai.*` ему вместо API-провайдеров; провайдеры ниже остаются бэкендом «API-ключ» и путём без контейнера.
+
 - Провайдеры в Settings → AI: `{name, kind: openai|anthropic, baseUrl, model, keySecret, pricePerMTok?}`. Покрывает OpenAI, OpenRouter, Ollama, vLLM, LM Studio, Groq и Anthropic.
 - Два адаптера на `net/http` (как OpenBao в holtdroid #12): `chat/completions` с `response_format: json_schema` и Messages API со схемой через принудительный tool. SDK не тянем.
 - API скриптов: `ai.summarize(text, {lang?, maxWords?})`, `ai.translate(text, to)`, `ai.classify(text, labels)`, `ai.extract(textOrImage, s.object({...}))` — типизированный JSON через `Infer<>`.

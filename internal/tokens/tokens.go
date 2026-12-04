@@ -39,9 +39,10 @@ const (
 	CapWeb         Capability = "web"
 	CapWebEval     Capability = "web.eval"
 	CapAI          Capability = "ai"
+	CapAgent       Capability = "agent"
 )
 
-var all = []Capability{CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify, CapTraffic, CapWeb, CapWebEval, CapAI}
+var all = []Capability{CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify, CapTraffic, CapWeb, CapWebEval, CapAI, CapAgent}
 
 // All lists every capability a token can hold.
 func All() []Capability { return slices.Clone(all) }
@@ -56,7 +57,7 @@ const (
 )
 
 var presets = map[Preset][]Capability{
-	PresetAssistant:  {CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify, CapTraffic, CapWeb, CapAI},
+	PresetAssistant:  {CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify, CapTraffic, CapWeb, CapAI, CapAgent},
 	PresetViewer:     {CapScreen, CapStudioRead},
 	PresetAutomation: {CapScreen, CapStudioRead, CapSkillsRun, CapNotify},
 }
@@ -85,6 +86,8 @@ const (
 	kindRefresh   = "refresh"
 	KindStatic    = "static"
 	KindOAuth     = "oauth"
+	KindBuiltin   = "builtin"
+	BuiltinMaxTTL = 2 * time.Hour
 )
 
 var (
@@ -98,14 +101,16 @@ type Token struct {
 	ID           string       `json:"id"`
 	Name         string       `json:"name"`
 	Preset       Preset       `json:"preset" enum:"assistant,viewer,automation,custom" doc:"custom: capabilities the owner picked that match no preset; an OAuth grant keeps the preset it was granted under"`
-	Capabilities []Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval,ai"`
+	Capabilities []Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval,ai,agent"`
 	Devices      []string     `json:"devices" doc:"ids of the devices the token may use; empty is every device"`
 	Hint         string       `json:"hint" doc:"the secret's first and last characters; OAuth for a grant"`
 	CreatedAt    time.Time    `json:"createdAt"`
 	LastUsedAt   *time.Time   `json:"lastUsedAt,omitempty"`
 	ExpiresAt    *time.Time   `json:"expiresAt,omitempty" doc:"the token stops working then; empty never expires (an OAuth grant lapses 30 days after its last refresh instead)"`
-	Kind         string       `json:"kind" enum:"static,oauth" doc:"static: a secret mo_… sent as a header; oauth: a grant a connector got through OAuth, with access tokens that expire hourly"`
+	Kind         string       `json:"kind" enum:"static,oauth,builtin" doc:"static: a secret mo_… sent as a header; oauth: a grant a connector got through OAuth, with access tokens that expire hourly; builtin: the built-in agent's token for one task, gone when the task ends"`
 	Client       string       `json:"client,omitempty" doc:"the OAuth client id of a grant"`
+	Task         string       `json:"task,omitempty" doc:"the built-in agent's task a builtin token belongs to"`
+	LeaseRun     string       `json:"leaseRun,omitempty" doc:"the script run whose device lease a builtin token shares"`
 }
 
 func (t Token) Can(c Capability) bool { return slices.Contains(t.Capabilities, c) }
@@ -236,6 +241,78 @@ func (s *Store) CreateWith(ctx context.Context, in CreateInput) (Token, string, 
 	return view(row), secret, nil
 }
 
+// BuiltinInput is the access of the built-in agent for one task.
+type BuiltinInput struct {
+	Name         string
+	Task         string
+	Run          string
+	Capabilities []Capability
+	Devices      []string
+	TTL          time.Duration
+}
+
+// CreateBuiltin returns a short-lived token of the built-in agent for one
+// task and its secret.
+func (s *Store) CreateBuiltin(ctx context.Context, in BuiltinInput) (Token, string, error) {
+	name := strings.TrimSpace(in.Name)
+	if name == "" || in.Task == "" {
+		return Token{}, "", fmt.Errorf("%w: a built-in token needs a name and a task", ErrInvalid)
+	}
+	if utf8.RuneCountInString(name) > MaxNameLen {
+		name = string([]rune(name)[:MaxNameLen-1]) + "…"
+	}
+	if in.TTL <= 0 || in.TTL > BuiltinMaxTTL {
+		return Token{}, "", fmt.Errorf("%w: a built-in token lives up to %s", ErrInvalid, BuiltinMaxTTL)
+	}
+	set := []Capability{}
+	for _, c := range in.Capabilities {
+		if !slices.Contains(all, c) {
+			return Token{}, "", fmt.Errorf("%w: capability %q", ErrInvalid, c)
+		}
+		if !slices.Contains(set, c) {
+			set = append(set, c)
+		}
+	}
+	if len(set) == 0 {
+		return Token{}, "", fmt.Errorf("%w: a token needs at least one capability", ErrInvalid)
+	}
+	set = sorted(set)
+	caps, _ := json.Marshal(set)
+	devs, err := encodeDevices(in.Devices)
+	if err != nil {
+		return Token{}, "", err
+	}
+	now := s.now().UTC()
+	expires := now.Add(in.TTL)
+	secret := newSecret(Prefix)
+	task := in.Task
+	var run *string
+	if in.Run != "" {
+		run = &in.Run
+	}
+	row := db.McpToken{
+		ID: NewID(), Name: name, Preset: string(PresetCustom), Hash: hash(secret), Hint: "built-in agent", CreatedAt: now,
+		Capabilities: string(caps), Devices: devs, ExpiresAt: &expires, AgentTask: &task, LeaseRun: run,
+	}
+	if err := s.db.CreateBuiltinToken(ctx, db.CreateBuiltinTokenParams{
+		ID: row.ID, Name: row.Name, Preset: row.Preset, Hash: row.Hash, Hint: row.Hint, CreatedAt: row.CreatedAt,
+		Capabilities: row.Capabilities, Devices: row.Devices, ExpiresAt: row.ExpiresAt, AgentTask: row.AgentTask, LeaseRun: row.LeaseRun,
+	}); err != nil {
+		return Token{}, "", err
+	}
+	return view(row), secret, nil
+}
+
+// PruneBuiltin revokes the built-in agent's tokens that expired.
+func (s *Store) PruneBuiltin(ctx context.Context) error {
+	ids, err := s.db.DeleteExpiredBuiltinTokens(ctx, new(s.now().UTC()))
+	if err != nil {
+		return err
+	}
+	s.revoked(ids...)
+	return nil
+}
+
 func (s *Store) List(ctx context.Context) ([]Token, error) {
 	rows, err := s.db.ListMCPTokens(ctx)
 	if err != nil {
@@ -261,6 +338,9 @@ func (s *Store) SetAccess(ctx context.Context, id string, a Access) (Token, erro
 	}
 	var preset Preset
 	var stored string
+	if cur.AgentTask != nil {
+		return Token{}, fmt.Errorf("%w: a built-in agent token gets its access from its task", ErrInvalid)
+	}
 	if cur.ClientID != nil {
 		preset = Preset(cur.Preset)
 		stored, err = grantCaps(preset, a.Capabilities)
@@ -446,6 +526,12 @@ func view(r db.McpToken) Token {
 		}
 	}
 	_ = json.Unmarshal([]byte(r.Devices), &t.Devices)
+	if r.AgentTask != nil {
+		t.Kind, t.Task = KindBuiltin, *r.AgentTask
+		if r.LeaseRun != nil {
+			t.LeaseRun = *r.LeaseRun
+		}
+	}
 	if r.ClientID != nil {
 		t.Kind, t.Client = KindOAuth, *r.ClientID
 		t.Capabilities = slices.DeleteFunc(t.Capabilities, func(c Capability) bool { return !slices.Contains(presets[p], c) })

@@ -88,6 +88,7 @@ type Options struct {
 	Notify   Notifier
 	Traffic  Traffic
 	AI       AI
+	Agent    Agent
 	Command  func(ctx context.Context) *exec.Cmd
 	Now      func() time.Time
 	Logger   *slog.Logger
@@ -349,7 +350,7 @@ func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.
 		l.mu.Unlock()
 	}
 	tr, closeTraffic := r.openTraffic(r.root, run.Device, "script · "+run.Slug+" · "+run.ID, caps, timeout)
-	b := &backend{r: r, l: l, lease: held, slug: run.Slug, actor: actor, caps: caps, wallet: wallet, meta: meta, whys: map[float64]string{}, masker: vars.NewMasker(nil), tr: tr}
+	b := &backend{r: r, l: l, lease: held, slug: run.Slug, actor: actor, caps: caps, wallet: wallet, meta: meta, whys: map[float64]string{}, masker: vars.NewMasker(nil), tr: tr, taint: &taint{}}
 	res := scripthost.Run(r.root, scripthost.Options{
 		Command: r.opts.Command, Bundle: bundle, Params: params, Timeout: timeout, MaxCalls: r.opts.MaxCalls, Backend: b,
 	})
@@ -524,6 +525,7 @@ type backend struct {
 	values []string
 	masker *vars.Masker
 	tr     *trafficRun
+	taint  *taint
 }
 
 func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) (any, error) {
@@ -598,6 +600,9 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		if err := b.webDo(raw, false); err != nil {
 			return nil, err
 		}
+		if err := b.checkTaint("device.do", raw); err != nil {
+			return nil, err
+		}
 		raw, err := b.typeSecrets(ctx, raw)
 		if err != nil {
 			return nil, err
@@ -629,6 +634,8 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		return b.ask(ctx, raw)
 	case "ai":
 		return b.ai(ctx, raw)
+	case "agent.ask", "agent.task", "agent.wait", "agent.clarify":
+		return b.agentCall(ctx, method, raw)
 	case "traffic.mark", "traffic.flows", "traffic.wait", "traffic.get":
 		return b.traffic(ctx, method, raw)
 	case "web.look":
@@ -642,6 +649,9 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 			return nil, errors.New(`web actions need "web" and "input" in meta.needs`)
 		}
 		if err := b.webDo(raw, true); err != nil {
+			return nil, err
+		}
+		if err := b.checkTaint("web", raw); err != nil {
 			return nil, err
 		}
 		raw, err := b.typeSecrets(ctx, raw)

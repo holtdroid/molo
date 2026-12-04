@@ -196,6 +196,37 @@ func (q *Queries) AddAIUsage(ctx context.Context, arg AddAIUsageParams) error {
 	return err
 }
 
+const addAgentEvent = `-- name: AddAgentEvent :exec
+INSERT INTO agent_events (task, seq, at, type, text, tool, tool_id, args, is_error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type AddAgentEventParams struct {
+	Task    string
+	Seq     int64
+	At      time.Time
+	Type    string
+	Text    string
+	Tool    string
+	ToolID  string
+	Args    string
+	IsError bool
+}
+
+func (q *Queries) AddAgentEvent(ctx context.Context, arg AddAgentEventParams) error {
+	_, err := q.db.ExecContext(ctx, addAgentEvent,
+		arg.Task,
+		arg.Seq,
+		arg.At,
+		arg.Type,
+		arg.Text,
+		arg.Tool,
+		arg.ToolID,
+		arg.Args,
+		arg.IsError,
+	)
+	return err
+}
+
 const addCounter = `-- name: AddCounter :exec
 INSERT INTO counter_days (date, key, value) VALUES (?, ?, ?)
 ON CONFLICT (date, key) DO UPDATE SET value = value + excluded.value
@@ -237,6 +268,65 @@ func (q *Queries) AgentSenderMuted(ctx context.Context, sender string) (int64, e
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const agentUsageMonth = `-- name: AgentUsageMonth :one
+SELECT COUNT(*) AS tasks,
+       CAST(COALESCE(SUM(duration_ms), 0) AS INTEGER) AS duration_ms,
+       CAST(COALESCE(SUM(turns), 0) AS INTEGER) AS turns,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros
+FROM agent_tasks WHERE month = ? AND status NOT IN ('queued', 'canceled')
+`
+
+type AgentUsageMonthRow struct {
+	Tasks      int64
+	DurationMs int64
+	Turns      int64
+	CostMicros int64
+}
+
+func (q *Queries) AgentUsageMonth(ctx context.Context, month string) (AgentUsageMonthRow, error) {
+	row := q.db.QueryRowContext(ctx, agentUsageMonth, month)
+	var i AgentUsageMonthRow
+	err := row.Scan(
+		&i.Tasks,
+		&i.DurationMs,
+		&i.Turns,
+		&i.CostMicros,
+	)
+	return i, err
+}
+
+const agentUsageScriptMonth = `-- name: AgentUsageScriptMonth :one
+SELECT COUNT(*) AS tasks,
+       CAST(COALESCE(SUM(duration_ms), 0) AS INTEGER) AS duration_ms,
+       CAST(COALESCE(SUM(turns), 0) AS INTEGER) AS turns,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros
+FROM agent_tasks WHERE month = ? AND script = ? AND status NOT IN ('queued', 'canceled')
+`
+
+type AgentUsageScriptMonthParams struct {
+	Month  string
+	Script string
+}
+
+type AgentUsageScriptMonthRow struct {
+	Tasks      int64
+	DurationMs int64
+	Turns      int64
+	CostMicros int64
+}
+
+func (q *Queries) AgentUsageScriptMonth(ctx context.Context, arg AgentUsageScriptMonthParams) (AgentUsageScriptMonthRow, error) {
+	row := q.db.QueryRowContext(ctx, agentUsageScriptMonth, arg.Month, arg.Script)
+	var i AgentUsageScriptMonthRow
+	err := row.Scan(
+		&i.Tasks,
+		&i.DurationMs,
+		&i.Turns,
+		&i.CostMicros,
+	)
+	return i, err
 }
 
 const approveSchedule = `-- name: ApproveSchedule :execrows
@@ -425,6 +515,90 @@ func (q *Queries) CreateAgentNotification(ctx context.Context, arg CreateAgentNo
 		arg.Task,
 		arg.Actions,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const createAgentTask = `-- name: CreateAgentTask :exec
+INSERT INTO agent_tasks (id, kind, mode, backend, status, requested_by, requester, script, run, device, title, prompt, context, schema, capabilities, month, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateAgentTaskParams struct {
+	ID           string
+	Kind         string
+	Mode         string
+	Backend      string
+	Status       string
+	RequestedBy  string
+	Requester    string
+	Script       string
+	Run          string
+	Device       string
+	Title        string
+	Prompt       string
+	Context      string
+	Schema       string
+	Capabilities string
+	Month        string
+	CreatedAt    time.Time
+}
+
+func (q *Queries) CreateAgentTask(ctx context.Context, arg CreateAgentTaskParams) error {
+	_, err := q.db.ExecContext(ctx, createAgentTask,
+		arg.ID,
+		arg.Kind,
+		arg.Mode,
+		arg.Backend,
+		arg.Status,
+		arg.RequestedBy,
+		arg.Requester,
+		arg.Script,
+		arg.Run,
+		arg.Device,
+		arg.Title,
+		arg.Prompt,
+		arg.Context,
+		arg.Schema,
+		arg.Capabilities,
+		arg.Month,
+		arg.CreatedAt,
+	)
+	return err
+}
+
+const createBuiltinToken = `-- name: CreateBuiltinToken :exec
+INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at, capabilities, devices, expires_at, agent_task, lease_run)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateBuiltinTokenParams struct {
+	ID           string
+	Name         string
+	Preset       string
+	Hash         []byte
+	Hint         string
+	CreatedAt    time.Time
+	Capabilities string
+	Devices      string
+	ExpiresAt    *time.Time
+	AgentTask    *string
+	LeaseRun     *string
+}
+
+func (q *Queries) CreateBuiltinToken(ctx context.Context, arg CreateBuiltinTokenParams) error {
+	_, err := q.db.ExecContext(ctx, createBuiltinToken,
+		arg.ID,
+		arg.Name,
+		arg.Preset,
+		arg.Hash,
+		arg.Hint,
+		arg.CreatedAt,
+		arg.Capabilities,
+		arg.Devices,
+		arg.ExpiresAt,
+		arg.AgentTask,
+		arg.LeaseRun,
 	)
 	return err
 }
@@ -868,6 +1042,33 @@ func (q *Queries) DeleteDeviceTraffic(ctx context.Context, deviceID string) erro
 	return err
 }
 
+const deleteExpiredBuiltinTokens = `-- name: DeleteExpiredBuiltinTokens :many
+DELETE FROM mcp_tokens WHERE agent_task IS NOT NULL AND expires_at <= ? RETURNING id
+`
+
+func (q *Queries) DeleteExpiredBuiltinTokens(ctx context.Context, expiresAt *time.Time) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, deleteExpiredBuiltinTokens, expiresAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteExpiredOAuthCodes = `-- name: DeleteExpiredOAuthCodes :exec
 DELETE FROM oauth_codes WHERE expires_at <= ?
 `
@@ -1194,6 +1395,49 @@ func (q *Queries) DeleteWidgetData(ctx context.Context, arg DeleteWidgetDataPara
 	return err
 }
 
+const finishAgentTask = `-- name: FinishAgentTask :exec
+UPDATE agent_tasks SET status = ?, answer = ?, structured = ?, code = ?, error = ?, model = ?, turns = ?, input_tokens = ?, output_tokens = ?,
+    cost_micros = ?, duration_ms = ?, hosts = ?, finished_at = ?
+WHERE id = ?
+`
+
+type FinishAgentTaskParams struct {
+	Status       string
+	Answer       string
+	Structured   string
+	Code         string
+	Error        string
+	Model        string
+	Turns        int64
+	InputTokens  int64
+	OutputTokens int64
+	CostMicros   *int64
+	DurationMs   int64
+	Hosts        string
+	FinishedAt   *time.Time
+	ID           string
+}
+
+func (q *Queries) FinishAgentTask(ctx context.Context, arg FinishAgentTaskParams) error {
+	_, err := q.db.ExecContext(ctx, finishAgentTask,
+		arg.Status,
+		arg.Answer,
+		arg.Structured,
+		arg.Code,
+		arg.Error,
+		arg.Model,
+		arg.Turns,
+		arg.InputTokens,
+		arg.OutputTokens,
+		arg.CostMicros,
+		arg.DurationMs,
+		arg.Hosts,
+		arg.FinishedAt,
+		arg.ID,
+	)
+	return err
+}
+
 const finishScriptRun = `-- name: FinishScriptRun :exec
 UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, stages = ?, traffic = ?, finished_at = ? WHERE id = ?
 `
@@ -1237,6 +1481,49 @@ type FulfillVariableRequestParams struct {
 func (q *Queries) FulfillVariableRequest(ctx context.Context, arg FulfillVariableRequestParams) error {
 	_, err := q.db.ExecContext(ctx, fulfillVariableRequest, arg.Scope, arg.Name)
 	return err
+}
+
+const getAgentTask = `-- name: GetAgentTask :one
+SELECT id, kind, mode, backend, status, requested_by, requester, script, run, device, title, prompt, context, schema, capabilities, answer, structured, code, error, model, turns, input_tokens, output_tokens, cost_micros, duration_ms, hosts, token, month, created_at, started_at, finished_at FROM agent_tasks WHERE id = ?
+`
+
+func (q *Queries) GetAgentTask(ctx context.Context, id string) (AgentTask, error) {
+	row := q.db.QueryRowContext(ctx, getAgentTask, id)
+	var i AgentTask
+	err := row.Scan(
+		&i.ID,
+		&i.Kind,
+		&i.Mode,
+		&i.Backend,
+		&i.Status,
+		&i.RequestedBy,
+		&i.Requester,
+		&i.Script,
+		&i.Run,
+		&i.Device,
+		&i.Title,
+		&i.Prompt,
+		&i.Context,
+		&i.Schema,
+		&i.Capabilities,
+		&i.Answer,
+		&i.Structured,
+		&i.Code,
+		&i.Error,
+		&i.Model,
+		&i.Turns,
+		&i.InputTokens,
+		&i.OutputTokens,
+		&i.CostMicros,
+		&i.DurationMs,
+		&i.Hosts,
+		&i.Token,
+		&i.Month,
+		&i.CreatedAt,
+		&i.StartedAt,
+		&i.FinishedAt,
+	)
+	return i, err
 }
 
 const getAppBlocks = `-- name: GetAppBlocks :one
@@ -1289,7 +1576,7 @@ func (q *Queries) GetIdentity(ctx context.Context) (MoloIdentity, error) {
 }
 
 const getMCPToken = `-- name: GetMCPToken :one
-SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at, client_id FROM mcp_tokens WHERE id = ?
+SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at, client_id, agent_task, lease_run FROM mcp_tokens WHERE id = ?
 `
 
 func (q *Queries) GetMCPToken(ctx context.Context, id string) (McpToken, error) {
@@ -1307,12 +1594,14 @@ func (q *Queries) GetMCPToken(ctx context.Context, id string) (McpToken, error) 
 		&i.Devices,
 		&i.ExpiresAt,
 		&i.ClientID,
+		&i.AgentTask,
+		&i.LeaseRun,
 	)
 	return i, err
 }
 
 const getMCPTokenByHash = `-- name: GetMCPTokenByHash :one
-SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at, client_id FROM mcp_tokens WHERE hash = ?
+SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at, client_id, agent_task, lease_run FROM mcp_tokens WHERE hash = ?
 `
 
 func (q *Queries) GetMCPTokenByHash(ctx context.Context, hash []byte) (McpToken, error) {
@@ -1330,6 +1619,8 @@ func (q *Queries) GetMCPTokenByHash(ctx context.Context, hash []byte) (McpToken,
 		&i.Devices,
 		&i.ExpiresAt,
 		&i.ClientID,
+		&i.AgentTask,
+		&i.LeaseRun,
 	)
 	return i, err
 }
@@ -1709,6 +2000,43 @@ func (q *Queries) ListAIUsage(ctx context.Context, arg ListAIUsageParams) ([]AiU
 	return items, nil
 }
 
+const listAgentEvents = `-- name: ListAgentEvents :many
+SELECT task, seq, at, type, text, tool, tool_id, args, is_error FROM agent_events WHERE task = ? ORDER BY seq
+`
+
+func (q *Queries) ListAgentEvents(ctx context.Context, task string) ([]AgentEvent, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentEvents, task)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentEvent
+	for rows.Next() {
+		var i AgentEvent
+		if err := rows.Scan(
+			&i.Task,
+			&i.Seq,
+			&i.At,
+			&i.Type,
+			&i.Text,
+			&i.Tool,
+			&i.ToolID,
+			&i.Args,
+			&i.IsError,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAgentMutes = `-- name: ListAgentMutes :many
 SELECT sender, muted_at FROM agent_notification_mutes ORDER BY sender
 `
@@ -1760,6 +2088,86 @@ func (q *Queries) ListAgentNotifications(ctx context.Context, limit int64) ([]Ag
 			&i.Actions,
 			&i.CreatedAt,
 			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentTasks = `-- name: ListAgentTasks :many
+SELECT id, kind, mode, backend, status, requested_by, requester, script, run, device, title, prompt, context, schema, capabilities, answer, structured, code, error, model, turns, input_tokens, output_tokens, cost_micros, duration_ms, hosts, token, month, created_at, started_at, finished_at FROM agent_tasks
+WHERE (?1 = '' OR status = ?1)
+  AND (?2 = '' OR created_at < ?3 OR (created_at = ?3 AND id < ?2))
+  AND (?4 = '' OR instr(lower(title), ?4) > 0 OR instr(lower(prompt), ?4) > 0 OR instr(lower(answer), ?4) > 0
+       OR instr(lower(requester), ?4) > 0 OR instr(lower(error), ?4) > 0
+       OR EXISTS (SELECT 1 FROM agent_events e WHERE e.task = agent_tasks.id AND (instr(lower(e.text), ?4) > 0 OR instr(lower(e.tool), ?4) > 0 OR instr(lower(e.args), ?4) > 0)))
+ORDER BY created_at DESC, id DESC
+LIMIT ?5
+`
+
+type ListAgentTasksParams struct {
+	Status   interface{}
+	BeforeID interface{}
+	BeforeAt time.Time
+	Q        interface{}
+	Lim      int64
+}
+
+func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) ([]AgentTask, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentTasks,
+		arg.Status,
+		arg.BeforeID,
+		arg.BeforeAt,
+		arg.Q,
+		arg.Lim,
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentTask
+	for rows.Next() {
+		var i AgentTask
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Mode,
+			&i.Backend,
+			&i.Status,
+			&i.RequestedBy,
+			&i.Requester,
+			&i.Script,
+			&i.Run,
+			&i.Device,
+			&i.Title,
+			&i.Prompt,
+			&i.Context,
+			&i.Schema,
+			&i.Capabilities,
+			&i.Answer,
+			&i.Structured,
+			&i.Code,
+			&i.Error,
+			&i.Model,
+			&i.Turns,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.CostMicros,
+			&i.DurationMs,
+			&i.Hosts,
+			&i.Token,
+			&i.Month,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1922,7 +2330,7 @@ func (q *Queries) ListDeviceTraffic(ctx context.Context) ([]DeviceTraffic, error
 }
 
 const listMCPTokens = `-- name: ListMCPTokens :many
-SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at, client_id FROM mcp_tokens ORDER BY created_at, id
+SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at, client_id, agent_task, lease_run FROM mcp_tokens ORDER BY created_at, id
 `
 
 func (q *Queries) ListMCPTokens(ctx context.Context) ([]McpToken, error) {
@@ -1946,6 +2354,8 @@ func (q *Queries) ListMCPTokens(ctx context.Context) ([]McpToken, error) {
 			&i.Devices,
 			&i.ExpiresAt,
 			&i.ClientID,
+			&i.AgentTask,
+			&i.LeaseRun,
 		); err != nil {
 			return nil, err
 		}
@@ -2356,6 +2766,65 @@ func (q *Queries) ListTasks(ctx context.Context) ([]Task, error) {
 	return items, nil
 }
 
+const listUnfinishedAgentTasks = `-- name: ListUnfinishedAgentTasks :many
+SELECT id, kind, mode, backend, status, requested_by, requester, script, run, device, title, prompt, context, schema, capabilities, answer, structured, code, error, model, turns, input_tokens, output_tokens, cost_micros, duration_ms, hosts, token, month, created_at, started_at, finished_at FROM agent_tasks WHERE status IN ('queued', 'running') ORDER BY created_at, id
+`
+
+func (q *Queries) ListUnfinishedAgentTasks(ctx context.Context) ([]AgentTask, error) {
+	rows, err := q.db.QueryContext(ctx, listUnfinishedAgentTasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentTask
+	for rows.Next() {
+		var i AgentTask
+		if err := rows.Scan(
+			&i.ID,
+			&i.Kind,
+			&i.Mode,
+			&i.Backend,
+			&i.Status,
+			&i.RequestedBy,
+			&i.Requester,
+			&i.Script,
+			&i.Run,
+			&i.Device,
+			&i.Title,
+			&i.Prompt,
+			&i.Context,
+			&i.Schema,
+			&i.Capabilities,
+			&i.Answer,
+			&i.Structured,
+			&i.Code,
+			&i.Error,
+			&i.Model,
+			&i.Turns,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.CostMicros,
+			&i.DurationMs,
+			&i.Hosts,
+			&i.Token,
+			&i.Month,
+			&i.CreatedAt,
+			&i.StartedAt,
+			&i.FinishedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVariableRequests = `-- name: ListVariableRequests :many
 SELECT id, scope, name, kind, why, apps, sites, requested_by, created_at FROM variable_requests ORDER BY created_at, scope, name
 `
@@ -2491,12 +2960,30 @@ func (q *Queries) PruneAIUsage(ctx context.Context, at time.Time) error {
 	return err
 }
 
+const pruneAgentEvents = `-- name: PruneAgentEvents :exec
+DELETE FROM agent_events WHERE NOT EXISTS (SELECT 1 FROM agent_tasks WHERE agent_tasks.id = agent_events.task)
+`
+
+func (q *Queries) PruneAgentEvents(ctx context.Context) error {
+	_, err := q.db.ExecContext(ctx, pruneAgentEvents)
+	return err
+}
+
 const pruneAgentNotifications = `-- name: PruneAgentNotifications :exec
 DELETE FROM agent_notifications WHERE created_at < ?
 `
 
 func (q *Queries) PruneAgentNotifications(ctx context.Context, createdAt time.Time) error {
 	_, err := q.db.ExecContext(ctx, pruneAgentNotifications, createdAt)
+	return err
+}
+
+const pruneAgentTasks = `-- name: PruneAgentTasks :exec
+DELETE FROM agent_tasks WHERE created_at < ? AND status NOT IN ('queued', 'running')
+`
+
+func (q *Queries) PruneAgentTasks(ctx context.Context, createdAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, pruneAgentTasks, createdAt)
 	return err
 }
 
@@ -2845,6 +3332,20 @@ func (q *Queries) ScheduleFired(ctx context.Context, arg ScheduleFiredParams) er
 	return err
 }
 
+const setAgentTaskHosts = `-- name: SetAgentTaskHosts :exec
+UPDATE agent_tasks SET hosts = ? WHERE id = ?
+`
+
+type SetAgentTaskHostsParams struct {
+	Hosts string
+	ID    string
+}
+
+func (q *Queries) SetAgentTaskHosts(ctx context.Context, arg SetAgentTaskHostsParams) error {
+	_, err := q.db.ExecContext(ctx, setAgentTaskHosts, arg.Hosts, arg.ID)
+	return err
+}
+
 const setOwnerPassword = `-- name: SetOwnerPassword :exec
 UPDATE owner SET password_hash = ? WHERE id = 1
 `
@@ -2906,6 +3407,27 @@ func (q *Queries) SoftDeleteTaskNotes(ctx context.Context, arg SoftDeleteTaskNot
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const startAgentTask = `-- name: StartAgentTask :exec
+UPDATE agent_tasks SET status = ?, started_at = ?, token = ? WHERE id = ?
+`
+
+type StartAgentTaskParams struct {
+	Status    string
+	StartedAt *time.Time
+	Token     string
+	ID        string
+}
+
+func (q *Queries) StartAgentTask(ctx context.Context, arg StartAgentTaskParams) error {
+	_, err := q.db.ExecContext(ctx, startAgentTask,
+		arg.Status,
+		arg.StartedAt,
+		arg.Token,
+		arg.ID,
+	)
+	return err
 }
 
 const startScriptRun = `-- name: StartScriptRun :exec

@@ -19,6 +19,10 @@ Click **Test** to send the provider one word. The first provider becomes the def
 
 The key never leaves the server except in requests to the provider: the panel doesn't show it again, agents can't read it, and a script that asks for it with `secret()` gets an error. That stays true after you remove the provider or point it at another secret: the old key secret is still off limits to scripts until you delete it in **Settings → Variables**.
 
+## Or the built-in agent
+
+Under **Settings → AI → Built-in agent**, **AI for scripts → Built-in agent** sends every `ai.*` call to [the built-in agent](builtin-agent.md) instead of these providers: your Claude, ChatGPT or Google subscription, or an API key, instead of a provider key here. Those calls then count against the agent's budgets (tasks, minutes, dollars) and show in its history, and the providers here are not used. Switch back any time.
+
 ## Budgets
 
 Every call counts toward two monthly budgets (calendar months in UTC):

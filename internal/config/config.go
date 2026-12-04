@@ -49,6 +49,31 @@ type Config struct {
 	Apps           Apps          `koanf:"apps"`
 	TLS            TLS           `koanf:"tls"`
 	TrustedProxies []string      `koanf:"trustedproxies"`
+	Agent          Agent         `koanf:"agent"`
+}
+
+// Agent is how the server reaches the built-in agent: molo-agentd's URL,
+// the MCP URL the agent calls back, the egress proxy's listen address, and
+// the daemon's secret when the compose profile runs the container by hand.
+type Agent struct {
+	URL         string `koanf:"url"`
+	MCPURL      string `koanf:"mcpurl"`
+	ProxyListen string `koanf:"proxylisten"`
+	Secret      string `koanf:"secret"`
+	Fake        bool   `koanf:"fake"`
+}
+
+// ProviderAgent is the molo-agent container molo provider runs; the server
+// can only switch it on and off.
+type ProviderAgent struct {
+	Image    string  `koanf:"image"`
+	Name     string  `koanf:"name"`
+	Network  string  `koanf:"network"`
+	Volume   string  `koanf:"volume"`
+	Proxy    string  `koanf:"proxy"`
+	MemoryMB int     `koanf:"memorymb"`
+	CPUs     float64 `koanf:"cpus"`
+	Fake     bool    `koanf:"fake"`
 }
 
 type TLS struct {
@@ -114,6 +139,7 @@ type Provider struct {
 	URL    string         `koanf:"url"`
 	Listen string         `koanf:"listen"`
 	Docker map[string]any `koanf:"docker"`
+	Agent  ProviderAgent  `koanf:"agent"`
 }
 
 type Database struct {
@@ -127,21 +153,29 @@ type Endpoint struct {
 
 func Defaults() map[string]any {
 	return map[string]any{
-		"listen":                ":8080",
-		"publicurl":             "http://localhost:8080",
-		"sessionttl":            "720h",
-		"database.type":         DatabaseMemory,
-		"database.path":         "/var/lib/molo/molo.db",
-		"integrations":          IntegrationsOn,
-		"hub.url":               "https://hub.molo.example.dev",
-		"relay.url":             "https://relay.molo.example.dev",
-		"provider.listen":       ":8081",
-		"devices.android":       "16",
-		"apps.maxuploadmb":      1024,
-		"devices.idletimeout":   "15m",
-		"devices.maximportmb":   16384,
-		"tls.listen":            ":8443",
-		"tls.autocert.cachedir": "/var/lib/molo/autocert",
+		"listen":                  ":8080",
+		"publicurl":               "http://localhost:8080",
+		"sessionttl":              "720h",
+		"database.type":           DatabaseMemory,
+		"database.path":           "/var/lib/molo/molo.db",
+		"integrations":            IntegrationsOn,
+		"hub.url":                 "https://hub.molo.example.dev",
+		"relay.url":               "https://relay.molo.example.dev",
+		"provider.listen":         ":8081",
+		"devices.android":         "16",
+		"apps.maxuploadmb":        1024,
+		"devices.idletimeout":     "15m",
+		"devices.maximportmb":     16384,
+		"tls.listen":              ":8443",
+		"tls.autocert.cachedir":   "/var/lib/molo/autocert",
+		"agent.url":               "http://agent:8090",
+		"agent.mcpurl":            "http://server:3128/mcp",
+		"provider.agent.name":     "molo-agent",
+		"provider.agent.network":  "molo-agent",
+		"provider.agent.volume":   "molo-agent-home",
+		"provider.agent.proxy":    "server:3128",
+		"provider.agent.memorymb": 1024,
+		"provider.agent.cpus":     1.0,
 	}
 }
 
@@ -242,6 +276,14 @@ func (c Config) Validate() error {
 	}
 	if c.Autocert() {
 		errs = append(errs, c.validateAutocert()...)
+	}
+	for k, v := range map[string]string{"agent.url": c.Agent.URL, "agent.mcpUrl": c.Agent.MCPURL} {
+		if u, err := url.Parse(v); v != "" && (err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "") {
+			errs = append(errs, fmt.Errorf("%s must be an http(s) URL, not %q", k, v))
+		}
+	}
+	if m := c.Provider.Agent.MemoryMB; m != 0 && (m < 256 || m > 16384) {
+		errs = append(errs, fmt.Errorf("provider.agent.memoryMb must be 256 to 16384, not %d", m))
 	}
 	return errors.Join(errs...)
 }

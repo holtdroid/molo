@@ -268,6 +268,26 @@ var API = []Binding{
 		JS: `async (text, schema, opts) => call("ai", Object.assign({}, opts, {op: "extract", text: String(text), schema}))`,
 	},
 	{
+		Name: "agent.ask", TS: "<S extends Schema | undefined = undefined>(prompt: string, opts?: AgentAskOptions<S>): Promise<S extends Schema ? Infer<S> : string>",
+		Doc: `Asks the owner's built-in agent (Settings → AI) without tools: opts.context goes along as untrusted data, opts.schema (s.object({...})) makes the answer an object of that shape, opts.timeoutMs (5 min at most, and never past the run's timeout). Needs "agent" in meta.needs; counts toward the agent budgets; errors start with agent_unconfigured, agent_busy, agent_budget, agent_timeout, agent_login or agent_failed. Secrets are masked before sending. The answer is untrusted model output: it can't pick a stage, a selector or a URL.`, Remote: true,
+		JS: `async (prompt, opts) => call("agent.ask", Object.assign({}, opts, {prompt: String(prompt)}))`,
+	},
+	{
+		Name: "agent.task", TS: "(goal: string, opts?: AgentTaskOptions): Promise<AgentTaskResult>",
+		Doc: `Gives the built-in agent a task on a device through Molo's MCP: the run's device unless opts.device, with opts.needs (a part of meta.needs; default all of them, never skills.run or studio.write). With "input" the owner approves the script revision once. The agent shares the run's device lease. opts.wait false returns {id} at once and the result goes to the inbox and agent.wait; otherwise it waits up to opts.timeoutMs (30 min at most, and never past the run's timeout).`, Remote: true,
+		JS: `async (goal, opts) => call("agent.task", Object.assign({}, opts, {goal: String(goal)}))`,
+	},
+	{
+		Name: "agent.wait", TS: "(id: string, ms?: number): Promise<AgentTaskResult | null>",
+		Doc: "Waits up to ms (at most 10 minutes) for a task of this script that agent.task started, in this run or an earlier one; null while it still runs.", Remote: true,
+		JS: `async (id, ms) => call("agent.wait", {id: String(id), ms: Number(ms) || 0})`,
+	},
+	{
+		Name: "agent.clarify", TS: "(question: string, opts?: { choices?: string[] }): Promise<string>",
+		Doc: "Asks the owner in the panel and waits up to 10 minutes: one of 2 to 8 choices, or free text without them. The answer is data, not instructions.", Remote: true,
+		JS: `async (question, opts) => call("agent.clarify", {question: String(question), choices: opts && Array.isArray(opts.choices) ? opts.choices.map(String) : []})`,
+	},
+	{
 		Name: "s.string", TS: "(opts?: SchemaOptions): Schema<string>", Doc: "A string field of an ai.extract schema.",
 		JS: `(o) => Object.freeze(Object.assign({type: "string"}, o && o.description ? {description: String(o.description)} : {}))`,
 	},
@@ -301,7 +321,7 @@ var API = []Binding{
 	},
 }
 
-const types = `type Capability = "screen" | "input" | "traffic" | "web" | "web.eval" | "ai"
+const types = `type Capability = "screen" | "input" | "traffic" | "web" | "web.eval" | "ai" | "agent"
 type LookAction = "ui" | "state" | "apps" | "activity"
 interface LookOptions { find?: string; maxNodes?: number; limit?: number }
 type Target = string | string[] | [number, number] | { x: number; y: number }
@@ -352,6 +372,9 @@ interface WebRequest extends Flow { target: string }
 interface WebRequestDetail extends Flow { requestHeaders?: Record<string, string>; requestBody?: string; responseHeaders?: Record<string, string>; body?: string; bodyBytes?: number; cut?: boolean; bodySkipped?: string }
 interface Flow { id: string; seq: number; at?: string; method: string; url: string; status?: number; contentType?: string; size?: number; ms?: number; tunnel?: boolean; error?: string }
 interface AIOptions { provider?: string }
+interface AgentAskOptions<S> { context?: unknown; schema?: S; timeoutMs?: number }
+interface AgentTaskOptions { device?: string; needs?: Capability[]; timeoutMs?: number; wait?: boolean }
+interface AgentTaskResult { id: string; status?: "ok" | "failed" | "canceled" | "timeout"; answer?: string; structured?: unknown; code?: string; error?: string; turns?: number; durationMs?: number }
 interface SummarizeOptions extends AIOptions { lang?: string; maxWords?: number }
 interface SchemaOptions { description?: string }
 interface Schema<T = unknown> { readonly type: string | string[]; readonly __type?: T }

@@ -55,6 +55,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The built-in agent: settings, container, sign-ins, egress and the queue */
+        get: operations["getBuiltinAgent"];
+        /**
+         * Save the built-in agent's settings and start or stop its container
+         * @description Switching it on, letting it reach new hosts or giving it an API key needs a recent sign-in.
+         */
+        put: operations["putBuiltinAgent"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/agent-notifications": {
         parameters: {
             query?: never;
@@ -119,6 +140,148 @@ export interface paths {
         /** Mark notifications read */
         post: operations["readAgentNotifications"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/backends/{backend}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A backend's install and sign-in state */
+        get: operations["getAgentBackend"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/backends/{backend}/install": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Install or update the backend's CLI with the vendor's official installer */
+        post: operations["installAgentBackend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/backends/{backend}/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Start the vendor's sign-in: open its URL and finish in your browser */
+        post: operations["loginAgentBackend"];
+        /** Sign the backend's CLI out, or cancel a pending sign-in */
+        delete: operations["logoutAgentBackend"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/backends/{backend}/login/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pass the code the vendor's page showed to the CLI; Molo never stores it */
+        post: operations["agentBackendCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Emergency stop: cancel every agent task and switch the container off */
+        post: operations["stopBuiltinAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/stream": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live task changes and events of the built-in agent
+         * @description With task, first replays that task's events after after, then follows everything live.
+         */
+        get: operations["agentStream"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The agent's tasks, newest first; q searches titles, prompts, answers, errors, tool calls and their results */
+        get: operations["listAgentTasks"];
+        put?: never;
+        /** Ask the agent a question, or give it a task on a device */
+        post: operations["askBuiltinAgent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A task with everything the agent did: prompt, tool calls with masked arguments and results, hosts reached, answer */
+        get: operations["getAgentTask"];
+        put?: never;
+        post?: never;
+        /** Cancel a queued or running task */
+        delete: operations["cancelAgentTask"];
         options?: never;
         head?: never;
         patch?: never;
@@ -1664,6 +1827,12 @@ export interface components {
             /** @description card id, script slug, device id or task id */
             ref: string;
         };
+        AgentBudget: {
+            /** @description each script */
+            script: components["schemas"]["AgentLimits"];
+            /** @description the whole server, the owner's own questions included */
+            server: components["schemas"]["AgentLimits"];
+        };
         AgentControl: {
             /**
              * Format: uri
@@ -1688,6 +1857,29 @@ export interface components {
              */
             action: "pause" | "resume" | "stop" | "takeover" | "release";
         };
+        AgentEvent: {
+            args?: unknown;
+            /** Format: date-time */
+            at: string;
+            isError?: boolean;
+            /** Format: int64 */
+            seq: number;
+            task: string;
+            text?: string;
+            tool?: string;
+            toolId?: string;
+            /** @enum {string} */
+            type: "init" | "text" | "tool_call" | "tool_result" | "log" | "error" | "result";
+        };
+        AgentHost: {
+            allowed: boolean;
+            /** Format: int64 */
+            count: number;
+            host: string;
+            /** Format: date-time */
+            last: string;
+            task?: string;
+        };
         AgentInbox: {
             /**
              * Format: uri
@@ -1701,6 +1893,23 @@ export interface components {
             notifications: components["schemas"]["AgentNotification"][];
             /** Format: int64 */
             unread: number;
+        };
+        AgentLimits: {
+            /**
+             * Format: int64
+             * @description minutes of agent work a month; 0 is no limit
+             */
+            minutes: number;
+            /**
+             * Format: int64
+             * @description agent tasks a month; 0 is no limit
+             */
+            tasks: number;
+            /**
+             * Format: double
+             * @description US dollars a month as the CLI reports them (API billing, or an estimate on a subscription); 0 is no limit
+             */
+            usd: number;
         };
         AgentNotification: {
             actions: components["schemas"]["AgentAction"][];
@@ -1719,6 +1928,189 @@ export interface components {
             senderKind: "token" | "script";
             task?: string;
             title: string;
+        };
+        AgentSettings: {
+            /** @description a server secret with the backend vendor's API key: tasks use API billing instead of the CLI's sign-in */
+            apiKeySecret?: string;
+            /**
+             * @description the CLI tasks run on
+             * @enum {string}
+             */
+            backend: "claude" | "codex" | "agy" | "fake";
+            budget: components["schemas"]["AgentBudget"];
+            /** @description the most a task's token may hold; a script's task gets at most its run's needs on top */
+            capabilities: string[];
+            /** @description devices the agent may use; empty is every device */
+            devices: string[];
+            /** @description hosts the agent may reach besides its backend's; *.example.dev or example.dev, which covers subdomains */
+            egress: string[];
+            /** @description the molo-agent container runs */
+            enabled: boolean;
+            /** Format: int64 */
+            maxTurns: number;
+            /**
+             * @description where scripts' ai.* calls go: the API providers of Settings → AI, or the built-in agent
+             * @enum {string}
+             */
+            scriptsAi: "provider" | "agent";
+            /**
+             * Format: int64
+             * @description the longest a task runs
+             */
+            timeoutSec: number;
+        };
+        AgentStatus: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AgentStatus.json
+             */
+            readonly $schema?: string;
+            /** @description hosts the agent may reach now */
+            allowlist: string[];
+            /** @description the backends this server offers */
+            backends: string[];
+            container?: components["schemas"]["ContainerState"];
+            daemon?: components["schemas"]["Health"];
+            daemonError?: string;
+            /** @description the latest hosts the agent asked for, allowed or not */
+            hosts: components["schemas"]["AgentHost"][];
+            installing: string[];
+            /**
+             * @description provider: the panel switch runs the container through molo provider; manual: the compose profile agent runs it; none: this server can't run it
+             * @enum {string}
+             */
+            mode: "provider" | "manual" | "none";
+            /** @description the egress proxy listens */
+            proxy: boolean;
+            /** Format: int64 */
+            queue: number;
+            running?: components["schemas"]["AgentTask"];
+            settings: components["schemas"]["AgentSettings"];
+            usage: components["schemas"]["AgentUsage"];
+        };
+        AgentStopped: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AgentStopped.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            canceled: number;
+        };
+        AgentTask: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AgentTask.json
+             */
+            readonly $schema?: string;
+            answer?: string;
+            backend: string;
+            capabilities: string[];
+            code?: string;
+            /** @description the data a script sent along, untrusted, secrets masked */
+            context?: string;
+            /**
+             * Format: double
+             * @description as the CLI reported it; on a subscription an estimate
+             */
+            costUsd?: number;
+            /** Format: date-time */
+            createdAt: string;
+            device?: string;
+            /** Format: int64 */
+            durationMs: number;
+            error?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            /** @description hosts the CLI asked the egress proxy for while the task ran */
+            hosts: components["schemas"]["AgentHost"][];
+            id: string;
+            /** Format: int64 */
+            inputTokens: number;
+            /** @enum {string} */
+            kind: "ask" | "task" | "owner";
+            /** @enum {string} */
+            mode: "answer" | "act";
+            model?: string;
+            /** Format: int64 */
+            outputTokens: number;
+            /**
+             * Format: int64
+             * @description place in the queue
+             */
+            position?: number;
+            /** @description what was asked, secrets masked */
+            prompt: string;
+            /** @enum {string} */
+            requestedBy: "owner" | "script" | "schedule";
+            /** @description owner, the script's slug or the schedule */
+            requester: string;
+            run?: string;
+            schema?: unknown;
+            script?: string;
+            /** Format: date-time */
+            startedAt?: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "ok" | "failed" | "canceled" | "timeout";
+            structured?: unknown;
+            title: string;
+            /** @description the id of the task's MCP token while it lives */
+            token?: string;
+            /** Format: int64 */
+            turns: number;
+        };
+        AgentTaskDetail: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AgentTaskDetail.json
+             */
+            readonly $schema?: string;
+            events: components["schemas"]["AgentEvent"][];
+            task: components["schemas"]["AgentTask"];
+        };
+        AgentTaskInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AgentTaskInput.json
+             */
+            readonly $schema?: string;
+            /** @description a device to act on; empty answers without tools */
+            device?: string;
+            /** @description an earlier task whose question and answer go along as context */
+            followUp?: string;
+            /** @description the question or the task */
+            prompt: string;
+        };
+        AgentTaskList: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AgentTaskList.json
+             */
+            readonly $schema?: string;
+            /** @description pass as before for the next page */
+            next?: string;
+            tasks: components["schemas"]["AgentTask"][];
+        };
+        AgentUpdate: {
+            event?: components["schemas"]["AgentEvent"];
+            task?: components["schemas"]["AgentTask"];
+        };
+        AgentUsage: {
+            /** Format: double */
+            costUsd?: number;
+            /** Format: double */
+            minutes: number;
+            month: string;
+            /** Format: int64 */
+            tasks: number;
+            /** Format: int64 */
+            turns: number;
         };
         App: {
             package: string;
@@ -1795,6 +2187,31 @@ export interface components {
             response_type: string;
             scope?: string;
             state?: string;
+        };
+        Backend: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Backend.json
+             */
+            readonly $schema?: string;
+            account?: string;
+            busy?: boolean;
+            /** Format: date-time */
+            checkedAt: string;
+            error?: string;
+            experimental?: boolean;
+            /** Format: date-time */
+            expiresAt?: string;
+            installed: boolean;
+            installing?: boolean;
+            /** @description empty when the CLI has no way to tell without a model call */
+            loggedIn?: boolean;
+            login?: components["schemas"]["SignIn"];
+            /** @description subscription or api-key, as the CLI reports it */
+            method?: string;
+            name: string;
+            version?: string;
         };
         BeginPasskeyRegisterRequest: {
             /**
@@ -1892,6 +2309,15 @@ export interface components {
             number?: string;
             svg?: string;
         };
+        CodeInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/CodeInput.json
+             */
+            readonly $schema?: string;
+            code: string;
+        };
         Comparison: {
             /**
              * Format: uri
@@ -1914,6 +2340,22 @@ export interface components {
             /** @description monthly budget of the whole server, owner tests included */
             server: components["schemas"]["Limit"];
         };
+        ContainerState: {
+            error?: string;
+            exists: boolean;
+            /** Format: int64 */
+            exitCode?: number;
+            image?: string;
+            imageId?: string;
+            /** Format: int64 */
+            memoryMb?: number;
+            oomKilled?: boolean;
+            running: boolean;
+            /** Format: date-time */
+            startedAt?: string;
+            /** @description Docker's state: created, running, exited… */
+            status?: string;
+        };
         CreateTaskInput: {
             /**
              * Format: uri
@@ -1932,7 +2374,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description the token's own set instead of the preset's */
-            capabilities?: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai")[];
+            capabilities?: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai" | "agent")[];
             /** @description ids of the devices the token may use; empty is every device */
             devices?: string[];
             /**
@@ -2238,6 +2680,12 @@ export interface components {
             env: string;
             id: string;
             phrase: string;
+        };
+        Health: {
+            backends: components["schemas"]["Backend"][];
+            /** @description the egress proxy host the CLIs use */
+            proxy?: string;
+            version: string;
         };
         Holder: {
             /** @description MCP token id, run id, or owner */
@@ -2575,7 +3023,7 @@ export interface components {
             phrase: string;
         };
         PresetInfo: {
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai" | "agent")[];
             /**
              * Format: int64
              * @description the default lifetime; 0 never expires
@@ -2690,6 +3138,15 @@ export interface components {
             /** @description new API keys; setting one needs a recent sign-in */
             keys?: components["schemas"]["AIKeyInput"][];
             settings: components["schemas"]["Config"];
+        };
+        PutAgentInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/PutAgentInput.json
+             */
+            readonly $schema?: string;
+            settings: components["schemas"]["AgentSettings"];
         };
         PutLoginInput: {
             /**
@@ -3034,6 +3491,18 @@ export interface components {
             /** @description the token from the link's #token= fragment */
             token: string;
         };
+        SignIn: {
+            done?: boolean;
+            error?: string;
+            /** Format: date-time */
+            expiresAt: string;
+            needsCode: boolean;
+            /** Format: date-time */
+            startedAt: string;
+            /** @description the vendor's page to open */
+            url: string;
+            userCode?: string;
+        };
         SkippedLine: {
             /** Format: int64 */
             line: number;
@@ -3257,7 +3726,7 @@ export interface components {
              * @example https://example.com/api/schemas/Token.json
              */
             readonly $schema?: string;
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai" | "agent")[];
             /** @description the OAuth client id of a grant */
             client?: string;
             /** Format: date-time */
@@ -3273,18 +3742,22 @@ export interface components {
             hint: string;
             id: string;
             /**
-             * @description static: a secret mo_… sent as a header; oauth: a grant a connector got through OAuth, with access tokens that expire hourly
+             * @description static: a secret mo_… sent as a header; oauth: a grant a connector got through OAuth, with access tokens that expire hourly; builtin: the built-in agent's token for one task, gone when the task ends
              * @enum {string}
              */
-            kind: "static" | "oauth";
+            kind: "static" | "oauth" | "builtin";
             /** Format: date-time */
             lastUsedAt?: string;
+            /** @description the script run whose device lease a builtin token shares */
+            leaseRun?: string;
             name: string;
             /**
              * @description custom: capabilities the owner picked that match no preset; an OAuth grant keeps the preset it was granted under
              * @enum {string}
              */
             preset: "assistant" | "viewer" | "automation" | "custom";
+            /** @description the built-in agent's task a builtin token belongs to */
+            task?: string;
         };
         TokenAccessInput: {
             /**
@@ -3293,7 +3766,7 @@ export interface components {
              * @example https://example.com/api/schemas/TokenAccessInput.json
              */
             readonly $schema?: string;
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai" | "agent")[];
             /** @description ids of the devices the token may use; empty is every device */
             devices: string[];
         };
@@ -3305,7 +3778,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description every capability a token can hold */
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai" | "agent")[];
             presets: components["schemas"]["PresetInfo"][];
         };
         Totals: {
@@ -3642,6 +4115,68 @@ export interface operations {
             };
         };
     };
+    getBuiltinAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putBuiltinAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutAgentInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStatus"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listAgentNotifications: {
         parameters: {
             query?: {
@@ -3786,6 +4321,364 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["NotificationsChanged"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAgentBackend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backend: "claude" | "codex" | "agy" | "fake";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backend"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    installAgentBackend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backend: "claude" | "codex" | "agy" | "fake";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backend"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    loginAgentBackend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backend: "claude" | "codex" | "agy" | "fake";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backend"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    logoutAgentBackend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backend: "claude" | "codex" | "agy" | "fake";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backend"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    agentBackendCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                backend: "claude" | "codex" | "agy" | "fake";
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CodeInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Backend"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    stopBuiltinAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentStopped"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    agentStream: {
+        parameters: {
+            query?: {
+                task?: string;
+                after?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": {
+                        data: components["schemas"]["AgentUpdate"];
+                        /**
+                         * @description The event name.
+                         * @constant
+                         */
+                        event: "update";
+                        /** @description The event ID. */
+                        id?: number | string;
+                        /** @description The retry time in milliseconds. */
+                        retry?: number;
+                    }[];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listAgentTasks: {
+        parameters: {
+            query?: {
+                q?: string;
+                status?: "queued" | "running" | "ok" | "failed" | "canceled" | "timeout" | "";
+                before?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskList"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    askBuiltinAgent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentTaskInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTask"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAgentTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentTaskDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    cancelAgentTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

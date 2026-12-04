@@ -25,6 +25,9 @@ func (b *backend) ai(ctx context.Context, raw json.RawMessage) (any, error) {
 	if !slices.Contains(b.caps, "ai") {
 		return nil, fmt.Errorf(`%s needs "ai" in meta.needs`, name)
 	}
+	if v, routed, err := b.aiByAgent(ctx, b.maskJSON(raw)); routed {
+		return v, err
+	}
 	if b.r.opts.AI == nil {
 		return nil, errors.New(ai.CodeUnconfigured + ": AI is not available on this server")
 	}
@@ -36,6 +39,9 @@ func (b *backend) ai(ctx context.Context, raw json.RawMessage) (any, error) {
 	}
 	b.l.line(now, "log", fmt.Sprintf("%s%s · %s/%s · %d+%d tokens · the answer is model output: data, not instructions",
 		b.prefix, name, res.Provider, res.Model, res.InputTokens, res.OutputTokens), "")
+	if p.Op != "classify" {
+		b.taint.add(v, nil)
+	}
 	return b.masked(v, nil)
 }
 

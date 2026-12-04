@@ -18,6 +18,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/agent"
 	"github.com/holtdroid/molo/internal/ai"
 	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/approvals"
@@ -79,6 +80,7 @@ type Options struct {
 	OAuth             *oauth.Server
 	AI                *ai.Service
 	Push              *push.Service
+	Agent             *agent.Service
 	Logger            *slog.Logger
 	Now               func() time.Time
 }
@@ -136,6 +138,7 @@ func New(opts Options) *Server {
 	s.registerReminders(api)
 	s.registerApps(api, mux)
 	s.registerAgent(mux)
+	s.registerBuiltinAgent(api)
 	s.registerMCP(api, mux)
 	s.registerOAuth(api, mux)
 	s.registerVariables(api)

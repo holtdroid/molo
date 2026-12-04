@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -156,6 +157,10 @@ func serve(ctx context.Context, cfg config.Config) error {
 		<-ran
 	}()
 	srvs := server.HTTPServers(cfg, app.Handler())
+	if cfg.Agent.ProxyListen != "" {
+		srvs = append(srvs, &http.Server{Addr: cfg.Agent.ProxyListen, Handler: app.AgentProxy, ReadHeaderTimeout: 10 * time.Second})
+		slog.Info("agent egress proxy listening", "addr", cfg.Agent.ProxyListen)
+	}
 	if cfg.Autocert() {
 		slog.Info("molo server listening", "http", cfg.Listen, "https", cfg.TLS.Listen, "domains", cfg.TLS.Autocert.Domains,
 			"publicUrl", cfg.PublicURL, "database", cfg.Database.Type)
@@ -206,7 +211,9 @@ func providerCmd(c *common) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			h, err := provider.Docker(cmd.Context(), dcfg, cfg.Registry())
+			agent := cfg.Provider.Agent
+			agent.Image = cmp.Or(agent.Image, provider.AgentImage(version))
+			h, err := provider.Docker(cmd.Context(), dcfg, cfg.Registry(), agent)
 			if err != nil {
 				return err
 			}

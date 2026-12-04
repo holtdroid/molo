@@ -128,6 +128,29 @@ func (l *linter) run() {
 		}
 	})
 	l.cameraOff()
+	l.agentNeeds()
+}
+
+// agentNeeds asks for "agent" in meta.needs where the script calls agent.*,
+// and for "screen" where it gives the agent a task on a device.
+func (l *linter) agentNeeds() {
+	needs, _ := l.meta["needs"].([]any)
+	has := func(c string) bool { return slices.Contains(needs, any(c)) }
+	walk(l.prog, nil, func(n ast.Node, _ []ast.Node) {
+		call, ok := n.(*ast.CallExpression)
+		if !ok {
+			return
+		}
+		name := dotted(call.Callee)
+		if !strings.HasPrefix(name, "agent.") {
+			return
+		}
+		if !has("agent") {
+			l.report(LevelError, "agent", call.Idx0(), `%s needs "agent" in meta.needs`, name)
+		} else if name == "agent.task" && !has("screen") {
+			l.report(LevelError, "agent", call.Idx0(), `agent.task needs "screen" in meta.needs: the agent has to see the device`)
+		}
+	})
 }
 
 // cameraOff warns when camera.feed has no camera.off() in a finally block.

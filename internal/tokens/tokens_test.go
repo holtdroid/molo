@@ -30,9 +30,9 @@ func TestCreate(t *testing.T) {
 		caps   []tokens.Capability
 		ok     bool
 	}{
-		{"assistant", "Claude", tokens.PresetAssistant, []tokens.Capability{tokens.CapScreen, tokens.CapInput, tokens.CapStudioRead, tokens.CapStudioWrite, tokens.CapSkillsRun, tokens.CapWallet, tokens.CapNotify, tokens.CapTraffic, tokens.CapWeb, tokens.CapAI}, true},
+		{"assistant", "Claude", tokens.PresetAssistant, []tokens.Capability{tokens.CapScreen, tokens.CapInput, tokens.CapStudioRead, tokens.CapStudioWrite, tokens.CapSkillsRun, tokens.CapWallet, tokens.CapNotify, tokens.CapTraffic, tokens.CapWeb, tokens.CapAI, tokens.CapAgent}, true},
 		{"viewer", "CI", tokens.PresetViewer, []tokens.Capability{tokens.CapScreen, tokens.CapStudioRead}, true},
-		{"default preset", " Laptop ", "", []tokens.Capability{tokens.CapScreen, tokens.CapInput, tokens.CapStudioRead, tokens.CapStudioWrite, tokens.CapSkillsRun, tokens.CapWallet, tokens.CapNotify, tokens.CapTraffic, tokens.CapWeb, tokens.CapAI}, true},
+		{"default preset", " Laptop ", "", []tokens.Capability{tokens.CapScreen, tokens.CapInput, tokens.CapStudioRead, tokens.CapStudioWrite, tokens.CapSkillsRun, tokens.CapWallet, tokens.CapNotify, tokens.CapTraffic, tokens.CapWeb, tokens.CapAI, tokens.CapAgent}, true},
 		{"empty name", "  ", tokens.PresetViewer, nil, false},
 		{"long name", strings.Repeat("x", tokens.MaxNameLen+1), tokens.PresetViewer, nil, false},
 		{"unknown preset", "x", "developer", nil, false},

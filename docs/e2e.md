@@ -35,14 +35,15 @@ scripts/e2e-lima.sh down     # удалить контейнеры устрой�
 
 1. Берёт образ сессии из `provider.SessionImage` и сверяет его sha с псевдоверсией holtdroid в `go.mod`.
 2. В `.e2e/` (в `.gitignore`): `session_key` (`openssl rand -hex 32`).
-3. В VM: `docker build -f images/Dockerfile -t molo:e2e .` под архитектуру VM, `docker manifest inspect` образа сессии, `docker pull` образов сессии и redroid.
+3. В VM: `docker build -f images/Dockerfile -t molo:e2e .` под архитектуру VM, `docker build -f images/agent.Dockerfile -t molo-agent:e2e .`, `docker manifest inspect` образа сессии, `docker pull` образов сессии и redroid.
 4. `docker compose -p molo-e2e -f deploy/compose.yaml -f deploy/compose.e2e.yaml up -d`. Оверлей:
    - `server` и `provider` на `molo:e2e`, `MOLO_INTEGRATIONS=off` (никаких запросов к Hub);
    - `MOLO_PROVIDER__DOCKER__IMAGE` — образ сессии коммита из `go.mod`, своя сеть `molo-e2e-devices` и имя хоста `molo-e2e` (слоты `molo-e2e-N`), чтобы стенд не пересекался с другим Molo или holtdroid в той же VM.
+   - встроенный агент: `MOLO_AGENT__FAKE=true` у сервера, у провайдера `MOLO_PROVIDER__AGENT__IMAGE=molo-agent:e2e` с бэкендом `fake`, контейнер `molo-e2e-agent`, сеть `molo-e2e-agent` (`internal`) и том `molo-e2e-agent-home`.
    APK не нужен: устройства — ресурс Device, агент работает в device mode.
 5. Ждёт `GET /api/v1/server` до 2 минут и печатает ссылку `/setup#token=…` из логов сервера.
 
-`down` удаляет контейнеры устройств со слотами `molo-e2e-*`, их тома `holtdroid-device-{id}` и тома снапшотов (`holtdroid.snapshot-of={id}`), затем `compose down -v`.
+`down` удаляет контейнеры устройств со слотами `molo-e2e-*`, их тома `holtdroid-device-{id}` и тома снапшотов (`holtdroid.snapshot-of={id}`), контейнер и том агента, затем `compose down -v`.
 
 ## Smoke-тест (`internal/e2e`, тег `e2e`)
 
@@ -69,6 +70,17 @@ APK — `internal/e2e/testdata/moloe2e.apk` (`com.example.moloe2e`, «Molo e2e»
 
 Шаг со снапшотом (п. 6 smoke-теста) добавлен позже и в прогоне 2026-12-04 не участвовал.
 
+
+## Встроенный агент (`TestBuiltinAgent`)
+
+1. `PUT /api/v1/agent` с `enabled: true` и бэкендом `fake` (или `MOLO_E2E_AGENT_BACKEND`); `mode` должен быть `provider`. Опрос `GET /api/v1/agent`, пока `molo-agentd` не ответит и бэкенд не будет установлен.
+2. `POST /api/v1/agent/tasks {prompt}` — режим `answer`, статус `ok`, в ответе текст промпта.
+3. Новое on-demand устройство, `POST /api/v1/agent/tasks {prompt, device}` — режим `act`: агент из своего контейнера ходит в `http://server:3128/mcp` с токеном `builtin`, `molo_look devices` возвращает это устройство; в событиях есть `tool_call` и `tool_result`; после задачи её токена нет в `GET /api/v1/mcp/tokens`.
+4. Поиск по истории: по тексту промпта и по имени инструмента.
+5. С `MOLO_E2E_DOCKER`: `docker inspect molo-e2e-agent` — read-only rootfs, `CapDrop [ALL]`, `no-new-privileges`, лимит процессов, пользователь `10001:10001`, единственная сеть `molo-e2e-agent`, нет docker.sock; `curl https://example.com` из контейнера напрямую не проходит, через `server:3128` без пароля — 407; `docker stats` печатает память.
+6. `t.Cleanup` выключает агента; контейнера больше нет.
+
+Настоящий бэкенд: `MOLO_E2E_AGENT_BACKEND=claude` после того, как владелец сам установил CLI и вошёл в панели — тест добавляет один вопрос «pong».
 
 ## WebView (`testMCPWeb`, часть `TestMCP`, только с `MOLO_E2E_DOCKER`)
 

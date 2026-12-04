@@ -8,6 +8,18 @@ import (
 	"time"
 )
 
+type AgentEvent struct {
+	Task    string
+	Seq     int64
+	At      time.Time
+	Type    string
+	Text    string
+	Tool    string
+	ToolID  string
+	Args    string
+	IsError bool
+}
+
 type AgentNotification struct {
 	ID         string
 	Sender     string
@@ -24,6 +36,40 @@ type AgentNotification struct {
 type AgentNotificationMute struct {
 	Sender  string
 	MutedAt time.Time
+}
+
+type AgentTask struct {
+	ID           string
+	Kind         string
+	Mode         string
+	Backend      string
+	Status       string
+	RequestedBy  string
+	Requester    string
+	Script       string
+	Run          string
+	Device       string
+	Title        string
+	Prompt       string
+	Context      string
+	Schema       string
+	Capabilities string
+	Answer       string
+	Structured   string
+	Code         string
+	Error        string
+	Model        string
+	Turns        int64
+	InputTokens  int64
+	OutputTokens int64
+	CostMicros   *int64
+	DurationMs   int64
+	Hosts        string
+	Token        string
+	Month        string
+	CreatedAt    time.Time
+	StartedAt    *time.Time
+	FinishedAt   *time.Time
 }
 
 type AiUsage struct {
@@ -108,6 +154,8 @@ type McpToken struct {
 	Devices      string
 	ExpiresAt    *time.Time
 	ClientID     *string
+	AgentTask    *string
+	LeaseRun     *string
 }
 
 type MoloIdentity struct {

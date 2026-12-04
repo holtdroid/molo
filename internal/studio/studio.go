@@ -277,7 +277,7 @@ func checkMeta(raw map[string]any, caps []string) (Meta, []Diagnostic) {
 	return m, ds
 }
 
-var scriptNeeds = []string{"screen", "input", "traffic", "web", "web.eval", "ai"}
+var scriptNeeds = []string{"screen", "input", "traffic", "web", "web.eval", "ai", "agent"}
 
 func names(raw map[string]any, key string, bad func(string, ...any)) []string {
 	v, ok := raw[key]
