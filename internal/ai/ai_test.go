@@ -453,3 +453,22 @@ func TestIsKeyAndMissing(t *testing.T) {
 		t.Fatal(ai.DefaultKeySecret("open-router"))
 	}
 }
+
+func TestRedirectsKeepTheKey(t *testing.T) {
+	var leaked string
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		leaked = r.Header.Get("x-api-key")
+		_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"OK"}],"stop_reason":"end_turn","usage":{"input_tokens":1,"output_tokens":1}}`)
+	}))
+	t.Cleanup(other.Close)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/v1/messages", http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(srv.Close)
+	e := newEnv(t, settings(ai.Provider{Name: "claude", Kind: ai.KindAnthropic, BaseURL: srv.URL, Model: "m", KeySecret: "AI_CLAUDE_KEY"}),
+		secrets{"AI_CLAUDE_KEY": {Kind: vars.KindSecret, Value: key}}, nil)
+	_, err := e.svc.Test(context.Background(), "claude")
+	if leaked != "" || ai.Code(err) != ai.CodeProvider {
+		t.Fatalf("redirect followed: key sent %v, err %v", leaked == key, err)
+	}
+}

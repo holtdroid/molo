@@ -242,9 +242,12 @@ type reservation struct {
 }
 
 func New(opts Options) *Service {
-	if opts.HTTP == nil {
-		opts.HTTP = &http.Client{}
+	client := http.Client{}
+	if opts.HTTP != nil {
+		client = *opts.HTTP
 	}
+	client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	opts.HTTP = &client
 	if opts.Timeout <= 0 {
 		opts.Timeout = DefaultTimeout
 	}
@@ -305,6 +308,22 @@ func (s *Service) IsKey(ctx context.Context, name string) bool {
 		return true
 	}
 	return slices.ContainsFunc(st.Providers, func(p Provider) bool { return p.KeySecret == name })
+}
+
+// SendsKeysElsewhere says whether next sends a key secret where prev did
+// not: a secret no provider used, or one to another kind or base URL.
+func SendsKeysElsewhere(prev, next Config) bool {
+	for _, p := range next.Providers {
+		if p.KeySecret == "" {
+			continue
+		}
+		if !slices.ContainsFunc(prev.Providers, func(q Provider) bool {
+			return q.KeySecret == p.KeySecret && q.Kind == p.Kind && q.base() == p.base()
+		}) {
+			return true
+		}
+	}
+	return false
 }
 
 // MissingKeys lists the providers whose key secret is not set.

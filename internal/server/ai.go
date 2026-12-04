@@ -76,6 +76,13 @@ func (s *Server) registerAI(api huma.API) {
 					st.Providers[i].KeySecret = ai.DefaultKeySecret(k.Provider)
 				}
 			}
+			stored, err := s.opts.AI.Settings(ctx)
+			if err != nil {
+				return nil, err
+			}
+			if ai.SendsKeysElsewhere(stored, st) && !sess.Recent(s.opts.Now()) {
+				return nil, apiError(owner.ErrReauth)
+			}
 			for _, k := range in.Body.Keys {
 				for _, p := range st.Providers {
 					if p.Name != k.Provider {

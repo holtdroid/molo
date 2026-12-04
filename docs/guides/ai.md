@@ -12,7 +12,7 @@ Open **Settings → AI** in the web panel and click **Add provider**:
 | **Name** | A short name like `claude` or `local`; scripts can pick a provider by it. |
 | **Model** | The model id the provider expects, for example `claude-opus-5-5`. |
 | **Base URL** | Leave empty for Anthropic and OpenAI. For other servers, the address up to `/v1`, like `http://ollama.example.dev:11434/v1`. |
-| **API key** | Stored as a secret on your server (**Settings → Variables**, named in **Stored as secret**, `AI_<NAME>_KEY` by default). Saving a key asks you to confirm it's you. Local servers can go without one. |
+| **API key** | Stored as a secret on your server (**Settings → Variables**, named in **Stored as secret**, `AI_<NAME>_KEY` by default). Saving a key, or changing where a stored key goes (its secret, API or base URL), asks you to confirm it's you. Local servers can go without one. |
 | **Input / Output, $ per million tokens** | Optional, in dollars per million input and output tokens. With prices set, Molo counts money as well as tokens. |
 
 Click **Test** to send the provider one word. The first provider becomes the default; scripts use it unless they name another.
@@ -32,7 +32,7 @@ With the in-memory database, usage starts from zero after every restart.
 
 ## What scripts can do
 
-A script declares `"ai"` in `meta.needs`, and the agent's token needs the **AI in scripts** permission (Assistant has it). Then:
+A script declares `"ai"` in `meta.needs`, and the agent's token needs the **AI in scripts** permission (Assistant has it; on a connector's consent screen it stays unticked until you tick it). Then:
 
 ```ts
 export const meta = { name: "Daily digest", needs: ["screen", "ai"] }
