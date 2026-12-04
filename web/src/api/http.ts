@@ -256,6 +256,12 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     closeTrafficCapture: async (deviceId) => data(await c.DELETE("/api/v1/devices/{id}/traffic/capture", id(deviceId))),
     trafficFlows: async (deviceId, query) =>
       data(await c.GET("/api/v1/devices/{id}/traffic/flows", { params: { path: { id: deviceId }, query } })),
+    ai: async () => data(await c.GET("/api/v1/ai")),
+    putAI: async (settings, keys) =>
+      data(await c.PUT("/api/v1/ai", { body: { settings, keys: keys.length > 0 ? keys : undefined } })),
+    testAIProvider: async (name) =>
+      data(await c.POST("/api/v1/ai/providers/{name}/test", { params: { path: { name } } })),
+    aiUsage: async (month) => data(await c.GET("/api/v1/ai/usage", { params: { query: { month } } })),
     trafficFlow: async (deviceId, flowId) =>
       data(
         await c.GET("/api/v1/devices/{id}/traffic/flows/{flow}", { params: { path: { id: deviceId, flow: flowId } } }),

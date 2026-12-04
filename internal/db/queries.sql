@@ -447,3 +447,40 @@ UPDATE oauth_codes SET reused = TRUE WHERE hash = ?;
 
 -- name: DeleteExpiredOAuthCodes :exec
 DELETE FROM oauth_codes WHERE expires_at <= ?;
+
+-- name: AddAIUsage :exec
+INSERT INTO ai_usage (at, month, script, run, op, provider, model, input_tokens, output_tokens, cost_micros, status, error)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: AIUsageMonth :one
+SELECT CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS INTEGER) AS tokens,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros,
+       COUNT(*) AS calls
+FROM ai_usage WHERE month = ?;
+
+-- name: AIUsageScriptMonth :one
+SELECT CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS INTEGER) AS tokens,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros,
+       COUNT(*) AS calls
+FROM ai_usage WHERE month = ? AND script = ?;
+
+-- name: AIUsageByScript :many
+SELECT script,
+       CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS INTEGER) AS tokens,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros,
+       COUNT(*) AS calls
+FROM ai_usage WHERE month = ? GROUP BY script ORDER BY tokens DESC, script;
+
+-- name: AIUsageByModel :many
+SELECT provider, model,
+       CAST(COALESCE(SUM(input_tokens), 0) AS INTEGER) AS input_tokens,
+       CAST(COALESCE(SUM(output_tokens), 0) AS INTEGER) AS output_tokens,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros,
+       COUNT(*) AS calls
+FROM ai_usage WHERE month = ? GROUP BY provider, model ORDER BY provider, model;
+
+-- name: ListAIUsage :many
+SELECT * FROM ai_usage WHERE month = ? ORDER BY id DESC LIMIT ?;
+
+-- name: PruneAIUsage :exec
+DELETE FROM ai_usage WHERE at < ?;

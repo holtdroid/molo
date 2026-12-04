@@ -86,6 +86,7 @@ type Options struct {
 	Widgets  Widgets
 	Notify   Notifier
 	Traffic  Traffic
+	AI       AI
 	Command  func(ctx context.Context) *exec.Cmd
 	Now      func() time.Time
 	Logger   *slog.Logger
@@ -620,6 +621,8 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		return b.widgetData(ctx, method, raw)
 	case "owner.ask":
 		return b.ask(ctx, raw)
+	case "ai":
+		return b.ai(ctx, raw)
 	case "traffic.mark", "traffic.flows", "traffic.wait", "traffic.get":
 		return b.traffic(ctx, method, raw)
 	}

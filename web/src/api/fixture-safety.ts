@@ -15,6 +15,7 @@ export const allCapabilities: McpCapability[] = [
   "wallet",
   "notify",
   "traffic",
+  "ai",
 ]
 
 export const tokenOptions: McpTokenOptions = {

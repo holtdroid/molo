@@ -49,7 +49,7 @@ Clients that can't send a header (claude.ai and Claude Desktop connectors added 
 
 1. Molo opens in your browser. Sign in if you aren't already (passkey or password).
 2. The consent screen names the app, shows where your browser goes back to (`claude.ai`, `chatgpt.com`), and asks what the app may do:
-   - **Access**: Assistant, Automation or Viewer, and within it the individual permissions (see screens, tap and type, scripts, Wallet, notifications, app traffic). Untick what the app doesn't need.
+   - **Access**: Assistant, Automation or Viewer, and within it the individual permissions (see screens, tap and type, scripts, Wallet, notifications, app traffic, AI in scripts). Untick what the app doesn't need.
    - **Devices**: every device, or only the ones you tick. A connector limited to one device can't see or touch the others, nor their script runs, schedules and task observations; tasks and widgets stay shared.
 3. **Allow** sends you back to the app, which is now connected. **Deny** tells the app you declined.
 

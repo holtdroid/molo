@@ -18,6 +18,7 @@ import (
 	"github.com/danielgtaylor/huma/v2/adapters/humago"
 
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/ai"
 	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/approvals"
 	"github.com/holtdroid/molo/internal/apps"
@@ -75,6 +76,7 @@ type Options struct {
 	Approvals         *approvals.Store
 	AppBlocks         *appblock.Store
 	OAuth             *oauth.Server
+	AI                *ai.Service
 	Logger            *slog.Logger
 	Now               func() time.Time
 }
@@ -141,6 +143,7 @@ func New(opts Options) *Server {
 	s.registerSchedules(api)
 	s.registerTraffic(api)
 	s.registerSafety(api)
+	s.registerAI(api)
 	s.registerUI(mux)
 	s.handler = s.withRequest(s.crossOrigin().Handler(mux))
 	return s

@@ -1,6 +1,55 @@
 {
   "components": {
     "schemas": {
+      "AIKeyInput": {
+        "additionalProperties": false,
+        "properties": {
+          "provider": {
+            "description": "the provider the key is for",
+            "type": "string"
+          },
+          "value": {
+            "description": "stored as the provider's key secret (keySecret, or AI_\u003cNAME\u003e_KEY when that is empty); never returned",
+            "maxLength": 4096,
+            "minLength": 4,
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "value"
+        ],
+        "type": "object"
+      },
+      "AIState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/AIState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "missingKeys": {
+            "description": "providers whose key secret is not set",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Config"
+          }
+        },
+        "required": [
+          "settings",
+          "missingKeys"
+        ],
+        "type": "object"
+      },
       "Achievement": {
         "additionalProperties": false,
         "properties": {
@@ -781,6 +830,43 @@
         ],
         "type": "object"
       },
+      "Config": {
+        "additionalProperties": false,
+        "properties": {
+          "default": {
+            "description": "the provider ai.* use unless a call names another",
+            "type": "string"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/Provider"
+            },
+            "type": "array"
+          },
+          "script": {
+            "$ref": "#/components/schemas/Limit",
+            "description": "monthly budget of each script that scripts does not list"
+          },
+          "scripts": {
+            "description": "monthly budgets of single scripts",
+            "items": {
+              "$ref": "#/components/schemas/ScriptLimit"
+            },
+            "type": "array"
+          },
+          "server": {
+            "$ref": "#/components/schemas/Limit",
+            "description": "monthly budget of the whole server, owner tests included"
+          }
+        },
+        "required": [
+          "providers",
+          "server",
+          "script",
+          "scripts"
+        ],
+        "type": "object"
+      },
       "CreateTaskInput": {
         "additionalProperties": false,
         "properties": {
@@ -831,7 +917,8 @@
                 "skills.run",
                 "wallet",
                 "notify",
-                "traffic"
+                "traffic",
+                "ai"
               ],
               "type": "string"
             },
@@ -1657,6 +1744,28 @@
         },
         "type": "object"
       },
+      "Limit": {
+        "additionalProperties": false,
+        "properties": {
+          "tokens": {
+            "description": "input plus output tokens a month; 0 is no limit",
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "usd": {
+            "description": "US dollars a month at the providers' prices; 0 is no limit",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "tokens",
+          "usd"
+        ],
+        "type": "object"
+      },
       "Line": {
         "additionalProperties": false,
         "properties": {
@@ -1920,6 +2029,42 @@
         "required": [
           "variant",
           "at"
+        ],
+        "type": "object"
+      },
+      "ModelUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "inputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "outputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "usd": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "inputTokens",
+          "outputTokens",
+          "usd",
+          "calls"
         ],
         "type": "object"
       },
@@ -2302,7 +2447,8 @@
                 "skills.run",
                 "wallet",
                 "notify",
-                "traffic"
+                "traffic",
+                "ai"
               ],
               "type": "string"
             },
@@ -2433,6 +2579,82 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Provider": {
+        "additionalProperties": false,
+        "properties": {
+          "baseUrl": {
+            "description": "empty: https://api.openai.com/v1 or https://api.anthropic.com",
+            "type": "string"
+          },
+          "inputPrice": {
+            "description": "US dollars per million input tokens; 0 leaves the provider out of money budgets",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          },
+          "keySecret": {
+            "description": "name of the server secret that holds the API key; empty for a local server without keys",
+            "type": "string"
+          },
+          "kind": {
+            "description": "openai: any OpenAI-compatible chat/completions API (OpenAI, OpenRouter, Ollama, vLLM, LM Studio, Groq); anthropic: the Claude Messages API",
+            "enum": [
+              "openai",
+              "anthropic"
+            ],
+            "type": "string"
+          },
+          "model": {
+            "description": "the model id the provider expects",
+            "type": "string"
+          },
+          "name": {
+            "description": "a–z, 0–9 and -; scripts pick a provider other than the default with {provider: name}",
+            "type": "string"
+          },
+          "outputPrice": {
+            "description": "US dollars per million output tokens",
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "model"
+        ],
+        "type": "object"
+      },
+      "PutAIInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/PutAIInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "keys": {
+            "description": "new API keys; setting one needs a recent sign-in",
+            "items": {
+              "$ref": "#/components/schemas/AIKeyInput"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/Config"
+          }
+        },
+        "required": [
+          "settings"
+        ],
         "type": "object"
       },
       "PutLoginInput": {
@@ -2687,6 +2909,50 @@
             "type": "boolean"
           }
         },
+        "type": "object"
+      },
+      "Result": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Result.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "inputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "json": {},
+          "model": {
+            "type": "string"
+          },
+          "outputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "usd": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "provider",
+          "model",
+          "inputTokens",
+          "outputTokens",
+          "usd"
+        ],
         "type": "object"
       },
       "Retry": {
@@ -3011,6 +3277,63 @@
           "createdBy",
           "createdAt",
           "state"
+        ],
+        "type": "object"
+      },
+      "ScriptLimit": {
+        "additionalProperties": false,
+        "properties": {
+          "script": {
+            "description": "script slug",
+            "type": "string"
+          },
+          "tokens": {
+            "format": "int64",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "usd": {
+            "format": "double",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "script",
+          "tokens",
+          "usd"
+        ],
+        "type": "object"
+      },
+      "ScriptUsage": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/Limit"
+          },
+          "script": {
+            "description": "empty for the owner's tests",
+            "type": "string"
+          },
+          "tokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "usd": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "script",
+          "limit",
+          "tokens",
+          "usd",
+          "calls"
         ],
         "type": "object"
       },
@@ -3791,7 +4114,8 @@
                 "skills.run",
                 "wallet",
                 "notify",
-                "traffic"
+                "traffic",
+                "ai"
               ],
               "type": "string"
             },
@@ -3884,7 +4208,8 @@
                 "skills.run",
                 "wallet",
                 "notify",
-                "traffic"
+                "traffic",
+                "ai"
               ],
               "type": "string"
             },
@@ -3928,7 +4253,8 @@
                 "skills.run",
                 "wallet",
                 "notify",
-                "traffic"
+                "traffic",
+                "ai"
               ],
               "type": "string"
             },
@@ -3944,6 +4270,29 @@
         "required": [
           "capabilities",
           "presets"
+        ],
+        "type": "object"
+      },
+      "Totals": {
+        "additionalProperties": false,
+        "properties": {
+          "calls": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "tokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "usd": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tokens",
+          "usd",
+          "calls"
         ],
         "type": "object"
       },
@@ -4129,6 +4478,118 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Usage": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Usage.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "calls": {
+            "description": "the month's latest calls, newest first",
+            "items": {
+              "$ref": "#/components/schemas/UsageCall"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "$ref": "#/components/schemas/Limit",
+            "description": "the server's monthly budget"
+          },
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/ModelUsage"
+            },
+            "type": "array"
+          },
+          "month": {
+            "description": "YYYY-MM in UTC",
+            "type": "string"
+          },
+          "resetsAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "scripts": {
+            "items": {
+              "$ref": "#/components/schemas/ScriptUsage"
+            },
+            "type": "array"
+          },
+          "server": {
+            "$ref": "#/components/schemas/Totals"
+          }
+        },
+        "required": [
+          "month",
+          "resetsAt",
+          "server",
+          "limit",
+          "scripts",
+          "models",
+          "calls"
+        ],
+        "type": "object"
+      },
+      "UsageCall": {
+        "additionalProperties": false,
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "inputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "model": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "outputTokens": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          },
+          "status": {
+            "description": "ok or the error code",
+            "type": "string"
+          },
+          "usd": {
+            "format": "double",
+            "type": "number"
+          }
+        },
+        "required": [
+          "at",
+          "op",
+          "provider",
+          "model",
+          "inputTokens",
+          "outputTokens",
+          "usd",
+          "status"
+        ],
         "type": "object"
       },
       "UseIdentityRequest": {
@@ -4751,6 +5212,180 @@
         "summary": "Mark notifications read",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/api/v1/ai": {
+      "get": {
+        "operationId": "getAI",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "AI providers and budgets; keys are never returned",
+        "tags": [
+          "ai"
+        ]
+      },
+      "put": {
+        "operationId": "putAI",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PutAIInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AIState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace the AI providers and budgets, and store new keys as server secrets",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/providers/{name}/test": {
+      "post": {
+        "operationId": "testAIProvider",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Result"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Send a one-word request to a saved provider; it counts toward the server budget",
+        "tags": [
+          "ai"
+        ]
+      }
+    },
+    "/api/v1/ai/usage": {
+      "get": {
+        "operationId": "getAIUsage",
+        "parameters": [
+          {
+            "description": "YYYY-MM in UTC; empty is this month",
+            "explode": false,
+            "in": "query",
+            "name": "month",
+            "schema": {
+              "description": "YYYY-MM in UTC; empty is this month",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Usage"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "AI usage of a month: totals, scripts, models and the latest calls",
+        "tags": [
+          "ai"
         ]
       }
     },

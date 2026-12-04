@@ -53,3 +53,34 @@ func TestOldAssistantTokensKeepTheirCapabilities(t *testing.T) {
 		}
 	}
 }
+
+func TestAssistantTokensDoNotGainAI(t *testing.T) {
+	ctx := context.Background()
+	sqlDB, err := sql.Open("sqlite", ":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sqlDB.SetMaxOpenConns(1)
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	sub, _ := fs.Sub(migrations, "migrations")
+	p, err := goose.NewProvider(goose.DialectSQLite3, sqlDB, sub)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.UpTo(ctx, 17); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sqlDB.ExecContext(ctx, `INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at, capabilities) VALUES ('t_a', 'x', 'assistant', 'h1', 'h', CURRENT_TIMESTAMP, '')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Up(ctx); err != nil {
+		t.Fatal(err)
+	}
+	var preset, caps string
+	if err := sqlDB.QueryRowContext(ctx, `SELECT preset, capabilities FROM mcp_tokens WHERE id = 't_a'`).Scan(&preset, &caps); err != nil {
+		t.Fatal(err)
+	}
+	if preset != "custom" || caps != `["screen","input","studio.read","studio.write","skills.run","wallet","notify","traffic"]` {
+		t.Fatalf("preset %q, capabilities %q", preset, caps)
+	}
+}

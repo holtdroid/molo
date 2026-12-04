@@ -26,6 +26,22 @@ type AgentNotificationMute struct {
 	MutedAt time.Time
 }
 
+type AiUsage struct {
+	ID           int64
+	At           time.Time
+	Month        string
+	Script       string
+	Run          string
+	Op           string
+	Provider     string
+	Model        string
+	InputTokens  int64
+	OutputTokens int64
+	CostMicros   int64
+	Status       string
+	Error        string
+}
+
 type AppBlock struct {
 	DeviceID   string
 	Categories string

@@ -10,6 +10,142 @@ import (
 	"time"
 )
 
+const aIUsageByModel = `-- name: AIUsageByModel :many
+SELECT provider, model,
+       CAST(COALESCE(SUM(input_tokens), 0) AS INTEGER) AS input_tokens,
+       CAST(COALESCE(SUM(output_tokens), 0) AS INTEGER) AS output_tokens,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros,
+       COUNT(*) AS calls
+FROM ai_usage WHERE month = ? GROUP BY provider, model ORDER BY provider, model
+`
+
+type AIUsageByModelRow struct {
+	Provider     string
+	Model        string
+	InputTokens  int64
+	OutputTokens int64
+	CostMicros   int64
+	Calls        int64
+}
+
+func (q *Queries) AIUsageByModel(ctx context.Context, month string) ([]AIUsageByModelRow, error) {
+	rows, err := q.db.QueryContext(ctx, aIUsageByModel, month)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AIUsageByModelRow
+	for rows.Next() {
+		var i AIUsageByModelRow
+		if err := rows.Scan(
+			&i.Provider,
+			&i.Model,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.CostMicros,
+			&i.Calls,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const aIUsageByScript = `-- name: AIUsageByScript :many
+SELECT script,
+       CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS INTEGER) AS tokens,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros,
+       COUNT(*) AS calls
+FROM ai_usage WHERE month = ? GROUP BY script ORDER BY tokens DESC, script
+`
+
+type AIUsageByScriptRow struct {
+	Script     string
+	Tokens     int64
+	CostMicros int64
+	Calls      int64
+}
+
+func (q *Queries) AIUsageByScript(ctx context.Context, month string) ([]AIUsageByScriptRow, error) {
+	rows, err := q.db.QueryContext(ctx, aIUsageByScript, month)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AIUsageByScriptRow
+	for rows.Next() {
+		var i AIUsageByScriptRow
+		if err := rows.Scan(
+			&i.Script,
+			&i.Tokens,
+			&i.CostMicros,
+			&i.Calls,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const aIUsageMonth = `-- name: AIUsageMonth :one
+SELECT CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS INTEGER) AS tokens,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros,
+       COUNT(*) AS calls
+FROM ai_usage WHERE month = ?
+`
+
+type AIUsageMonthRow struct {
+	Tokens     int64
+	CostMicros int64
+	Calls      int64
+}
+
+func (q *Queries) AIUsageMonth(ctx context.Context, month string) (AIUsageMonthRow, error) {
+	row := q.db.QueryRowContext(ctx, aIUsageMonth, month)
+	var i AIUsageMonthRow
+	err := row.Scan(&i.Tokens, &i.CostMicros, &i.Calls)
+	return i, err
+}
+
+const aIUsageScriptMonth = `-- name: AIUsageScriptMonth :one
+SELECT CAST(COALESCE(SUM(input_tokens + output_tokens), 0) AS INTEGER) AS tokens,
+       CAST(COALESCE(SUM(cost_micros), 0) AS INTEGER) AS cost_micros,
+       COUNT(*) AS calls
+FROM ai_usage WHERE month = ? AND script = ?
+`
+
+type AIUsageScriptMonthParams struct {
+	Month  string
+	Script string
+}
+
+type AIUsageScriptMonthRow struct {
+	Tokens     int64
+	CostMicros int64
+	Calls      int64
+}
+
+func (q *Queries) AIUsageScriptMonth(ctx context.Context, arg AIUsageScriptMonthParams) (AIUsageScriptMonthRow, error) {
+	row := q.db.QueryRowContext(ctx, aIUsageScriptMonth, arg.Month, arg.Script)
+	var i AIUsageScriptMonthRow
+	err := row.Scan(&i.Tokens, &i.CostMicros, &i.Calls)
+	return i, err
+}
+
 const abandonScriptRuns = `-- name: AbandonScriptRuns :execrows
 UPDATE script_runs SET status = 'failed', reason = 'canceled', error = 'the server stopped during the run', finished_at = ? WHERE status IN ('running', 'queued')
 `
@@ -20,6 +156,44 @@ func (q *Queries) AbandonScriptRuns(ctx context.Context, finishedAt *time.Time) 
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const addAIUsage = `-- name: AddAIUsage :exec
+INSERT INTO ai_usage (at, month, script, run, op, provider, model, input_tokens, output_tokens, cost_micros, status, error)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type AddAIUsageParams struct {
+	At           time.Time
+	Month        string
+	Script       string
+	Run          string
+	Op           string
+	Provider     string
+	Model        string
+	InputTokens  int64
+	OutputTokens int64
+	CostMicros   int64
+	Status       string
+	Error        string
+}
+
+func (q *Queries) AddAIUsage(ctx context.Context, arg AddAIUsageParams) error {
+	_, err := q.db.ExecContext(ctx, addAIUsage,
+		arg.At,
+		arg.Month,
+		arg.Script,
+		arg.Run,
+		arg.Op,
+		arg.Provider,
+		arg.Model,
+		arg.InputTokens,
+		arg.OutputTokens,
+		arg.CostMicros,
+		arg.Status,
+		arg.Error,
+	)
+	return err
 }
 
 const addCounter = `-- name: AddCounter :exec
@@ -1434,6 +1608,52 @@ func (q *Queries) LatestTaskObservation(ctx context.Context, arg LatestTaskObser
 	return id, err
 }
 
+const listAIUsage = `-- name: ListAIUsage :many
+SELECT id, at, month, script, run, op, provider, model, input_tokens, output_tokens, cost_micros, status, error FROM ai_usage WHERE month = ? ORDER BY id DESC LIMIT ?
+`
+
+type ListAIUsageParams struct {
+	Month string
+	Limit int64
+}
+
+func (q *Queries) ListAIUsage(ctx context.Context, arg ListAIUsageParams) ([]AiUsage, error) {
+	rows, err := q.db.QueryContext(ctx, listAIUsage, arg.Month, arg.Limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AiUsage
+	for rows.Next() {
+		var i AiUsage
+		if err := rows.Scan(
+			&i.ID,
+			&i.At,
+			&i.Month,
+			&i.Script,
+			&i.Run,
+			&i.Op,
+			&i.Provider,
+			&i.Model,
+			&i.InputTokens,
+			&i.OutputTokens,
+			&i.CostMicros,
+			&i.Status,
+			&i.Error,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listAgentMutes = `-- name: ListAgentMutes :many
 SELECT sender, muted_at FROM agent_notification_mutes ORDER BY sender
 `
@@ -2145,6 +2365,15 @@ type MuteAgentSenderParams struct {
 
 func (q *Queries) MuteAgentSender(ctx context.Context, arg MuteAgentSenderParams) error {
 	_, err := q.db.ExecContext(ctx, muteAgentSender, arg.Sender, arg.MutedAt)
+	return err
+}
+
+const pruneAIUsage = `-- name: PruneAIUsage :exec
+DELETE FROM ai_usage WHERE at < ?
+`
+
+func (q *Queries) PruneAIUsage(ctx context.Context, at time.Time) error {
+	_, err := q.db.ExecContext(ctx, pruneAIUsage, at)
 	return err
 }
 

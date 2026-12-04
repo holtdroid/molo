@@ -12,6 +12,7 @@ export const capabilityInfo: Record<McpCapability, { label: string; hint: string
     label: "Read traffic",
     hint: "the apps' HTTP(S) requests and bodies where the device's traffic mode allows",
   },
+  ai: { label: "AI in scripts", hint: "scripts it saves may call ai.* on your providers, within your budgets" },
 }
 
 export const presetInfo: Record<McpPreset, { label: string; hint: string }> = {

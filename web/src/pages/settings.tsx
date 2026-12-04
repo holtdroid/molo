@@ -37,6 +37,7 @@ import {
   useSettings,
   useVariables,
 } from "@/api/queries"
+import { AIPanels } from "@/components/ai-settings"
 import { ConfirmItsYou, needsRecentSignIn } from "@/components/confirm-its-you"
 import {
   ImportLogins,
@@ -67,6 +68,7 @@ const sections = [
   { id: "server", label: "Server" },
   { id: "mcp", label: "MCP access" },
   { id: "variables", label: "Variables" },
+  { id: "ai", label: "AI" },
   { id: "signin", label: "Sign-in" },
 ]
 
@@ -751,6 +753,13 @@ export function SettingsPage() {
                   <ServerSection s={s} />
                   <McpSection s={s} />
                   <VariablesSection s={s} />
+                  <Section
+                    id="ai"
+                    title="AI"
+                    intro="Providers your scripts call through ai.summarize, ai.translate, ai.classify and ai.extract, with monthly budgets. Agents never get a key and never call a model through Molo themselves."
+                  >
+                    <AIPanels database={s.database} />
+                  </Section>
                 </>
               )}
             </QueryView>

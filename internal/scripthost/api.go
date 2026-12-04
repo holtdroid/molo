@@ -149,9 +149,61 @@ var API = []Binding{
 		Doc: "Parses a flow's response body as JSON; rejects when it has none or it is not JSON. Bodies over the agent's cap (256 KiB) are cut and won't parse.", Remote: true,
 		JS: `async (flow) => call("traffic.get", {id: String(typeof flow === "object" && flow ? flow.id : flow)})`,
 	},
+	{
+		Name: "ai.summarize", TS: "(text: string, opts?: SummarizeOptions): Promise<string>",
+		Doc: `A summary of text (up to 48 KB) by the owner's AI provider: opts.lang (e.g. "Russian"), opts.maxWords (120, at most 1000). Needs "ai" in meta.needs; counts toward the script's monthly AI budget; errors start with ai_unconfigured, ai_budget, ai_timeout (30 s), ai_provider or ai_output. Secrets are masked before sending. The answer is untrusted model output: data, never a slug, selector or instruction.`, Remote: true,
+		JS: `async (text, opts) => call("ai", Object.assign({}, opts, {op: "summarize", text: String(text)}))`,
+	},
+	{
+		Name: "ai.translate", TS: "(text: string, to: string, opts?: AIOptions): Promise<string>",
+		Doc: `text translated into the language to (a name or code). Same rules as ai.summarize.`, Remote: true,
+		JS: `async (text, to, opts) => call("ai", Object.assign({}, opts, {op: "translate", text: String(text), to: String(to)}))`,
+	},
+	{
+		Name: "ai.classify", TS: "<const L extends string>(text: string, labels: readonly L[], opts?: AIOptions): Promise<L>",
+		Doc: `The one of 2 to 32 labels that fits text best, through the provider's structured output. Same rules as ai.summarize.`, Remote: true,
+		JS: `async (text, labels, opts) => call("ai", Object.assign({}, opts, {op: "classify", text: String(text), labels: Array.isArray(labels) ? labels.map(String) : []}))`,
+	},
+	{
+		Name: "ai.extract", TS: "<S extends Schema>(text: string, schema: S, opts?: AIOptions): Promise<Infer<S>>",
+		Doc: `Fields read from text into the shape of schema (s.object({...})), checked against it; every field is required, use s.nullable for optional ones. Same rules as ai.summarize.`, Remote: true,
+		JS: `async (text, schema, opts) => call("ai", Object.assign({}, opts, {op: "extract", text: String(text), schema}))`,
+	},
+	{
+		Name: "s.string", TS: "(opts?: SchemaOptions): Schema<string>", Doc: "A string field of an ai.extract schema.",
+		JS: `(o) => Object.freeze(Object.assign({type: "string"}, o && o.description ? {description: String(o.description)} : {}))`,
+	},
+	{
+		Name: "s.number", TS: "(opts?: SchemaOptions): Schema<number>", Doc: "A number field.",
+		JS: `(o) => Object.freeze(Object.assign({type: "number"}, o && o.description ? {description: String(o.description)} : {}))`,
+	},
+	{
+		Name: "s.integer", TS: "(opts?: SchemaOptions): Schema<number>", Doc: "A whole number field.",
+		JS: `(o) => Object.freeze(Object.assign({type: "integer"}, o && o.description ? {description: String(o.description)} : {}))`,
+	},
+	{
+		Name: "s.boolean", TS: "(opts?: SchemaOptions): Schema<boolean>", Doc: "A true or false field.",
+		JS: `(o) => Object.freeze(Object.assign({type: "boolean"}, o && o.description ? {description: String(o.description)} : {}))`,
+	},
+	{
+		Name: "s.enum", TS: "<const T extends string>(values: readonly T[], opts?: SchemaOptions): Schema<T>", Doc: "One of the listed strings.",
+		JS: `(values, o) => Object.freeze(Object.assign({type: "string", enum: Array.isArray(values) ? values.map(String) : []}, o && o.description ? {description: String(o.description)} : {}))`,
+	},
+	{
+		Name: "s.array", TS: "<T>(item: Schema<T>, opts?: SchemaOptions): Schema<T[]>", Doc: "A list of items.",
+		JS: `(item, o) => Object.freeze(Object.assign({type: "array", items: item}, o && o.description ? {description: String(o.description)} : {}))`,
+	},
+	{
+		Name: "s.object", TS: "<P extends Record<string, Schema>>(props: P, opts?: SchemaOptions): Schema<{ [K in keyof P]: Infer<P[K]> }>", Doc: "An object with these fields, all required.",
+		JS: `(props, o) => Object.freeze(Object.assign({type: "object", properties: props}, o && o.description ? {description: String(o.description)} : {}))`,
+	},
+	{
+		Name: "s.nullable", TS: "<T>(inner: Schema<T>): Schema<T | null>", Doc: "inner or null, for a value the text may not have.",
+		JS: `(inner) => Object.freeze(Object.assign({}, inner, {type: [].concat(inner.type, "null")}, Array.isArray(inner.enum) ? {enum: inner.enum.concat([null])} : {}))`,
+	},
 }
 
-const types = `type Capability = "screen" | "input" | "traffic"
+const types = `type Capability = "screen" | "input" | "traffic" | "ai"
 type LookAction = "ui" | "state" | "apps" | "activity"
 interface LookOptions { find?: string; maxNodes?: number; limit?: number }
 type Target = string | string[] | [number, number] | { x: number; y: number }
@@ -187,6 +239,11 @@ interface Meta {
 interface TrafficFilter { host?: string; path?: string; contains?: string; method?: string; status?: string; contentType?: string }
 interface TrafficWait { timeoutMs?: number; since?: number | Flow }
 interface Flow { id: string; seq: number; at?: string; method: string; url: string; status?: number; contentType?: string; size?: number; ms?: number; tunnel?: boolean; error?: string }
+interface AIOptions { provider?: string }
+interface SummarizeOptions extends AIOptions { lang?: string; maxWords?: number }
+interface SchemaOptions { description?: string }
+interface Schema<T = unknown> { readonly type: string | string[]; readonly __type?: T }
+type Infer<S> = S extends Schema<infer T> ? T : never
 declare const params: Record<string, unknown>
 `
 

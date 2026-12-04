@@ -17,6 +17,7 @@ import (
 
 	"github.com/holtdroid/molo/hubapi"
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/ai"
 	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/approvals"
 	"github.com/holtdroid/molo/internal/apps"
@@ -59,6 +60,7 @@ type AppOptions struct {
 	Now     func() time.Time
 	UI      fs.FS
 	HubHTTP *http.Client
+	AIHTTP  *http.Client
 	// ScriptHost starts `molo script-host`; nil is this binary.
 	ScriptHost func(ctx context.Context) *exec.Cmd
 }
@@ -195,8 +197,9 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	board := widgets.NewStore(st, d, opts.Now)
 	board.AppIcons = &apps.Icons{Devices: dev, DB: d, TempDir: cfg.UploadDir(), Now: opts.Now, Logger: opts.Logger}
 	notes := notify.New(notify.Options{DB: d, Now: opts.Now, Mask: vs.Mask})
+	models := ai.New(ai.Options{DB: d, Secrets: vs, Mask: vs.Mask, HTTP: opts.AIHTTP, Now: opts.Now, Logger: opts.Logger})
 	runner, err := runs.New(ctx, runs.Options{
-		DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Widgets: board, Notify: notes, Traffic: appTraffic, Command: host, Now: opts.Now, Logger: opts.Logger,
+		DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Widgets: board, Notify: notes, Traffic: appTraffic, AI: models, Command: host, Now: opts.Now, Logger: opts.Logger,
 	})
 	if err != nil {
 		return nil, err
@@ -217,7 +220,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
 		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, MaxSnapshotImport: cfg.MaxSnapshotImport(), Tasks: taskStore, Runs: runner, Widgets: board,
-		Scheduler: sched, Notifications: notes, Traffic: appTraffic, Approvals: asks, AppBlocks: blocks, OAuth: auths,
+		Scheduler: sched, Notifications: notes, Traffic: appTraffic, Approvals: asks, AppBlocks: blocks, OAuth: auths, AI: models,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {

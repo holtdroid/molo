@@ -4,6 +4,7 @@ import { createFixtureAgents } from "./fixture-agents"
 import { allCapabilities, createFixtureSafety, tokenOptions } from "./fixture-safety"
 import { createFixtureTasks } from "./fixture-tasks"
 import { createFixtureTraffic } from "./fixture-traffic"
+import { createFixtureAI } from "./fixture-ai"
 import { createFixtureWidgets } from "./fixture-widgets"
 import type {
   Achievement,
@@ -700,7 +701,17 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       id: "t1",
       name: "Claude Desktop",
       preset: "assistant",
-      capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify", "traffic"],
+      capabilities: [
+        "screen",
+        "input",
+        "studio.read",
+        "studio.write",
+        "skills.run",
+        "wallet",
+        "notify",
+        "traffic",
+        "ai",
+      ],
       devices: [],
       hint: "mo_7f3a…c21e",
       createdAt: "2026-11-20T09:00:00Z",
@@ -875,6 +886,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     ...createFixtureWidgets(),
     ...createFixtureAgents(),
     ...createFixtureTraffic(),
+    ...createFixtureAI(),
     ...createFixtureSafety(),
     async auth() {
       await delay(40)

@@ -1,5 +1,10 @@
 import type {
   AchievementsView,
+  AIConfig,
+  AIKeyInput,
+  AIResult,
+  AIState,
+  AIUsage,
   ActivityEvent,
   AgentControlAction,
   AgentControl,
@@ -176,6 +181,10 @@ export interface MoloApi {
   closeTrafficCapture(deviceId: string): Promise<TrafficState>
   trafficFlows(deviceId: string, query: TrafficQuery): Promise<TrafficFlows>
   trafficFlow(deviceId: string, flowId: string): Promise<TrafficFlow>
+  ai(): Promise<AIState>
+  putAI(settings: AIConfig, keys: AIKeyInput[]): Promise<AIState>
+  testAIProvider(name: string): Promise<AIResult>
+  aiUsage(month?: string): Promise<AIUsage>
   watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void, onOpen?: () => void): () => void
 
   integrations(): Promise<Integrations>
