@@ -830,7 +830,8 @@
                 "studio.write",
                 "skills.run",
                 "wallet",
-                "notify"
+                "notify",
+                "traffic"
               ],
               "type": "string"
             },
@@ -2300,7 +2301,8 @@
                 "studio.write",
                 "skills.run",
                 "wallet",
-                "notify"
+                "notify",
+                "traffic"
               ],
               "type": "string"
             },
@@ -3877,7 +3879,8 @@
                 "studio.write",
                 "skills.run",
                 "wallet",
-                "notify"
+                "notify",
+                "traffic"
               ],
               "type": "string"
             },
@@ -3920,7 +3923,8 @@
                 "studio.write",
                 "skills.run",
                 "wallet",
-                "notify"
+                "notify",
+                "traffic"
               ],
               "type": "string"
             },

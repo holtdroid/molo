@@ -1688,7 +1688,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description the token's own set instead of the preset's */
-            capabilities?: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify")[];
+            capabilities?: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic")[];
             /** @description ids of the devices the token may use; empty is every device */
             devices?: string[];
             /**
@@ -2285,7 +2285,7 @@ export interface components {
             phrase: string;
         };
         PresetInfo: {
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic")[];
             /**
              * Format: int64
              * @description the default lifetime; 0 never expires
@@ -2898,7 +2898,7 @@ export interface components {
              * @example https://example.com/api/schemas/TokenAccessInput.json
              */
             readonly $schema?: string;
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic")[];
             /** @description ids of the devices the token may use; empty is every device */
             devices: string[];
         };
@@ -2910,7 +2910,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description every capability a token can hold */
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic")[];
             presets: components["schemas"]["PresetInfo"][];
         };
         TrafficFlows: {

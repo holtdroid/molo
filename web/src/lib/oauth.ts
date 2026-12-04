@@ -36,5 +36,4 @@ export function defaultCapabilities(preset: string[], requested: string[]): stri
   return asked.length > 0 ? asked : preset
 }
 
-export const capabilityLabel = (c: string) =>
-  c in capabilityInfo ? capabilityInfo[c as McpCapability].label : c
+export const capabilityLabel = (c: string) => (c in capabilityInfo ? capabilityInfo[c as McpCapability].label : c)

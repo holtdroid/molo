@@ -24,7 +24,6 @@ import type {
   Integrations,
   LastBatch,
   IntegrationsPatch,
-  McpPreset,
   OAuthDecision,
   OAuthParams,
   OAuthRequest,

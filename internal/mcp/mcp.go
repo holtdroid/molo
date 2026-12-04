@@ -67,33 +67,33 @@ type Devices interface {
 }
 
 type Options struct {
-	Tokens      *tokens.Store
+	Tokens *tokens.Store
 	// ResourceMetadataURL goes into the WWW-Authenticate challenge of a 401
 	// so that OAuth clients find the authorization server (RFC 9728).
 	ResourceMetadataURL string
-	Devices     Devices
-	Activity    *activity.Hub
-	Leases      *lease.Manager
-	Logger      *slog.Logger
-	Now         func() time.Time
-	HTTP        *http.Client
-	WakeTimeout time.Duration
-	Budget      time.Duration
-	Poll        time.Duration
-	CodeBudget  time.Duration
-	OnWake      func(ctx context.Context, before, after devices.Device)
-	Version     string
-	Mask        func(string) string
-	Studio      Studio
-	Runs        Runs
-	Tasks       *tasks.Store
-	Vars        Vars
-	Widgets     *widgets.Store
-	Scheduler   Scheduler
-	Notify      Notifier
-	Traffic     *traffic.Service
-	Approvals   *approvals.Store
-	Blocks      Blocks
+	Devices             Devices
+	Activity            *activity.Hub
+	Leases              *lease.Manager
+	Logger              *slog.Logger
+	Now                 func() time.Time
+	HTTP                *http.Client
+	WakeTimeout         time.Duration
+	Budget              time.Duration
+	Poll                time.Duration
+	CodeBudget          time.Duration
+	OnWake              func(ctx context.Context, before, after devices.Device)
+	Version             string
+	Mask                func(string) string
+	Studio              Studio
+	Runs                Runs
+	Tasks               *tasks.Store
+	Vars                Vars
+	Widgets             *widgets.Store
+	Scheduler           Scheduler
+	Notify              Notifier
+	Traffic             *traffic.Service
+	Approvals           *approvals.Store
+	Blocks              Blocks
 	// ApprovalWait is how long a molo_do confirm step waits for the owner
 	// before it answers awaiting_owner; zero is 20 s.
 	ApprovalWait time.Duration

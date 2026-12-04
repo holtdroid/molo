@@ -8,7 +8,10 @@ export const capabilityInfo: Record<McpCapability, { label: string; hint: string
   "skills.run": { label: "Run scripts", hint: "start saved scripts on a device" },
   wallet: { label: "Wallet", hint: "create and update wallet cards" },
   notify: { label: "Notify", hint: "send messages to your Agents inbox" },
-  traffic: { label: "Read traffic", hint: "the apps' HTTP(S) requests and bodies where the device's traffic mode allows" },
+  traffic: {
+    label: "Read traffic",
+    hint: "the apps' HTTP(S) requests and bodies where the device's traffic mode allows",
+  },
 }
 
 export const presetInfo: Record<McpPreset, { label: string; hint: string }> = {

@@ -59,7 +59,7 @@ describe("createFixtureApi", () => {
   test("revoking all tokens clears the review", async () => {
     const api = createFixtureApi("tokens-review")
     expect((await api.me()).tokensReview).toBeString()
-    expect(await api.revokeAllMcpTokens()).toBe(3)
+    expect(await api.revokeAllMcpTokens()).toBe(4)
     expect(await api.mcpTokens()).toEqual([])
     expect((await api.me()).tokensReview).toBeUndefined()
   })

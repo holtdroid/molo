@@ -74,8 +74,8 @@ func (s *Server) registerOAuth(api huma.API, mux *http.ServeMux) {
 
 	tags := []string{"oauth"}
 	presets := map[string][]tokens.Capability{
-		string(tokens.PresetAssistant): tokens.PresetAssistant.Capabilities(),
-		string(tokens.PresetViewer):    tokens.PresetViewer.Capabilities(),
+		string(tokens.PresetAssistant):  tokens.PresetAssistant.Capabilities(),
+		string(tokens.PresetViewer):     tokens.PresetViewer.Capabilities(),
 		string(tokens.PresetAutomation): tokens.PresetAutomation.Capabilities(),
 	}
 	huma.Register(api, huma.Operation{

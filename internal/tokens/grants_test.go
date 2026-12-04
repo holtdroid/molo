@@ -23,6 +23,9 @@ func TestCheckGrant(t *testing.T) {
 		{"none", tokens.PresetAssistant, nil, false},
 		{"beyond the preset", tokens.PresetViewer, []tokens.Capability{tokens.CapInput}, false},
 		{"unknown preset", "developer", []tokens.Capability{tokens.CapScreen}, false},
+		{"custom is no grant preset", tokens.PresetCustom, []tokens.Capability{tokens.CapScreen}, false},
+		{"assistant traffic", tokens.PresetAssistant, []tokens.Capability{tokens.CapTraffic}, true},
+		{"automation without traffic", tokens.PresetAutomation, []tokens.Capability{tokens.CapTraffic}, false},
 	}
 	for _, tt := range tests {
 		if err := tokens.CheckGrant(tt.preset, tt.caps); (err == nil) != tt.ok {
@@ -102,5 +105,34 @@ func TestGrantLifecycle(t *testing.T) {
 	}
 	if list, _ := s.List(ctx); len(list) != 0 {
 		t.Fatalf("left %+v", list)
+	}
+}
+
+func TestGrantAccess(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	s := store(t, &now)
+	tok, _, err := s.CreateGrant(ctx, tokens.GrantInput{
+		Name: "Claude", Client: "mc_1", Preset: tokens.PresetViewer, Capabilities: tokens.PresetViewer.Capabilities(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tok.Preset != tokens.PresetViewer || tok.ExpiresAt != nil || len(tok.Devices) != 0 {
+		t.Fatalf("grant = %+v", tok)
+	}
+	got, err := s.SetAccess(ctx, tok.ID, tokens.Access{Capabilities: []tokens.Capability{tokens.CapScreen}, Devices: []string{"d1"}})
+	if err != nil || got.Preset != tokens.PresetViewer || got.Kind != tokens.KindOAuth || !slices.Equal(got.Capabilities, []tokens.Capability{tokens.CapScreen}) || !slices.Equal(got.Devices, []string{"d1"}) {
+		t.Fatalf("narrowed = %+v, %v", got, err)
+	}
+	if _, err := s.SetAccess(ctx, tok.ID, tokens.Access{Capabilities: []tokens.Capability{tokens.CapScreen, tokens.CapInput}}); !errors.Is(err, tokens.ErrInvalid) {
+		t.Fatalf("widened beyond the preset: %v", err)
+	}
+	list, err := s.List(ctx)
+	if err != nil || len(list) != 1 || !slices.Equal(list[0].Capabilities, []tokens.Capability{tokens.CapScreen}) {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+	if _, err := s.SetAccess(ctx, "nope", tokens.Access{Capabilities: []tokens.Capability{tokens.CapScreen}}); !errors.Is(err, tokens.ErrNotFound) {
+		t.Fatalf("unknown token: %v", err)
 	}
 }
