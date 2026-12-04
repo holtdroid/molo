@@ -37,7 +37,7 @@ const (
 	defaultSwipeMS = 300
 )
 
-var verbs = []string{"tap", "long_press", "swipe", "type", "key", "back", "home", "recents", "launch", "open_url", "wait_for", "confirm"}
+var verbs = []string{"tap", "long_press", "swipe", "type", "key", "back", "home", "recents", "launch", "open_url", "wait_for", "confirm", "web"}
 
 var aliases = map[string]string{"open": "open", "wait": "wait_for"}
 
@@ -85,6 +85,7 @@ type step struct {
 	note     string
 	optional bool
 	timeout  time.Duration
+	web      *webStep
 }
 
 var commonKeys = []string{"note", "optional", "timeoutMs"}
@@ -95,6 +96,7 @@ var stepOptions = map[string][]string{
 	"swipe":      {"ms", "holdMs", "on", "distance"},
 	"type":       {"into", "submit"},
 	"wait_for":   {"gone"},
+	"web":        webKeys,
 }
 
 func parseSteps(raw []map[string]any) ([]step, error) {
@@ -114,7 +116,13 @@ func parseSteps(raw []map[string]any) ([]step, error) {
 
 func parseStep(m map[string]any) (step, error) {
 	var st step
+	if _, ok := m["web"]; ok {
+		st.verb = "web"
+	}
 	for k := range m {
+		if st.verb == "web" {
+			break
+		}
 		v := k
 		if a, ok := aliases[k]; ok {
 			v = a
@@ -213,6 +221,10 @@ func parseStep(m map[string]any) (step, error) {
 			return st, fmt.Errorf("key %q", str(v))
 		}
 	case "back", "home", "recents":
+	case "web":
+		if st.web, err = parseWebStep(m); err != nil {
+			return st, err
+		}
 	case "confirm":
 		if st.text, err = parseConfirm(v); err != nil {
 			return st, err
@@ -337,6 +349,8 @@ type run struct {
 	blocks   appblock.Blocklist
 	approval *approvals.Approval
 	digest   string
+	web      *webTarget
+	evals    []webEval
 }
 
 type halt struct {
@@ -504,6 +518,8 @@ func (r *run) exec(ctx context.Context, st step, ev *activity.Step) error {
 	switch st.verb {
 	case "confirm":
 		return r.confirm(ctx, ev.Index, st, ev)
+	case "web":
+		return r.webStep(ctx, st, ev)
 	case "tap", "long_press":
 		t, err := r.resolve(ctx, st.target, timeout)
 		if err != nil {
@@ -655,6 +671,15 @@ func (s *Server) do(ctx context.Context, c caller, in DoInput) *sdk.CallToolResu
 		s.audit(c, "molo_do", "", "", start, errors.New("bad observe"))
 		return errorResult(fmt.Sprintf("observe is diff, tree or none, not %q", observe))
 	}
+	for _, st := range steps {
+		if st.web == nil {
+			continue
+		}
+		if err := s.canWeb(c, st.web.eval()); err != nil {
+			s.audit(c, "molo_do", "", "", start, err)
+			return errorResult(err.Error())
+		}
+	}
 	if wait, ok := s.allow(s.limiter(c).calls, len(steps)); !ok {
 		s.audit(c, "molo_do", "", "", start, errors.New("rate limited"))
 		return s.rateLimited(wait)
@@ -784,6 +809,11 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 			return finish(activity.StatusFailed, "reading the screen failed", "")
 		}
 	}
+	webRef, hasWeb := firstWebTarget(steps[from-1:])
+	var webBefore *contract.CDPResponse
+	if hasWeb && observe == "diff" {
+		webBefore = r.webSnapshot(ctx, webRef)
+	}
 	var failure error
 	for i, st := range steps {
 		if i+1 < from {
@@ -795,6 +825,9 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 			break
 		}
 		ev := &activity.Step{Index: i + 1, Kind: st.verb, Selector: selectorOf(st)}
+		if st.web != nil {
+			ev.Kind = "web." + st.web.op
+		}
 		stepStart := s.opts.Now()
 		s.opts.Activity.Publish(activity.Event{
 			Device: d.ID, Actor: actor, Type: activity.TypeStep, Task: r.task, Note: st.note, Step: ev, Status: activity.StatusRunning,
@@ -831,11 +864,11 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 		out["ok"] = true
 	}
 	observed := ""
+	octx, ocancel := context.WithDeadline(context.WithoutCancel(parent), earliest(s.opts.Now().Add(10*time.Second), budget))
+	defer ocancel()
 	if observe != "none" && (h == nil || h.status != CodeAwaiting) {
 		r.tree = nil
-		octx, ocancel := context.WithDeadline(context.WithoutCancel(parent), earliest(s.opts.Now().Add(10*time.Second), budget))
 		after, err := r.ui(octx)
-		ocancel()
 		if blocked, ok := errors.AsType[*halt](err); ok {
 			observed = blockedText(fmt.Sprint(blocked.extra["app"]))
 		} else if err == nil {
@@ -846,6 +879,18 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 				observed = formatted.Text
 			}
 			observed = untrusted(observed)
+		}
+	}
+	if hasWeb {
+		webObserve := observe
+		if h != nil && h.status == CodeAwaiting {
+			webObserve = "none"
+		}
+		if w := r.webObserved(octx, webObserve, webBefore); w != "" {
+			observed = strings.TrimSpace(observed + "\n" + w)
+		}
+		if c.script && len(r.evals) > 0 {
+			out["eval"] = r.evals
 		}
 	}
 	switch {
@@ -874,6 +919,8 @@ func isHalt(err error) bool {
 
 func selectorOf(st step) string {
 	switch {
+	case st.web != nil:
+		return st.web.String()
 	case st.into != nil:
 		return st.into.String()
 	case st.from != nil:

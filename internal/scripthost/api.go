@@ -149,9 +149,94 @@ var API = []Binding{
 		Doc: "Parses a flow's response body as JSON; rejects when it has none or it is not JSON. Bodies over the agent's cap (256 KiB) are cut and won't parse.", Remote: true,
 		JS: `async (flow) => call("traffic.get", {id: String(typeof flow === "object" && flow ? flow.id : flow)})`,
 	},
+	{
+		Name: "web.targets", TS: "(): Promise<WebTarget[]>",
+		Doc: `Open WebView and Chrome pages agents may see (pages of blocked apps are hidden); needs "web" in meta.needs.`, Remote: true,
+		JS: `async () => call("web.look", {op: "targets"})`,
+	},
+	{
+		Name: "web.dom", TS: "(opts?: WebDomOptions): Promise<string>",
+		Doc: "The page's accessibility tree with [wN] refs and sel=<css>, like molo_look web; untrusted page text.", Remote: true,
+		JS: `async (opts) => call("web.look", Object.assign({}, opts, {op: "dom"}))`,
+	},
+	{
+		Name: "web.text", TS: "(opts?: WebTextOptions): Promise<string>",
+		Doc: "The page's visible text, or the text of opts.sel.", Remote: true,
+		JS: `async (opts) => call("web.look", Object.assign({}, opts, {op: "text"}))`,
+	},
+	{
+		Name: "web.find", TS: "(query: string, opts?: WebOptions): Promise<string>",
+		Doc: "Elements whose role, name, text, id, test id, placeholder or class contain query.", Remote: true,
+		JS: `async (query, opts) => call("web.look", Object.assign({}, opts, {op: "find", find: String(query)}))`,
+	},
+	{
+		Name: "web.console", TS: "(opts?: WebLogOptions): Promise<WebConsole[]>",
+		Doc: "Console lines of open pages agents may see, oldest first.", Remote: true,
+		JS: `async (opts) => call("web.look", Object.assign({}, opts, {op: "console"}))`,
+	},
+	{
+		Name: "web.network", TS: "(opts?: WebLogOptions): Promise<WebRequest[]>",
+		Doc: "Requests of open pages agents may see, without headers or bodies; opts.find filters URLs.", Remote: true,
+		JS: `async (opts) => call("web.look", Object.assign({}, opts, {op: "network"}))`,
+	},
+	{
+		Name: "web.request", TS: "(id: string, opts?: WebOptions): Promise<WebRequestDetail>",
+		Doc: `One request with headers and bodies; needs "traffic" in meta.needs as well.`, Remote: true,
+		JS: `async (id, opts) => call("web.look", Object.assign({}, opts, {op: "network", request: String(id)})).request`,
+	},
+	{
+		Name: "web.click", TS: "(sel: WebSelector, opts?: WebOptions): Promise<DoResult>",
+		Doc: `Clicks an element in the page; needs "web" and "input" in meta.needs.`, Remote: true, Mutates: true,
+		JS: `async (sel, opts) => call("web.do", {steps: [Object.assign({}, opts, {web: "click", sel: String(sel)})]})`,
+	},
+	{
+		Name: "web.tap", TS: "(sel: WebSelector, opts?: WebOptions): Promise<DoResult>",
+		Doc: "A touch on an element inside the page.", Remote: true, Mutates: true,
+		JS: `async (sel, opts) => call("web.do", {steps: [Object.assign({}, opts, {web: "tap", sel: String(sel)})]})`,
+	},
+	{
+		Name: "web.fill", TS: "(sel: WebSelector, value: string | Secret, opts?: WebOptions): Promise<DoResult>",
+		Doc: "Sets an input's value; a secret() or login.totp() handle types a value the script never sees.", Remote: true, Mutates: true,
+		JS: `async (sel, value, opts) => call("web.do", {steps: [Object.assign({}, opts, {web: "fill", sel: String(sel), value: typeof value === "object" && value ? value : String(value)})]})`,
+	},
+	{
+		Name: "web.type", TS: "(text: string | Secret, opts?: WebTypeOptions): Promise<DoResult>",
+		Doc: "Types into the focused element, or into opts.sel; opts.submit presses Enter.", Remote: true, Mutates: true,
+		JS: `async (text, opts) => call("web.do", {steps: [Object.assign({}, opts, {web: "type", value: typeof text === "object" && text ? text : String(text)})]})`,
+	},
+	{
+		Name: "web.select", TS: "(sel: WebSelector, choice: WebChoice, opts?: WebOptions): Promise<DoResult>",
+		Doc: "Picks an option of a <select>, or sets a checkbox, radio or switch.", Remote: true, Mutates: true,
+		JS: `async (sel, choice, opts) => call("web.do", {steps: [Object.assign({}, opts, choice, {web: "select", sel: String(sel)})]})`,
+	},
+	{
+		Name: "web.scroll", TS: "(dir: \"up\" | \"down\" | \"left\" | \"right\", opts?: WebScrollOptions): Promise<DoResult>",
+		Doc: "Scrolls the page, or opts.sel, by opts.amount CSS pixels.", Remote: true, Mutates: true,
+		JS: `async (dir, opts) => call("web.do", {steps: [Object.assign({}, opts, {web: "scroll", dir: String(dir)})]})`,
+	},
+	{
+		Name: "web.key", TS: "(key: string, opts?: WebOptions): Promise<DoResult>",
+		Doc: "Presses a key in the page: Enter, Tab, Escape, ArrowDown … or one character.", Remote: true, Mutates: true,
+		JS: `async (key, opts) => call("web.do", {steps: [Object.assign({}, opts, {web: "key", key: String(key)})]})`,
+	},
+	{
+		Name: "web.navigate", TS: "(url: string, opts?: WebOptions): Promise<DoResult>",
+		Doc: "Opens an http or https URL in the page.", Remote: true, Mutates: true,
+		JS: `async (url, opts) => call("web.do", {steps: [Object.assign({}, opts, {web: "navigate", url: String(url)})]})`,
+	},
+	{
+		Name: "web.wait", TS: "(spec: WebWait): Promise<DoResult>",
+		Doc: `Waits until sel or text shows up, or gone disappears (timeoutMs 10 s); js needs "web.eval".`, Remote: true,
+		JS: `async (spec) => call("web.do", {steps: [Object.assign({}, spec, {web: "wait"})]})`,
+	},
+	{
+		Name: "web.eval", TS: "(js: string, opts?: WebOptions): Promise<string>",
+		Doc: `Runs JavaScript in the page and returns its result as a string; needs "web.eval" in meta.needs. The result is untrusted page data.`, Remote: true, Mutates: true,
+		JS: `async (js, opts) => { const r = call("web.do", {steps: [Object.assign({}, opts, {web: "eval", js: String(js)})]}); return r && r.eval && r.eval.length ? r.eval[0].result : "" }`,
+	},
 }
 
-const types = `type Capability = "screen" | "input" | "traffic"
+const types = `type Capability = "screen" | "input" | "traffic" | "web" | "web.eval"
 type LookAction = "ui" | "state" | "apps" | "activity"
 interface LookOptions { find?: string; maxNodes?: number; limit?: number }
 type Target = string | string[] | [number, number] | { x: number; y: number }
@@ -186,6 +271,19 @@ interface Meta {
 }
 interface TrafficFilter { host?: string; path?: string; contains?: string; method?: string; status?: string; contentType?: string }
 interface TrafficWait { timeoutMs?: number; since?: number | Flow }
+type WebSelector = string
+interface WebOptions { target?: string; timeoutMs?: number; note?: string }
+interface WebDomOptions { target?: string; find?: string; maxNodes?: number; sel?: WebSelector }
+interface WebTextOptions { target?: string; sel?: WebSelector; maxNodes?: number }
+interface WebLogOptions { target?: string; errors?: boolean; find?: string; limit?: number }
+interface WebTypeOptions extends WebOptions { sel?: WebSelector; submit?: boolean }
+interface WebScrollOptions extends WebOptions { sel?: WebSelector; amount?: number }
+interface WebChoice { value?: string; label?: string; index?: number; checked?: boolean }
+interface WebWait extends WebOptions { sel?: WebSelector; text?: string; gone?: string; js?: string }
+interface WebTarget { id: string; type: string; app?: string; title?: string; url?: string }
+interface WebConsole { target: string; level: string; source?: string; text: string; url?: string; line?: number }
+interface WebRequest extends Flow { target: string }
+interface WebRequestDetail extends Flow { requestHeaders?: Record<string, string>; requestBody?: string; responseHeaders?: Record<string, string>; body?: string; bodyBytes?: number; cut?: boolean; bodySkipped?: string }
 interface Flow { id: string; seq: number; at?: string; method: string; url: string; status?: number; contentType?: string; size?: number; ms?: number; tunnel?: boolean; error?: string }
 declare const params: Record<string, unknown>
 `

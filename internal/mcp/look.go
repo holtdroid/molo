@@ -44,6 +44,12 @@ func (s *Server) look(ctx context.Context, c caller, in LookInput) *sdk.CallTool
 			return s.rateLimited(wait)
 		}
 	}
+	if action == "web" {
+		if err := s.checkWeb(c, in); err != nil {
+			s.audit(c, "molo_look", action, "", start, err)
+			return errorResult(err.Error())
+		}
+	}
 	if isTrafficLook(action) {
 		if err := s.checkTraffic(c, in); err != nil {
 			s.audit(c, "molo_look", action, "", start, err)
@@ -96,7 +102,7 @@ func (s *Server) lookAction(ctx context.Context, c caller, action string, in Loo
 		}
 		return s.jsonResult(false, rows), "", nil
 	}
-	if !slices.Contains(lookActions, action) && !isTrafficLook(action) {
+	if !slices.Contains(lookActions, action) && !isTrafficLook(action) && action != "web" {
 		return nil, "", fmt.Errorf("unknown molo_look action %q; actions: %s (molo_help look)", action, strings.Join(lookActionsOf(c.token), ", "))
 	}
 	d, err := s.pick(ctx, c, in.Device)
@@ -126,13 +132,13 @@ func (s *Server) lookAction(ctx context.Context, c caller, action string, in Loo
 		return nil, d.ID, fmt.Errorf("reading the block list: %w", err)
 	}
 	var tree *contract.UIHierarchy
-	if slices.Contains(screenLookActions, action) {
+	if slices.Contains(screenLookActions, action) || action == "web" {
 		release, err := s.wakeScreen(ctx, a, d.ID)
 		if err != nil {
 			return nil, d.ID, err
 		}
 		defer release()
-		if !blocks.Empty() {
+		if !blocks.Empty() && action != "web" {
 			h, err := a.UIHierarchy(ctx)
 			if err != nil {
 				return nil, d.ID, fmt.Errorf("reading the foreground app: %w", err)
@@ -150,6 +156,9 @@ func (s *Server) lookAction(ctx context.Context, c caller, action string, in Loo
 		return a.UIHierarchy(ctx)
 	}
 	switch action {
+	case "web":
+		res, err := s.lookWeb(ctx, c, a, d.ID, blocks, in)
+		return res, d.ID, err
 	case "traffic":
 		res, err := s.lookTraffic(ctx, c, d.ID, in)
 		return res, d.ID, err

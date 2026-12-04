@@ -52,6 +52,7 @@ type Device interface {
 	ScriptDevice(ctx context.Context, ref string) (devices.Device, error)
 	ScriptLook(ctx context.Context, actor activity.Actor, device string, params json.RawMessage) (any, error)
 	ScriptDo(ctx context.Context, actor activity.Actor, device string, params json.RawMessage) (any, error)
+	ScriptWeb(ctx context.Context, actor activity.Actor, device string, params json.RawMessage) (any, error)
 }
 
 // Vars resolves the variables, secrets and logins a script names in meta.
@@ -591,6 +592,9 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		if !slices.Contains(b.caps, "input") {
 			return nil, errors.New(`device.do needs "input" in meta.needs`)
 		}
+		if err := b.webDo(raw, false); err != nil {
+			return nil, err
+		}
 		raw, err := b.typeSecrets(ctx, raw)
 		if err != nil {
 			return nil, err
@@ -622,6 +626,25 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		return b.ask(ctx, raw)
 	case "traffic.mark", "traffic.flows", "traffic.wait", "traffic.get":
 		return b.traffic(ctx, method, raw)
+	case "web.look":
+		raw, err := b.webLook(raw)
+		if err != nil {
+			return nil, err
+		}
+		return b.masked(b.device(ctx, func(ctx context.Context) (any, error) { return b.r.opts.Device.ScriptWeb(ctx, b.actor, device, raw) }))
+	case "web.do":
+		if !slices.Contains(b.caps, "web") || !slices.Contains(b.caps, "input") {
+			return nil, errors.New(`web actions need "web" and "input" in meta.needs`)
+		}
+		if err := b.webDo(raw, true); err != nil {
+			return nil, err
+		}
+		raw, err := b.typeSecrets(ctx, raw)
+		if err != nil {
+			return nil, err
+		}
+		b.markTraffic(ctx, device)
+		return b.masked(b.device(ctx, func(ctx context.Context) (any, error) { return b.r.opts.Device.ScriptDo(ctx, b.actor, device, raw) }))
 	}
 	return nil, fmt.Errorf("unknown call %q", method)
 }

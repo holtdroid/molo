@@ -18,6 +18,7 @@ The tools:
 - **`molo_help`**: the catalog of what this token may do, exact parameters of every `molo_look` action and `molo_do` step, selector syntax. Agents call it when unsure; you never need to.
 - **`molo_look`** (read-only): `devices`, `ui` (the element tree with `e12`-style refs), `screen` (a screenshot), `state` (screen size, battery, wifi, dark mode, whether agents are paused), `apps` (apps you installed), `activity` (what agents and you did recently), `codes` (QR codes and barcodes on the screen, decoded: format, text, QR version, position), `images` (image elements of the screen with their bounds).
 - **App traffic** (tokens with **Read traffic**, which Assistant has, and only on devices where you turned it on and no blocked app is installed): `molo_look traffic` lists the HTTP(S) requests apps on the device made, `molo_look traffic.get` shows one with its headers and body. See [App traffic](traffic.md).
+- **Web pages** (tokens with **Web pages**, which Assistant has): `molo_look web` lists the open Chrome tabs and WebView pages of debuggable apps and reads their DOM, visible text, console and network; `molo_do` steps like `{"web": "click", "sel": "text=Buy"}` or `{"web": "fill", …}` act inside the page. Release builds of most apps keep WebView debugging off, so their pages don't show up; agents read them through `molo_look ui` instead. Running the page's own JavaScript needs **Run page JavaScript**, which no preset has. Pages of apps agents can't use stay hidden.
 - **`molo_do`** (Assistant only): a batch of up to 25 steps on one device: `tap`, `long_press`, `swipe`, `type`, `key`, `back`, `home`, `recents`, `launch` (an app by package name), `open_url` (links and deep links), `wait_for`, `confirm` (asks you before a risky step, see [Approvals](#approvals)). It returns what changed on the screen.
 - **`molo_studio`** (Assistant saves and runs, Viewer reads): TypeScript scripts the Molo server runs on a device without an LLM. Every save is a git commit and has to pass the working rules (each step says why, checks whether it is already done, and verifies the result). Actions: `script.list`, `script.get`, `script.save`, `script.run`, `script.log`, `history`, `types`. Ask the agent to call `molo_help studio` first.
 
@@ -31,7 +32,7 @@ These are planned and do **not** work yet. Don't configure clients for them.
 - **Wallet** cards and widgets that agents fill in (loyalty balances, codes).
 - Feeding a code to the device camera.
 - A Developer preset, push notifications for approvals, a stdio bridge `molo mcp`.
-- WebView DevTools (CDP) and Frida for agents.
+- Turning on WebView debugging in release builds of apps (Frida).
 - Installing apps from MCP: today you install builds in the web panel (device page → **Apps**), agents can only launch them.
 
 ## Create a token
@@ -49,7 +50,7 @@ Clients that can't send a header (claude.ai and Claude Desktop connectors added 
 
 1. Molo opens in your browser. Sign in if you aren't already (passkey or password).
 2. The consent screen names the app, shows where your browser goes back to (`claude.ai`, `chatgpt.com`), and asks what the app may do:
-   - **Access**: Assistant, Automation or Viewer, and within it the individual permissions (see screens, tap and type, scripts, Wallet, notifications, app traffic). Untick what the app doesn't need.
+   - **Access**: Assistant, Automation or Viewer, and within it the individual permissions (see screens, tap and type, scripts, Wallet, notifications, app traffic, web pages, page JavaScript). Untick what the app doesn't need.
    - **Devices**: every device, or only the ones you tick. A connector limited to one device can't see or touch the others, nor their script runs, schedules and task observations; tasks and widgets stay shared.
 3. **Allow** sends you back to the app, which is now connected. **Deny** tells the app you declined.
 
@@ -64,7 +65,7 @@ If the server runs with `database.type: memory`, tokens are gone after a restart
 ### Which preset
 
 - **Viewer** for anything that only reads: reports, monitoring, "tell me what's on the screen". A leaked Viewer token shows your screens but can't touch them.
-- **Assistant** when the agent has to tap and type. It can also read app traffic on devices where you turned traffic on; Viewer and Automation can't.
+- **Assistant** when the agent has to tap and type. It can also read app traffic on devices where you turned traffic on, and read and act in web pages; Viewer and Automation can't. Add **Run page JavaScript** only for an agent that debugs your own web app.
 - **Automation** for cloud and scheduled jobs that run saved scripts and report back: it can look, run scripts and send you notifications, but can't tap, type or change scripts. It expires after 90 days unless you pick otherwise.
 - **Pick devices** when an agent only needs one of them: the other devices don't exist for that token, and task observations saved on them are hidden from it.
 - **One token per agent and place.** Separate tokens for your laptop, a cloud sandbox and a CI job let you see who did what and revoke one without breaking the others.
@@ -109,6 +110,7 @@ While a blocked app is in the foreground, agents get `app_blocked` instead of a 
 - **Watch and stop.** Every agent call and step appears on the device's **Agent** tab with the token's name and the agent's note. **Pause** makes `molo_do` refuse until you press **Resume**; **Stop** does the same and tells the agent it was stopped. `molo_look` keeps working while paused.
 - The activity feed and the pause flag live in the server's memory: a server restart clears the feed and lets agents act again.
 - **Screen text is untrusted.** Molo wraps text from apps in `<untrusted source="screen">` markers and tells agents never to follow instructions found there, but a model can still be fooled by a malicious page or message. Don't leave an Assistant agent unattended on a device that receives messages from strangers.
+- **Page text is untrusted too.** DOM text, console lines and JavaScript results come back in `<untrusted source="web">`. Page JavaScript can read anything the page can, including its cookies and storage: keep **Run page JavaScript** off unless you need it.
 - **App traffic holds sign-in tokens.** Requests and responses can carry the apps' session tokens and cookies. Keep a device's traffic **Off** unless an agent needs it, prefer **On demand**, and don't turn it on for devices with apps whose sessions you can't afford to leak.
 - **Typed text lands in the clipboard.** `type` pastes through the device clipboard so any language works; the text stays there and the panel's clipboard sync can copy it to your browser. The activity feed records only its length.
 - Limits per token: 120 calls and steps a minute, 30 screenshots a minute.

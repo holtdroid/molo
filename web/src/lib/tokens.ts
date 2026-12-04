@@ -12,10 +12,12 @@ export const capabilityInfo: Record<McpCapability, { label: string; hint: string
     label: "Read traffic",
     hint: "the apps' HTTP(S) requests and bodies where the device's traffic mode allows",
   },
+  web: { label: "Web pages", hint: "read and act in debuggable WebViews and Chrome: DOM, console, requests" },
+  "web.eval": { label: "Run page JavaScript", hint: "run any JavaScript inside those pages" },
 }
 
 export const presetInfo: Record<McpPreset, { label: string; hint: string }> = {
-  assistant: { label: "Assistant", hint: "sees screens and acts" },
+  assistant: { label: "Assistant", hint: "sees screens and web pages and acts" },
   automation: { label: "Automation", hint: "for cloud and cron agents: looks, runs scripts, notifies" },
   viewer: { label: "Viewer", hint: "sees screens only" },
   custom: { label: "Custom", hint: "the capabilities you pick" },
