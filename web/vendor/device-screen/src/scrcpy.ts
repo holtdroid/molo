@@ -103,12 +103,9 @@ export type StreamOptions = {
 }
 
 export function screenQuery(prefs: StreamOptions) {
-  const params = new URLSearchParams({
-    codec: prefs.codec,
-    maxSize: String(prefs.maxSize),
-    maxFps: String(prefs.maxFps),
-    bitRate: String(prefs.bitRate),
-  })
+  const params = new URLSearchParams({ codec: prefs.codec, maxSize: String(prefs.maxSize) })
+  if (prefs.maxFps > 0) params.set("maxFps", String(prefs.maxFps))
+  params.set("bitRate", String(prefs.bitRate))
   if (prefs.readOnly) params.set("readonly", "1")
   return params.toString()
 }

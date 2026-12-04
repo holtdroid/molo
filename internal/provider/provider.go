@@ -20,7 +20,7 @@ import (
 )
 
 // SessionImage is the agent image of the holtdroid commit pinned in go.mod.
-const SessionImage = "ghcr.io/holtdroid/holtdroid-session:d3004a03cb7d2bd0c7705ca9d6c3c359173fd60a"
+const SessionImage = "ghcr.io/holtdroid/holtdroid-session:8f115a602a313c0d2f7c5b4a1398a389c9ce1a60"
 
 // Screen is the default screen of Molo's devices: 1x density, so px are dp,
 // and 16:9, which leaves a phone's browser room for controls around it.
