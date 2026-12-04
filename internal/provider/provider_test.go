@@ -24,6 +24,7 @@ func TestDockerConfig(t *testing.T) {
 				t.Fatalf("slots %d, state %q", slots, state)
 			}
 		}, true},
+		{"own redroid args", map[string]any{"redroid": map[string]any{"args": []string{"ro.config.low_ram=true", BarsArg}}}, nil, true},
 		{"unknown key", map[string]any{"slotz": 3}, nil, false},
 		{"invalid", map[string]any{"slots": 0}, nil, false},
 	}
@@ -36,6 +37,9 @@ func TestDockerConfig(t *testing.T) {
 				}
 				if _, err := cfg.Redroid.Screen("classic"); err != nil {
 					t.Fatalf("holtdroid's screens are gone: %v", err)
+				}
+				if n := strings.Count(strings.Join(cfg.Redroid.Args, " "), BarsArg); n != 1 {
+					t.Fatalf("redroid args %v carry %s %d times", cfg.Redroid.Args, BarsArg, n)
 				}
 			}
 			if (err == nil) != tt.ok {

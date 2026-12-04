@@ -78,6 +78,7 @@ Recents: Launcher3QuickStep остаётся в образе как `config_rece
 - Mainline-модули (PermissionController, IntentResolver, DocumentsUI) тему берут, но их layout оверлеями не переопределить. Settings и диалоги разрешений всё равно выглядят как Android — это уже в `lanes.md` как unavoidable.
 
 ### Скрытие баров, своя шторка и QS (1.5–2 ew, со спайком)
+**Сделано (2026-12-04, проверено на redroid 15 на VPS):** каждое устройство Molo грузится с `androidboot.holtdroid_bars=minimal` (`provider.BarsArg`), настройки у пользователя нет. holtdroid-redroid (`73812b8`) по этому аргументу ставит `qemu.hw.mainkeys=1` из init до старта фреймворка, и нижней панели нет; статический RRO с `requiredSystemPropertyName=ro.boot.holtdroid_bars` сужает строку состояния до 8 dp; после загрузки `cmd statusbar send-disable-flag clock system-icons notification-icons statusbar-expansion` убирает с неё часы, значки и уведомления и запрещает шторку, в том числе свайпом. В рантайме это не сделать: `cmd overlay fabricate` не принимает dimen, а пользовательский оверлей `config_showNavigationBar` и `qemu.hw.mainkeys`, выставленный после загрузки, не применяются без перезапуска фреймворка.
 - **Nav bar:** RRO `config_showNavigationBar=false` на `android` (или `qemu.hw.mainkeys=1`, читается ли на 16 — [U]). Навигация с клиента, совпадает с планом iOS «кнопка назад» (§5.6).
 - **Status bar**, по надёжности:
   1. `cmd statusbar send-disable-flag clock system-icons notification-icons statusbar-expansion` или `StatusBarManager.disable` из bridge (`STATUS_BAR` signature|privileged): бар пустой и не раскрывается, inset остаётся; стрим обрезается сверху (`crop=` у scrcpy-server), клиент рисует свою строку статуса.
@@ -187,7 +188,7 @@ Recents: Launcher3QuickStep остаётся в образе как `config_rece
 
 ## 7. Спайки (в P0/P3)
 
-1. `config_showNavigationBar=false` и disable flags SystemUI на redroid 16.
+1. ~~`config_showNavigationBar=false` и disable flags SystemUI~~ — сделано на 15 (§3, `holtdroid_bars`); на 16 проверить при переходе.
 2. Crop стрима против insets при пустом status bar.
 3. Monet seed без обоев, ключи `theme_customization_overlay_packages` на 16.
 4. Fallback recents при стороннем HOME.

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,6 +26,11 @@ const SessionImage = "ghcr.io/holtdroid/holtdroid-session:3c207ae7671904f2c4d0e2
 // Screen is the default screen of Molo's devices: 1x density, so px are dp,
 // and 16:9, which leaves a phone's browser room for controls around it.
 var Screen = contract.Display{ID: "molo", Label: "Molo 16:9", Like: "360×640 dp, 1x", Width: 360, Height: 640, DPI: 160, Radius: 12, Cutout: "none"}
+
+// BarsArg tells holtdroid-redroid to drop the navigation bar and leave an
+// empty 8 dp status bar without the notification shade: Molo's clients draw
+// the controls and the inbox.
+const BarsArg = "androidboot.holtdroid_bars=minimal"
 
 // DockerConfig is holtdroid's provider/docker configuration with Molo's
 // defaults, overridden by the provider.docker keys.
@@ -49,6 +55,9 @@ func DockerConfig(listen string, raw map[string]any) (dockerprovider.Config, err
 	}
 	if err := dec.Decode(raw); err != nil {
 		return cfg, fmt.Errorf("provider.docker: %w", err)
+	}
+	if !slices.Contains(cfg.Redroid.Args, BarsArg) {
+		cfg.Redroid.Args = append(cfg.Redroid.Args, BarsArg)
 	}
 	cfg.Listen = listen
 	return cfg, cfg.Validate()
