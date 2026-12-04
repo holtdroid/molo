@@ -36,3 +36,19 @@ motion is allowed, `scroll-smooth` on a scroll container); wheel scrolling is ne
 | `Tick value` | a number or short text that changes in place (counts, sizes, percentages); slides up when it grows. |
 | `Pop show` | badges and dots that appear and disappear. Toasts keep sonner's own animation. |
 | `RouteTransition routeKey` | the app shell's page enter (a short fade and rise, no exit). `routeKey()` keeps master–detail pages (`/skills/*`, `/tasks/*`) on one key so picking an item doesn't replay it. |
+
+## Shapes
+
+`web/src/theme.css` gives every element with a `rounded-*` class (except `rounded-full` and `rounded-none`) a
+superellipse corner, `corner-shape: superellipse(var(--squircle, 1.4))`, as progressive enhancement over its
+`border-radius`. Nothing to add on cards, buttons, inputs, menus or device frames. Utilities:
+
+| Utility | Use |
+|---|---|
+| `squircle` | radius set by `style` or a non-`rounded-*` class |
+| `squircle-strong` | full squircle (app icons, tiles) |
+| `squircle-none` | a plain circular arc (rare: shapes that must line up with a circle) |
+| `[--squircle:1.2]` | tune the curve on one subtree |
+
+Keep the radius scale from `STYLE.md` (buttons 12, cards 16, stage 20, sheets 24). Never clip with `clip-path` or
+masks: borders, focus rings and shadows must keep working.

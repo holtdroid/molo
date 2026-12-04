@@ -1,5 +1,23 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
+@utility squircle {
+  corner-shape: superellipse(var(--squircle, 1.4));
+}
+
+@utility squircle-strong {
+  corner-shape: squircle;
+}
+
+@utility squircle-none {
+  corner-shape: round;
+}
+
+@layer base {
+  :where([class*="rounded-"]:not([class*="rounded-full"], [class*="rounded-none"])) {
+    corner-shape: superellipse(var(--squircle, 1.4));
+  }
+}
+
 @theme inline {
   --font-sans: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-heading: var(--font-sans);

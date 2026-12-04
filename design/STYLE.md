@@ -77,6 +77,11 @@ A soft, milky, calm look: warm off-white ground, deep ink text, one blueberry ac
   every colour is a token from `web/src/theme.css` (`bg-stage-foreground/12` on the stage, not `bg-white/12`).
 
 - Radii: cards 16px, sheets 24px, buttons 12px, pills 999px. Shadow for floating things: `0 12px 40px rgba(26,26,31,0.14)`.
+- Corners are a subtle superellipse: every `rounded-*` element except pills and `rounded-none` gets
+  `corner-shape: superellipse(1.4)` in browsers that support it (Chromium today) and plain `border-radius`
+  elsewhere. Borders, outlines and shadows follow the shape; never fake it with `clip-path` or masks. Opt out with
+  `squircle-none`; `squircle` adds it where the radius comes from inline styles, `squircle-strong` is the full
+  squircle for icons and app tiles only.
 - Type sizes: mobile titles 28px/700; section labels 13px/600 uppercase with `letter-spacing: .06em`, muted; body 16px; meta 13px. Web titles 24px.
 - The logo is the wordmark `molo` in Onest 700, lowercase, preceded by a mark: an inline SVG drop-like rounded shape, ink-filled, 20–24px.
 - Icons: inline stroke SVG, `stroke-width: 1.75`, round caps, `currentColor`, 20–24px, `aria-hidden="true"`; an icon-only button gets an `aria-label`.

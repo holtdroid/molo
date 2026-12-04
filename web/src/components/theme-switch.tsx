@@ -21,7 +21,7 @@ export function ThemeSwitch({
       <div
         role="radiogroup"
         aria-label="Theme"
-        className={cn("inline-flex gap-1 rounded-xl bg-surface-2 p-1 squircle", className)}
+        className={cn("inline-flex gap-1 rounded-xl bg-surface-2 p-1", className)}
       >
         {themeChoices.map((c) => {
           const Icon = icons[c]
@@ -34,11 +34,11 @@ export function ThemeSwitch({
               aria-checked={on}
               onClick={() => onChange(c)}
               className={cn(
-                "relative isolate flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-[15px] font-medium squircle",
+                "relative isolate flex min-h-10 flex-1 items-center justify-center gap-2 rounded-lg px-3 text-[15px] font-medium",
                 on ? "text-foreground" : "text-muted-foreground hover:text-foreground",
               )}
             >
-              {on && <Indicator id="theme" className="rounded-[inherit] bg-card shadow-xs squircle" />}
+              {on && <Indicator id="theme" className="rounded-[inherit] bg-card shadow-xs" />}
               <Icon className="size-[18px]" {...icon} />
               {themeLabel[c]}
             </button>
@@ -66,7 +66,7 @@ export function ThemeCycleButton({
       title={`Theme: ${themeLabel[value]}`}
       onClick={() => onChange(nextTheme(value))}
       className={cn(
-        "flex size-11 flex-none items-center justify-center rounded-xl text-muted-foreground squircle hover:bg-surface-2 hover:text-foreground",
+        "flex size-11 flex-none items-center justify-center rounded-xl text-muted-foreground hover:bg-surface-2 hover:text-foreground",
         className,
       )}
     >
