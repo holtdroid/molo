@@ -37,11 +37,12 @@ func TestWebBindings(t *testing.T) {
 		webs    string
 		does    string
 	}{
-		{"dom", []string{"web"}, "dom", "", `"op":"dom"`, ""},
-		{"dom without web", []string{"screen"}, "dom", `needs "web"`, "", ""},
-		{"details off without traffic", []string{"web"}, "dom", "", `"details":false`, ""},
-		{"request needs traffic", []string{"web"}, "request", `"traffic"`, "", ""},
-		{"request with traffic", []string{"web", "traffic"}, "request", "", `"details":true`, ""},
+		{"dom", []string{"screen", "web"}, "dom", "", `"op":"dom"`, ""},
+		{"dom without screen", []string{"web"}, "dom", `"screen" and "web"`, "", ""},
+		{"dom without web", []string{"screen"}, "dom", `"screen" and "web"`, "", ""},
+		{"details off without traffic", []string{"screen", "web"}, "dom", "", `"details":false`, ""},
+		{"request needs traffic", []string{"screen", "web"}, "request", `"traffic"`, "", ""},
+		{"request with traffic", []string{"screen", "web", "traffic"}, "request", "", `"details":true`, ""},
 		{"click", []string{"web", "input"}, "click", "", "", `"web":"click"`},
 		{"click needs input", []string{"web"}, "click", `"web" and "input"`, "", ""},
 		{"eval needs web.eval", []string{"web", "input"}, "eval", `"web.eval"`, "", ""},

@@ -151,7 +151,7 @@ var API = []Binding{
 	},
 	{
 		Name: "web.targets", TS: "(): Promise<WebTarget[]>",
-		Doc: `Open WebView and Chrome pages agents may see (pages of blocked apps are hidden); needs "web" in meta.needs.`, Remote: true,
+		Doc: `Open WebView and Chrome pages agents may see (pages of blocked apps are hidden); needs "screen" and "web" in meta.needs.`, Remote: true,
 		JS: `async () => call("web.look", {op: "targets"})`,
 	},
 	{

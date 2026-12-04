@@ -7,12 +7,12 @@ import (
 	"slices"
 )
 
-const needsWeb = `web.* needs "web" in meta.needs`
+const needsWeb = `web.* reads need "screen" and "web" in meta.needs`
 
 // webLook checks a web.* read against the run's needs and decides whether
 // it may see request headers and bodies.
 func (b *backend) webLook(raw json.RawMessage) (json.RawMessage, error) {
-	if !slices.Contains(b.caps, "web") {
+	if !slices.Contains(b.caps, "web") || !slices.Contains(b.caps, "screen") {
 		return nil, errors.New(needsWeb)
 	}
 	var p map[string]any
