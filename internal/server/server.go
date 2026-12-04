@@ -113,6 +113,7 @@ func New(opts Options) *Server {
 	s.registerMCP(api, mux)
 	s.registerVariables(api)
 	s.registerTasks(api, mux)
+	s.registerLogins(api)
 	s.registerUI(mux)
 	s.handler = s.withRequest(s.crossOrigin().Handler(mux))
 	return s

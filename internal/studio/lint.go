@@ -224,8 +224,34 @@ func (l *linter) entryChecks() {
 		}
 	}
 	if l.meta == nil {
-		l.diags = append(l.diags, Diagnostic{Level: LevelError, File: l.name, Rule: "meta", Message: "main.ts must export const meta = {name, description?, icon?, needs?} satisfies Meta"})
+		l.diags = append(l.diags, Diagnostic{Level: LevelError, File: l.name, Rule: "meta", Message: "main.ts must export const meta = {name, description?, icon?, needs?, vars?, secrets?} satisfies Meta"})
+		return
 	}
+	l.declaredNames()
+}
+
+var nameCalls = map[string]string{"vars.get": "vars", "secret": "secrets", "login.info": "secrets", "login.fill": "secrets", "login.totp": "secrets"}
+
+func (l *linter) declaredNames() {
+	walk(l.prog, nil, func(n ast.Node, _ []ast.Node) {
+		call, ok := n.(*ast.CallExpression)
+		if !ok || len(call.ArgumentList) == 0 {
+			return
+		}
+		fn := dotted(call.Callee)
+		key, ok := nameCalls[fn]
+		if !ok {
+			return
+		}
+		lit, ok := call.ArgumentList[0].(*ast.StringLiteral)
+		if !ok {
+			return
+		}
+		list, _ := l.meta[key].([]any)
+		if !slices.Contains(list, any(string(lit.Value))) {
+			l.report(LevelError, "meta-"+key, call.Idx0(), "%s(%q): add %q to meta.%s", fn, lit.Value, lit.Value, key)
+		}
+	})
 }
 
 func commentAbove(lines []string, i int) bool {

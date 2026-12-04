@@ -45,6 +45,7 @@ type fakeDevice struct {
 	gate    chan struct{}
 	blocked int
 	fails   bool
+	echo    bool
 }
 
 func (f *fakeDevice) blockedNow() int {
@@ -66,13 +67,19 @@ func (f *fakeDevice) ScriptLook(_ context.Context, actor activity.Actor, device 
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.echo {
+		return "screen: " + strings.Join(f.does, " "), nil
+	}
 	if len(f.does) > 0 {
 		return `[e1] TextView "Code SAVE10 Active"`, nil
 	}
 	return `[e1] Button "Promo"`, nil
 }
 
-func (f *fakeDevice) ScriptDo(_ context.Context, _ activity.Actor, _ string, params json.RawMessage) (any, error) {
+func (f *fakeDevice) ScriptDo(ctx context.Context, _ activity.Actor, _ string, params json.RawMessage) (any, error) {
+	if lease.From(ctx) == nil {
+		return nil, errors.New("device.do outside the run's lease")
+	}
 	if f.gate != nil {
 		f.mu.Lock()
 		f.blocked++
@@ -113,6 +120,10 @@ type env struct {
 }
 
 func setup(t *testing.T, scripts map[string]string) *env {
+	return setupWith(t, scripts, nil)
+}
+
+func setupWith(t *testing.T, scripts map[string]string, vs runs.Vars) *env {
 	t.Helper()
 	ctx := context.Background()
 	d, err := db.OpenMemory(ctx)
@@ -130,7 +141,7 @@ func setup(t *testing.T, scripts map[string]string) *env {
 		}
 	}
 	e := &env{db: d, studio: st, device: &fakeDevice{}, act: activity.New(0, nil), leases: lease.New(lease.Options{Poll: 5 * time.Millisecond})}
-	e.runner, err = runs.New(ctx, runs.Options{DB: d, Studio: st, Device: e.device, Activity: e.act, Leases: e.leases, Command: self, Logger: slog.New(slog.DiscardHandler)})
+	e.runner, err = runs.New(ctx, runs.Options{DB: d, Studio: st, Device: e.device, Activity: e.act, Leases: e.leases, Vars: vs, Command: self, Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}

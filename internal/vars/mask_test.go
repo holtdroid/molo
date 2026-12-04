@@ -3,6 +3,7 @@ package vars
 import (
 	"encoding/base64"
 	"encoding/hex"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -41,6 +42,14 @@ func TestMask(t *testing.T) {
 		if got := NewMasker(tt.secrets).Mask(tt.in); got != tt.want {
 			t.Errorf("%s: Mask(%q) = %q, want %q", tt.name, tt.in, got, tt.want)
 		}
+	}
+	many := make([]string, 0, 5000)
+	for i := range 5000 {
+		many = append(many, fmt.Sprintf("imported-pass-%04d", i))
+	}
+	big := strings.Repeat("ordinary tree text ", 5000) + many[4321] + strings.Repeat(" tail", 1000)
+	if got := NewMasker(many).Mask(big); strings.Contains(got, many[4321]) || !strings.Contains(got, "text *** tail") {
+		t.Fatal("many secrets: the value was not masked")
 	}
 	var m *Masker
 	if m.Mask("x") != "x" || !m.Empty() {

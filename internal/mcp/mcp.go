@@ -79,6 +79,7 @@ type Options struct {
 	Studio      Studio
 	Runs        Runs
 	Tasks       *tasks.Store
+	Vars        Vars
 }
 
 type Server struct {

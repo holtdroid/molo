@@ -35,11 +35,10 @@ type TaskInput struct {
 	Observation string `json:"observation,omitempty" jsonschema:"task.observations: one observation with its text, by id o_… or label (the newest with it)"`
 	A           string `json:"a,omitempty" jsonschema:"task.compare: the earlier observation, id o_… or label"`
 	B           string `json:"b,omitempty" jsonschema:"task.compare: the later observation, id o_… or label"`
-	Kind        string `json:"kind,omitempty" jsonschema:"task.link, task.unlink: script (default) | widget | wallet | var"`
 	Ref         string `json:"ref,omitempty" jsonschema:"task.link, task.unlink: the script slug, widget id or variable name"`
 }
 
-func (s *Server) task(ctx context.Context, c caller, action string, in TaskInput) (*sdk.CallToolResult, error) {
+func (s *Server) task(ctx context.Context, c caller, action, kind string, in TaskInput) (*sdk.CallToolResult, error) {
 	t := s.opts.Tasks
 	switch action {
 	case "task.list":
@@ -83,7 +82,7 @@ func (s *Server) task(ctx context.Context, c caller, action string, in TaskInput
 		}
 		return s.jsonResult(false, map[string]any{"task": task}), nil
 	case "task.link", "task.unlink":
-		link := tasks.Link{Kind: in.Kind, Ref: in.Ref}
+		link := tasks.Link{Kind: kind, Ref: in.Ref}
 		var task tasks.Task
 		var err error
 		if action == "task.link" {

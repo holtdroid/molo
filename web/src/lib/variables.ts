@@ -17,3 +17,40 @@ export const variableKey = (v: Pick<Variable, "name" | "script">) => `${v.script
 export function sortVariables(list: Variable[]) {
   return [...list].sort((a, b) => (a.script ?? "").localeCompare(b.script ?? "") || a.name.localeCompare(b.name))
 }
+
+export function loginProblem(input: {
+  name: string
+  title: string
+  password: string
+  isNew: boolean
+  script?: string
+}) {
+  const base = variableProblem({ name: input.name, kind: "var", value: "", script: input.script })
+  if (base) return base
+  if (input.title.trim() === "") return "Give the login a title."
+  if (input.isNew && input.password.length < MIN_SECRET_LENGTH)
+    return `A password needs at least ${MIN_SECRET_LENGTH} characters so it can be masked.`
+  if (!input.isNew && input.password !== "" && input.password.length < MIN_SECRET_LENGTH)
+    return `A password needs at least ${MIN_SECRET_LENGTH} characters so it can be masked.`
+  return null
+}
+
+export const splitList = (text: string) =>
+  text
+    .split(/[\n,]/)
+    .map((s) => s.trim())
+    .filter((s) => s !== "")
+
+export const secondsLeft = (validUntil: string, now: number) =>
+  Math.max(0, Math.ceil((new Date(validUntil).getTime() - now) / 1000))
+
+export const nameFromTitle = (title: string) => {
+  const name = title
+    .toUpperCase()
+    .replace(/[^A-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 56)
+    .replace(/_+$/, "")
+  if (name === "") return "LOGIN"
+  return /^[A-Z]/.test(name) ? name : `LOGIN_${name}`
+}

@@ -65,13 +65,38 @@ var API = []Binding{
 		Doc: "A molo_do batch on the run's device; rejects when a step fails.", Remote: true, Mutates: true,
 		JS: `async (steps, opts) => call("device.do", Object.assign({}, opts, {steps}))`,
 	},
+	{
+		Name: "vars.get", TS: "(name: string): Promise<string | undefined>",
+		Doc: "A plain variable listed in meta.vars, the script's own value first; undefined when the owner has not set it.", Remote: true,
+		JS: `async (name) => call("vars.get", {name: String(name)})`,
+	},
+	{
+		Name: "secret", TS: "(name: string): Secret",
+		Doc: "A handle to a secret listed in meta.secrets: pass it as the text of a type step. The value never reaches the script.",
+		JS:  `(name) => Object.freeze({$secret: String(name)})`,
+	},
+	{
+		Name: "login.info", TS: "(entry: string): Promise<LoginInfo>",
+		Doc: "A login's title, username, apps and sites; the entry must be in meta.secrets. The password is never returned.", Remote: true,
+		JS: `async (entry) => call("login.info", {entry: String(entry)})`,
+	},
+	{
+		Name: "login.fill", TS: "(entry: string, fields: LoginFields): Promise<DoResult>",
+		Doc: "Types a login's username and password into the given fields on the device; the values never reach the script.", Remote: true, Mutates: true,
+		JS: `async (entry, fields) => call("login.fill", Object.assign({}, fields, {entry: String(entry)}))`,
+	},
+	{
+		Name: "login.totp", TS: "(entry: string): Secret",
+		Doc: "A handle to the login's current one-time code: pass it as the text of a type step. The code never reaches the script.",
+		JS:  `(entry) => Object.freeze({$totp: String(entry)})`,
+	},
 }
 
 const types = `type Capability = "screen" | "input"
 type LookAction = "ui" | "state" | "apps" | "activity"
 interface LookOptions { find?: string; maxNodes?: number; limit?: number }
 type Target = string | string[] | [number, number] | { x: number; y: number }
-type DoStep = { [verb: string]: unknown; note?: string; optional?: boolean; timeoutMs?: number }
+type DoStep = { type?: string | Secret; [verb: string]: unknown; note?: string; optional?: boolean; timeoutMs?: number }
 interface DoOptions { observe?: "diff" | "tree" | "none"; timeoutMs?: number; note?: string }
 interface DoResult { ok: true; completed: number; device: string; observed?: string }
 interface Step {
@@ -82,6 +107,9 @@ interface Step {
   atomic?: boolean
 }
 interface StepResult { status: "ok" | "skipped" }
+interface Secret { readonly $secret?: string; readonly $totp?: string }
+interface LoginInfo { title: string; username?: string; apps: string[]; sites: string[]; hasTotp: boolean }
+interface LoginFields { username?: Target; password?: Target; submit?: boolean; note?: string }
 interface Meta {
   name: string
   description?: string
@@ -90,6 +118,8 @@ interface Meta {
   needs?: Capability[]
   timeout?: number
   maxWait?: number
+  vars?: string[]
+  secrets?: string[]
 }
 declare const params: Record<string, unknown>
 `

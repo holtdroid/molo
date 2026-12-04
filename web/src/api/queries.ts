@@ -18,6 +18,7 @@ import type {
   TaskNotePatch,
   TaskPatch,
   VariableInput,
+  LoginInput,
 } from "./types"
 
 export const keys = {
@@ -39,6 +40,7 @@ export const keys = {
   reminder: ["reminder"] as const,
   mcpTokens: ["mcp-tokens"] as const,
   variables: ["variables"] as const,
+  variableRequests: ["variables", "requests"] as const,
   agentControl: (id: string) => ["agent-control", id] as const,
   apps: (id: string) => ["apps", id] as const,
   snapshotCopy: (id: string) => ["snapshot-copy", id] as const,
@@ -78,6 +80,8 @@ export const useReminder = () => useQuery({ queryKey: keys.reminder, queryFn: ()
 
 export const useMcpTokens = () => useQuery({ queryKey: keys.mcpTokens, queryFn: () => api.mcpTokens() })
 export const useVariables = () => useQuery({ queryKey: keys.variables, queryFn: () => api.variables() })
+export const useVariableRequests = () =>
+  useQuery({ queryKey: keys.variableRequests, queryFn: () => api.variableRequests() })
 export const useAgentControl = (id: string) =>
   useQuery({
     queryKey: keys.agentControl(id),
@@ -192,6 +196,30 @@ export function useDeleteVariable() {
   return useMutation({
     mutationFn: ({ name, script }: { name: string; script?: string }) => api.deleteVariable(name, script),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.variables }),
+  })
+}
+
+export function usePutLogin() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: LoginInput) => api.putLogin(input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.variables }),
+  })
+}
+
+export function useImportLogins() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (csv: string) => api.importLogins(csv),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.variables }),
+  })
+}
+
+export function useDismissVariableRequest() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.dismissVariableRequest(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.variableRequests }),
   })
 }
 

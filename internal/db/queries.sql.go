@@ -504,6 +504,18 @@ func (q *Queries) DeleteVariable(ctx context.Context, arg DeleteVariableParams) 
 	return result.RowsAffected()
 }
 
+const deleteVariableRequest = `-- name: DeleteVariableRequest :execrows
+DELETE FROM variable_requests WHERE id = ?
+`
+
+func (q *Queries) DeleteVariableRequest(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteVariableRequest, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const finishScriptRun = `-- name: FinishScriptRun :exec
 UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, finished_at = ? WHERE id = ?
 `
@@ -528,6 +540,20 @@ func (q *Queries) FinishScriptRun(ctx context.Context, arg FinishScriptRunParams
 		arg.FinishedAt,
 		arg.ID,
 	)
+	return err
+}
+
+const fulfillVariableRequest = `-- name: FulfillVariableRequest :exec
+DELETE FROM variable_requests WHERE scope = ? AND name = ?
+`
+
+type FulfillVariableRequestParams struct {
+	Scope string
+	Name  string
+}
+
+func (q *Queries) FulfillVariableRequest(ctx context.Context, arg FulfillVariableRequestParams) error {
+	_, err := q.db.ExecContext(ctx, fulfillVariableRequest, arg.Scope, arg.Name)
 	return err
 }
 
@@ -1213,6 +1239,43 @@ func (q *Queries) ListTasks(ctx context.Context) ([]Task, error) {
 	return items, nil
 }
 
+const listVariableRequests = `-- name: ListVariableRequests :many
+SELECT id, scope, name, kind, why, apps, sites, requested_by, created_at FROM variable_requests ORDER BY created_at, scope, name
+`
+
+func (q *Queries) ListVariableRequests(ctx context.Context) ([]VariableRequest, error) {
+	rows, err := q.db.QueryContext(ctx, listVariableRequests)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []VariableRequest
+	for rows.Next() {
+		var i VariableRequest
+		if err := rows.Scan(
+			&i.ID,
+			&i.Scope,
+			&i.Name,
+			&i.Kind,
+			&i.Why,
+			&i.Apps,
+			&i.Sites,
+			&i.RequestedBy,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVariables = `-- name: ListVariables :many
 SELECT scope, name, kind, ciphertext, key_id, updated_at FROM variables ORDER BY scope, name
 `
@@ -1387,6 +1450,39 @@ func (q *Queries) PutVariable(ctx context.Context, arg PutVariableParams) error 
 		arg.Ciphertext,
 		arg.KeyID,
 		arg.UpdatedAt,
+	)
+	return err
+}
+
+const putVariableRequest = `-- name: PutVariableRequest :exec
+INSERT INTO variable_requests (id, scope, name, kind, why, apps, sites, requested_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (scope, name) DO UPDATE SET kind = excluded.kind, why = excluded.why, apps = excluded.apps, sites = excluded.sites,
+    requested_by = excluded.requested_by, created_at = excluded.created_at
+`
+
+type PutVariableRequestParams struct {
+	ID          string
+	Scope       string
+	Name        string
+	Kind        string
+	Why         string
+	Apps        string
+	Sites       string
+	RequestedBy string
+	CreatedAt   time.Time
+}
+
+func (q *Queries) PutVariableRequest(ctx context.Context, arg PutVariableRequestParams) error {
+	_, err := q.db.ExecContext(ctx, putVariableRequest,
+		arg.ID,
+		arg.Scope,
+		arg.Name,
+		arg.Kind,
+		arg.Why,
+		arg.Apps,
+		arg.Sites,
+		arg.RequestedBy,
+		arg.CreatedAt,
 	)
 	return err
 }

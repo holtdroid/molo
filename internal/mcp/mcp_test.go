@@ -1,8 +1,10 @@
 package mcp_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -21,6 +23,7 @@ import (
 	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/provider"
 	"github.com/holtdroid/molo/internal/tokens"
+	"github.com/holtdroid/molo/internal/vars"
 )
 
 type env struct {
@@ -32,17 +35,25 @@ type env struct {
 	leases  *lease.Manager
 	woken   int
 	agent   *recorder
+	vars    *vars.Store
 }
 
 type recorder struct {
-	mu    sync.Mutex
-	posts []string
+	mu     sync.Mutex
+	posts  []string
+	bodies []string
 }
 
 func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 	if _, path, ok := strings.Cut(req.URL.Path, "/v1/"); ok && req.Method == http.MethodPost {
+		var body []byte
+		if req.Body != nil {
+			body, _ = io.ReadAll(req.Body)
+			req.Body = io.NopCloser(bytes.NewReader(body))
+		}
 		r.mu.Lock()
 		r.posts = append(r.posts, path)
+		r.bodies = append(r.bodies, string(body))
 		r.mu.Unlock()
 	}
 	return http.DefaultTransport.RoundTrip(req)

@@ -211,6 +211,18 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     taskObservationImageUrl: (taskId, observationId) =>
       `${baseUrl}/api/v1/tasks/${encodeURIComponent(taskId)}/observations/${encodeURIComponent(observationId)}/image`,
     agentControl: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/agent-control", id(deviceId))),
+    putLogin: async ({ name, ...body }) =>
+      data(await c.PUT("/api/v1/logins/{name}", { params: { path: { name } }, body })),
+    revealLogin: async (name, script) =>
+      data(
+        await c.POST("/api/v1/logins/{name}/reveal", { params: { path: { name }, query: script ? { script } : {} } }),
+      ),
+    loginCode: async (name, script) =>
+      data(await c.GET("/api/v1/logins/{name}/totp", { params: { path: { name }, query: script ? { script } : {} } })),
+    importLogins: async (csv) => data(await c.POST("/api/v1/logins/import", { body: { csv } })),
+    variableRequests: async () => data(await c.GET("/api/v1/variables/requests")) ?? [],
+    dismissVariableRequest: async (requestId) =>
+      done(await c.DELETE("/api/v1/variables/requests/{id}", { params: { path: { id: requestId } } })),
     setAgentControl: async (deviceId, action) =>
       data(await c.POST("/api/v1/devices/{id}/agent-control", { ...id(deviceId), body: { action } })),
     watchActivity: (deviceId, onEvent, onOpen) =>
