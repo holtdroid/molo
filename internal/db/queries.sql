@@ -298,7 +298,7 @@ DELETE FROM schedules WHERE id = ?;
 INSERT INTO agent_notifications (id, sender, sender_kind, title, body, level, task, actions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: ListAgentNotifications :many
-SELECT * FROM agent_notifications ORDER BY created_at DESC, id DESC LIMIT ?;
+SELECT * FROM agent_notifications ORDER BY created_at DESC, rowid DESC LIMIT ?;
 
 -- name: CountUnreadAgentNotifications :one
 SELECT count(*) FROM agent_notifications WHERE read_at IS NULL;

@@ -1062,7 +1062,7 @@ func (q *Queries) ListAgentMutes(ctx context.Context) ([]AgentNotificationMute, 
 }
 
 const listAgentNotifications = `-- name: ListAgentNotifications :many
-SELECT id, sender, sender_kind, title, body, level, task, actions, created_at, read_at FROM agent_notifications ORDER BY created_at DESC, id DESC LIMIT ?
+SELECT id, sender, sender_kind, title, body, level, task, actions, created_at, read_at FROM agent_notifications ORDER BY created_at DESC, rowid DESC LIMIT ?
 `
 
 func (q *Queries) ListAgentNotifications(ctx context.Context, limit int64) ([]AgentNotification, error) {
