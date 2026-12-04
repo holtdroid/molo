@@ -83,10 +83,13 @@ func (s *Store) Ask(in Ask) Approval {
 		Step: in.Step, Call: in.Call, notifyDone: make(chan struct{}),
 	}
 	s.mu.Lock()
-	s.prune(now)
+	gone := s.prune(now)
 	s.items[a.ID] = a
 	out := a.view()
 	s.mu.Unlock()
+	for _, g := range gone {
+		s.changed(g)
+	}
 	s.changed(out)
 	return out
 }
@@ -110,12 +113,19 @@ func (s *Store) expire(a *Approval, now time.Time) bool {
 	return true
 }
 
-func (s *Store) prune(now time.Time) {
+// prune expires overdue requests nobody looked at and drops answered ones
+// after keep; it returns the newly expired ones for the caller to report.
+func (s *Store) prune(now time.Time) []Approval {
+	var gone []Approval
 	for id, a := range s.items {
+		if s.expire(a, now) {
+			gone = append(gone, a.view())
+		}
 		if a.Status != Pending && a.DecidedAt != nil && now.Sub(*a.DecidedAt) > keep {
 			delete(s.items, id)
 		}
 	}
+	return gone
 }
 
 func (s *Store) changed(a Approval) {

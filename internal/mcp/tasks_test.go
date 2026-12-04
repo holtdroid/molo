@@ -217,3 +217,43 @@ func TestTasks(t *testing.T) {
 		t.Fatalf("clear all: %s", text)
 	}
 }
+
+func TestTaskObservationsFollowDeviceAllowlist(t *testing.T) {
+	ctx := context.Background()
+	e, _ := newTasksEnv(t)
+	d1 := e.device(devices.ModeAlwaysOn)
+	d2 := e.device(devices.ModeAlwaysOn)
+	owner := e.connect(e.token(tokens.PresetAssistant))
+	text, isErr, _ := call(t, owner, "molo_studio", map[string]any{"action": "task.create", "title": "Watch", "goal": "two devices"})
+	if isErr {
+		t.Fatalf("create: %s", text)
+	}
+	id := decode[struct{ Task tasks.Task }](t, text).Task.ID
+	for _, d := range []devices.Device{d1, d2} {
+		if text, isErr, _ := call(t, owner, "molo_look", map[string]any{"action": "ui", "device": d.ID, "task": id, "keep": "seen-" + d.ID}); isErr {
+			t.Fatalf("keep: %s", text)
+		}
+	}
+	_, secret, err := e.tokens.CreateWith(ctx, tokens.CreateInput{Name: "narrow", Preset: tokens.PresetAssistant, Devices: []string{d1.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := e.connect(secret)
+	for _, args := range []map[string]any{
+		{"action": "task.get", "id": id},
+		{"action": "task.observations", "id": id},
+	} {
+		text, isErr, _ := call(t, cs, "molo_studio", args)
+		if isErr || !strings.Contains(text, "seen-"+d1.ID) || strings.Contains(text, d2.ID) {
+			t.Fatalf("%v: %s", args, text)
+		}
+	}
+	for _, args := range []map[string]any{
+		{"action": "task.observations", "id": id, "observation": "seen-" + d2.ID},
+		{"action": "task.compare", "id": id, "a": "seen-" + d1.ID, "b": "seen-" + d2.ID},
+	} {
+		if text, isErr, _ := call(t, cs, "molo_studio", args); !isErr || !strings.Contains(text, "no observation") {
+			t.Fatalf("%v: %s", args, text)
+		}
+	}
+}

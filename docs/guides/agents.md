@@ -50,7 +50,7 @@ If the server runs with `database.type: memory`, tokens are gone after a restart
 - **Viewer** for anything that only reads: reports, monitoring, "tell me what's on the screen". A leaked Viewer token shows your screens but can't touch them.
 - **Assistant** when the agent has to tap and type.
 - **Automation** for cloud and scheduled jobs that run saved scripts and report back: it can look, run scripts and send you notifications, but can't tap, type or change scripts. It expires after 90 days unless you pick otherwise.
-- **Pick devices** when an agent only needs one of them: the other devices don't exist for that token.
+- **Pick devices** when an agent only needs one of them: the other devices don't exist for that token, and task observations saved on them are hidden from it.
 - **One token per agent and place.** Separate tokens for your laptop, a cloud sandbox and a CI job let you see who did what and revoke one without breaking the others.
 - Give cloud and scheduled agents the narrowest token that does the job, and revoke it when the job ends.
 

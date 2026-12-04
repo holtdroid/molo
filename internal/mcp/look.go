@@ -20,6 +20,7 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/apps"
 	"github.com/holtdroid/molo/internal/codes"
 	"github.com/holtdroid/molo/internal/tokens"
@@ -159,6 +160,9 @@ func (s *Server) lookAction(ctx context.Context, c caller, action string, in Loo
 		if err != nil {
 			return nil, d.ID, err
 		}
+		if res, err := s.stillAllowed(ctx, a, d.ID, blocks); res != nil || err != nil {
+			return res, d.ID, err
+		}
 		meta, _ := json.Marshal(map[string]any{"device": d.ID, "scale": scale, "hint": "device pixels = screenshot pixels / scale"})
 		return &sdk.CallToolResult{Content: []sdk.Content{
 			&sdk.ImageContent{Data: data, MIMEType: cmp.Or(mime, "image/"+format)},
@@ -176,7 +180,14 @@ func (s *Server) lookAction(ctx context.Context, c caller, action string, in Loo
 		}
 		return s.textResult(untrusted(mustJSON(map[string]any{"device": d.ID, "images": list, "hint": hint}))), d.ID, nil
 	case "codes":
-		return s.lookCodes(ctx, a, d.ID, in.Region)
+		res, dev, err := s.lookCodes(ctx, a, d.ID, in.Region)
+		if err != nil {
+			return res, dev, err
+		}
+		if blocked, err := s.stillAllowed(ctx, a, d.ID, blocks); blocked != nil || err != nil {
+			return blocked, d.ID, err
+		}
+		return res, dev, nil
 	case "apps":
 		list, err := apps.List(ctx, a)
 		if err != nil {
@@ -334,4 +345,20 @@ func formatActivity(events []activity.Event) string {
 		b.WriteByte('\n')
 	}
 	return strings.TrimRight(b.String(), "\n")
+}
+
+// stillAllowed reads the tree again after a screenshot, since the foreground
+// app may have changed to a blocked one while it was taken.
+func (s *Server) stillAllowed(ctx context.Context, a *contract.AgentClient, device string, blocks appblock.Blocklist) (*sdk.CallToolResult, error) {
+	if blocks.Empty() {
+		return nil, nil
+	}
+	h, err := a.UIHierarchy(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("reading the foreground app: %w", err)
+	}
+	if pkg, why := blockedApp(blocks, h); why != "" {
+		return s.blockedResult(device, pkg, why), nil
+	}
+	return nil, nil
 }

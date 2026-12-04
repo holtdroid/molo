@@ -23,6 +23,7 @@ import (
 type fakeAgent struct {
 	mu     sync.Mutex
 	pkg    string
+	next   []string
 	inputs []string
 }
 
@@ -46,10 +47,14 @@ func (f *fakeAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	switch r.URL.Path {
 	case "/v1/device/ui":
-		_ = json.NewEncoder(w).Encode(contract.UIHierarchy{Package: f.pkg, Nodes: []contract.UINode{
-			{Parent: -1, Class: "android.widget.FrameLayout", Package: f.pkg, W: 360, H: 780},
-			{Parent: 0, Class: "android.widget.Button", Text: "Pay now", Package: f.pkg, Clickable: true, Enabled: true, X: 24, Y: 300, W: 312, H: 48},
-		}})
+		if len(f.next) > 0 {
+			f.pkg, f.next = f.next[0], f.next[1:]
+		}
+		nodes := []contract.UINode{{Parent: -1, Class: "android.widget.FrameLayout", Package: f.pkg, W: 360, H: 780}}
+		if f.pkg != "com.example.launcher" {
+			nodes = append(nodes, contract.UINode{Parent: 0, Class: "android.widget.Button", Text: "Pay now", Package: f.pkg, Clickable: true, Enabled: true, X: 24, Y: 300, W: 312, H: 48})
+		}
+		_ = json.NewEncoder(w).Encode(contract.UIHierarchy{Package: f.pkg, Nodes: nodes})
 	case "/v1/device/input":
 		f.inputs = append(f.inputs, "input")
 		_, _ = w.Write([]byte(`{}`))
@@ -279,6 +284,22 @@ func TestAppBlocked(t *testing.T) {
 	e.s.opts.Leases.Revoke("t1")
 	if _, err := e.s.ScriptDo(ctx, activity.Actor{Kind: activity.ActorScript, Name: "promo · owner"}, "d1", json.RawMessage(`{"steps":[{"launch":"com.revolut.revolut"}]}`)); err == nil || !strings.Contains(err.Error(), CodeAppBlocked) {
 		t.Fatalf("script launch of a bank app: %v", err)
+	}
+}
+
+func TestAppBlockedWhileResolving(t *testing.T) {
+	ctx := context.Background()
+	e := newSafetyEnv(t, appblock.Default())
+	e.agent.mu.Lock()
+	e.agent.pkg, e.agent.next = "com.example.launcher", []string{"com.example.launcher", "com.example.launcher", "com.revolut.revolut"}
+	e.agent.mu.Unlock()
+	res := e.s.do(ctx, e.c, DoInput{Steps: steps(map[string]any{"tap": "Pay now", "timeoutMs": 2000}), Observe: "none"})
+	out := resultJSON(t, res)
+	if out["status"] != CodeAppBlocked || out["app"] != "com.revolut.revolut" {
+		t.Fatalf("do = %v", out)
+	}
+	if got := e.agent.taken(); len(got) != 0 {
+		t.Fatalf("tapped inside a blocked app that opened while waiting: %v", got)
 	}
 }
 

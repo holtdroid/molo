@@ -384,16 +384,20 @@ func (r *run) haltErr() error {
 	return nil
 }
 
+// ui reads the tree, or answers app_blocked while a blocked app is in the
+// foreground, so that no step resolves selectors inside it.
 func (r *run) ui(ctx context.Context) (contract.UIHierarchy, error) {
-	if r.tree != nil {
-		return *r.tree, nil
+	if r.tree == nil {
+		h, err := r.a.UIHierarchy(ctx)
+		if err != nil {
+			return h, err
+		}
+		r.tree = &h
 	}
-	h, err := r.a.UIHierarchy(ctx)
-	if err != nil {
-		return h, err
+	if pkg, why := blockedApp(r.blocks, *r.tree); why != "" {
+		return contract.UIHierarchy{}, appBlocked(pkg, why)
 	}
-	r.tree = &h
-	return h, nil
+	return *r.tree, nil
 }
 
 func (r *run) sleep(ctx context.Context, d time.Duration) error {
@@ -450,12 +454,11 @@ func (r *run) guard(ctx context.Context, st step) error {
 			return appBlocked(st.text, why)
 		}
 	}
-	h, err := r.ui(ctx)
-	if err != nil {
+	if _, err := r.ui(ctx); err != nil {
+		if isHalt(err) {
+			return err
+		}
 		return fmt.Errorf("reading the foreground app: %w", err)
-	}
-	if pkg, why := blockedApp(r.blocks, h); why != "" {
-		return appBlocked(pkg, why)
 	}
 	return nil
 }
@@ -775,12 +778,9 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 
 	var before contract.UIHierarchy
 	if observe == "diff" {
-		if before, err = r.ui(ctx); err != nil {
+		if before, err = r.ui(ctx); err != nil && !isHalt(err) {
 			out["error"] = "reading the screen: " + err.Error()
 			return finish(activity.StatusFailed, "reading the screen failed", "")
-		}
-		if _, why := blockedApp(r.blocks, before); why != "" {
-			before = contract.UIHierarchy{}
 		}
 	}
 	var failure error
@@ -835,8 +835,8 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 		octx, ocancel := context.WithDeadline(context.WithoutCancel(parent), earliest(s.opts.Now().Add(10*time.Second), budget))
 		after, err := r.ui(octx)
 		ocancel()
-		if pkg, why := blockedApp(r.blocks, after); err == nil && why != "" {
-			observed = blockedText(pkg)
+		if blocked, ok := errors.AsType[*halt](err); ok {
+			observed = blockedText(fmt.Sprint(blocked.extra["app"]))
 		} else if err == nil {
 			formatted := mcpfmt.FormatUI(after, "", 0)
 			if observe == "diff" {

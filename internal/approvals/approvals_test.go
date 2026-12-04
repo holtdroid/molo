@@ -104,3 +104,21 @@ func TestWait(t *testing.T) {
 		t.Fatalf("expired wait = %+v", got)
 	}
 }
+
+func TestUnwatchedRequestsAreDropped(t *testing.T) {
+	c := &clock{t: time.Date(2026, 12, 4, 10, 0, 0, 0, time.UTC)}
+	var seen []string
+	s := approvals.New(c.now, func(a approvals.Approval) { seen = append(seen, a.ID+":"+a.Status) })
+	old := s.Ask(approvals.Ask{Device: "d1", Text: "Pay"})
+	c.add(approvals.TTL + time.Second)
+	fresh := s.Ask(approvals.Ask{Device: "d1", Text: "Pay"})
+	want := []string{old.ID + ":pending", old.ID + ":expired", fresh.ID + ":pending"}
+	if len(seen) != 3 || seen[0] != want[0] || seen[1] != want[1] || seen[2] != want[2] {
+		t.Fatalf("events = %v, want %v", seen, want)
+	}
+	c.add(approvals.TTL)
+	s.Ask(approvals.Ask{Device: "d1", Text: "Pay"})
+	if _, err := s.Get(old.ID); !errors.Is(err, approvals.ErrNotFound) {
+		t.Fatalf("old request still kept: %v", err)
+	}
+}
