@@ -454,6 +454,28 @@ func TestIsKeyAndMissing(t *testing.T) {
 	}
 }
 
+func TestDroppedKeysStayKeys(t *testing.T) {
+	sec := secrets{"AI_A_KEY": {Kind: vars.KindSecret, Value: key}, "AI_B_KEY": {Kind: vars.KindSecret, Value: key + "b"}}
+	e := newEnv(t, settings(
+		ai.Provider{Name: "a", Kind: ai.KindOpenAI, Model: "m", KeySecret: "AI_A_KEY"},
+		ai.Provider{Name: "b", Kind: ai.KindOpenAI, Model: "m", KeySecret: "AI_B_KEY"},
+	), sec, nil)
+	ctx := context.Background()
+	if _, err := e.svc.Save(ctx, settings(ai.Provider{Name: "a", Kind: ai.KindOpenAI, Model: "m", KeySecret: "AI_A2_KEY"})); err != nil {
+		t.Fatal(err)
+	}
+	if !e.svc.IsKey(ctx, "AI_A_KEY") || !e.svc.IsKey(ctx, "AI_B_KEY") || !e.svc.IsKey(ctx, "AI_A2_KEY") {
+		t.Fatal("a dropped key became an ordinary secret")
+	}
+	delete(sec, "AI_B_KEY")
+	if _, err := e.svc.Save(ctx, settings()); err != nil {
+		t.Fatal(err)
+	}
+	if !e.svc.IsKey(ctx, "AI_A_KEY") || e.svc.IsKey(ctx, "AI_B_KEY") || e.svc.IsKey(ctx, "AI_A2_KEY") {
+		t.Fatal("deleted secrets should stop being keys")
+	}
+}
+
 func TestRedirectsKeepTheKey(t *testing.T) {
 	var leaked string
 	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

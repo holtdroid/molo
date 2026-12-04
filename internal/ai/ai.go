@@ -29,6 +29,7 @@ const (
 	KindOpenAI     = "openai"
 	KindAnthropic  = "anthropic"
 	settingsKey    = "ai"
+	formerKey      = "ai-former-keys"
 	MaxInput       = 48 << 10
 	DefaultTimeout = 30 * time.Second
 	maxProviders   = 16
@@ -295,19 +296,69 @@ func (s *Service) Save(ctx context.Context, in Config) (Config, error) {
 	}
 	s.write.Lock()
 	defer s.write.Unlock()
+	prev, err := s.Settings(ctx)
+	if err != nil {
+		return Config{}, err
+	}
+	former, err := s.formerKeys(ctx)
+	if err != nil {
+		return Config{}, err
+	}
+	for _, p := range prev.Providers {
+		if p.KeySecret != "" {
+			former = append(former, p.KeySecret)
+		}
+	}
+	keep := []string{}
+	for _, name := range former {
+		if slices.Contains(keep, name) || slices.ContainsFunc(out.Providers, func(p Provider) bool { return p.KeySecret == name }) {
+			continue
+		}
+		if _, err := s.opts.Secrets.Get(ctx, "", name); err != nil {
+			continue
+		}
+		keep = append(keep, name)
+	}
+	formerData, err := json.Marshal(keep)
+	if err != nil {
+		return Config{}, err
+	}
+	if err := s.opts.DB.PutSetting(ctx, db.PutSettingParams{Key: formerKey, Value: string(formerData)}); err != nil {
+		return Config{}, err
+	}
 	if err := s.opts.DB.PutSetting(ctx, db.PutSettingParams{Key: settingsKey, Value: string(data)}); err != nil {
 		return Config{}, err
 	}
 	return out, nil
 }
 
-// IsKey says whether a secret holds a provider key: scripts never get those.
+func (s *Service) formerKeys(ctx context.Context) ([]string, error) {
+	raw, err := s.opts.DB.GetSetting(ctx, formerKey)
+	if db.IsNotFound(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	if err := json.Unmarshal([]byte(raw), &out); err != nil {
+		return nil, fmt.Errorf("ai former keys unreadable: %w", err)
+	}
+	return out, nil
+}
+
+// IsKey says whether a secret holds a provider key, now or before a
+// provider dropped it: scripts never get those.
 func (s *Service) IsKey(ctx context.Context, name string) bool {
 	st, err := s.Settings(ctx)
 	if err != nil {
 		return true
 	}
-	return slices.ContainsFunc(st.Providers, func(p Provider) bool { return p.KeySecret == name })
+	if slices.ContainsFunc(st.Providers, func(p Provider) bool { return p.KeySecret == name }) {
+		return true
+	}
+	former, err := s.formerKeys(ctx)
+	return err != nil || slices.Contains(former, name)
 }
 
 // SendsKeysElsewhere says whether next sends a key secret where prev did

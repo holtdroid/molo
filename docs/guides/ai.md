@@ -17,7 +17,7 @@ Open **Settings → AI** in the web panel and click **Add provider**:
 
 Click **Test** to send the provider one word. The first provider becomes the default; scripts use it unless they name another.
 
-The key never leaves the server except in requests to the provider: the panel doesn't show it again, agents can't read it, and a script that asks for it with `secret()` gets an error.
+The key never leaves the server except in requests to the provider: the panel doesn't show it again, agents can't read it, and a script that asks for it with `secret()` gets an error. That stays true after you remove the provider or point it at another secret: the old key secret is still off limits to scripts until you delete it in **Settings → Variables**.
 
 ## Budgets
 
