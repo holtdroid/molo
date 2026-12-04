@@ -21,6 +21,7 @@ import (
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/lease"
+	"github.com/holtdroid/molo/internal/notify"
 	"github.com/holtdroid/molo/internal/scripthost"
 	"github.com/holtdroid/molo/internal/studio"
 	"github.com/holtdroid/molo/internal/vars"
@@ -63,6 +64,11 @@ type Studio interface {
 	Bundle(slug, rev string) (studio.Script, string, error)
 }
 
+// Notifier takes notify() calls into the owner's Agents inbox.
+type Notifier interface {
+	Send(ctx context.Context, in notify.Input) (notify.AgentNotification, error)
+}
+
 type Options struct {
 	DB       *db.DB
 	Studio   Studio
@@ -70,6 +76,7 @@ type Options struct {
 	Activity *activity.Hub
 	Leases   *lease.Manager
 	Vars     Vars
+	Notify   Notifier
 	Command  func(ctx context.Context) *exec.Cmd
 	Now      func() time.Time
 	Logger   *slog.Logger
@@ -83,17 +90,30 @@ type Line struct {
 	Status string    `json:"status,omitempty"`
 }
 
+type Stage struct {
+	Slug       string          `json:"slug"`
+	Depth      int             `json:"depth" doc:"1 for a stage of the run, 2 for a stage of a stage, …"`
+	Status     string          `json:"status" enum:"running,ok,failed"`
+	Reason     string          `json:"reason,omitempty"`
+	Error      string          `json:"error,omitempty"`
+	Result     json.RawMessage `json:"result,omitempty"`
+	StartedAt  time.Time       `json:"startedAt"`
+	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
+}
+
 type Run struct {
 	ID         string          `json:"id"`
 	Slug       string          `json:"slug"`
 	Rev        string          `json:"rev"`
 	Device     string          `json:"device"`
 	StartedBy  string          `json:"startedBy"`
+	Schedule   string          `json:"schedule,omitempty" doc:"the schedule that started the run"`
 	Status     string          `json:"status" enum:"queued,running,ok,failed,skipped"`
 	Reason     string          `json:"reason,omitempty"`
 	Error      string          `json:"error,omitempty"`
 	Result     json.RawMessage `json:"result,omitempty"`
 	Log        []Line          `json:"log,omitempty"`
+	Stages     []Stage         `json:"stages,omitempty" doc:"stage() calls in the order they started"`
 	StartedAt  time.Time       `json:"startedAt"`
 	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
 }
@@ -153,6 +173,7 @@ type StartInput struct {
 	// lease lets the run in.
 	Token    string
 	Priority int
+	Schedule string
 }
 
 // Start begins a run of the script on one device and returns at once.
@@ -175,14 +196,17 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (Run, error) {
 	if err != nil {
 		return Run{}, err
 	}
-	if r.opts.Leases.State(dev.ID).Stopped {
+	switch st := r.opts.Leases.State(dev.ID); {
+	case st.Stopped:
 		return Run{}, &lease.Error{Code: lease.CodeStopped}
+	case st.Paused && in.Priority > 0 && in.Priority <= lease.PrioritySchedule:
+		return Run{}, &lease.Error{Code: lease.CodePaused}
 	}
 	idb := make([]byte, 6)
 	_, _ = rand.Read(idb)
 	run := Run{
 		ID: "r_" + hex.EncodeToString(idb), Slug: sc.Slug, Rev: sc.Rev, Device: dev.ID, StartedBy: cmp.Or(in.By, "owner"),
-		Status: StatusQueued, StartedAt: r.opts.Now().UTC(),
+		Schedule: in.Schedule, Status: StatusQueued, StartedAt: r.opts.Now().UTC(),
 	}
 	timeout := scripthost.DefaultTimeout
 	if sc.Meta.Timeout > 0 {
@@ -212,6 +236,7 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (Run, error) {
 	r.mu.Unlock()
 	if err := r.opts.DB.CreateScriptRun(ctx, db.CreateScriptRunParams{
 		ID: run.ID, Slug: run.Slug, Rev: run.Rev, DeviceID: run.Device, StartedBy: run.StartedBy, Status: run.Status, StartedAt: run.StartedAt,
+		Schedule: run.Schedule,
 	}); err != nil {
 		if held != nil {
 			held.Release()
@@ -272,7 +297,7 @@ func (r *Runner) finish(l *live, actor activity.Actor, name, status, reason, tex
 	run := l.run
 	l.mu.Unlock()
 	if err := r.opts.DB.FinishScriptRun(context.WithoutCancel(r.root), db.FinishScriptRunParams{
-		Status: run.Status, Reason: run.Reason, Error: run.Error, Log: "[]", FinishedAt: &finished, ID: run.ID,
+		Status: run.Status, Reason: run.Reason, Error: run.Error, Log: "[]", Stages: "[]", FinishedAt: &finished, ID: run.ID,
 	}); err != nil {
 		r.opts.Logger.Error("script run not saved", "run", run.ID, "err", err)
 	}
@@ -303,7 +328,7 @@ func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.
 	name := meta.Name
 	actor := activity.Actor{Kind: activity.ActorScript, Name: run.Slug + " · " + run.StartedBy}
 	r.publish(activity.Event{Device: run.Device, Actor: actor, Type: activity.TypeCall, Tool: "script", Action: run.Slug, Task: name, Status: activity.StatusRunning})
-	b := &backend{r: r, l: l, lease: held, actor: actor, caps: caps, meta: meta, whys: map[float64]string{}, masker: vars.NewMasker(nil)}
+	b := &backend{r: r, l: l, lease: held, slug: run.Slug, actor: actor, caps: caps, meta: meta, whys: map[float64]string{}, masker: vars.NewMasker(nil)}
 	res := scripthost.Run(r.root, scripthost.Options{
 		Command: r.opts.Command, Bundle: bundle, Params: params, Timeout: timeout, MaxCalls: r.opts.MaxCalls, Backend: b,
 	})
@@ -315,11 +340,16 @@ func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.
 	}
 	run = l.run
 	logJSON, _ := json.Marshal(run.Log)
+	stagesJSON := []byte("[]")
+	if len(run.Stages) > 0 {
+		stagesJSON, _ = json.Marshal(run.Stages)
+	}
 	l.mu.Unlock()
 
 	ctx := context.WithoutCancel(r.root)
 	if err := r.opts.DB.FinishScriptRun(ctx, db.FinishScriptRunParams{
-		Status: run.Status, Reason: run.Reason, Error: run.Error, Result: string(run.Result), Log: string(logJSON), FinishedAt: &finished, ID: run.ID,
+		Status: run.Status, Reason: run.Reason, Error: run.Error, Result: string(run.Result), Log: string(logJSON), Stages: string(stagesJSON),
+		FinishedAt: &finished, ID: run.ID,
 	}); err != nil {
 		r.opts.Logger.Error("script run not saved", "run", run.ID, "err", err)
 	}
@@ -403,6 +433,7 @@ func (l *live) snapshot() Run {
 	defer l.mu.Unlock()
 	run := l.run
 	run.Log = slices.Clone(l.run.Log)
+	run.Stages = slices.Clone(l.run.Stages)
 	return run
 }
 
@@ -418,9 +449,10 @@ func (l *live) line(at time.Time, kind, text, status string) {
 
 func fromRow(row db.ScriptRun) Run {
 	run := Run{
-		ID: row.ID, Slug: row.Slug, Rev: row.Rev, Device: row.DeviceID, StartedBy: row.StartedBy, Status: row.Status,
+		ID: row.ID, Slug: row.Slug, Rev: row.Rev, Device: row.DeviceID, StartedBy: row.StartedBy, Schedule: row.Schedule, Status: row.Status,
 		Reason: row.Reason, Error: row.Error, StartedAt: row.StartedAt.UTC(), FinishedAt: row.FinishedAt,
 	}
+	_ = json.Unmarshal([]byte(row.Stages), &run.Stages)
 	if row.Result != "" {
 		run.Result = json.RawMessage(row.Result)
 	}
@@ -432,6 +464,10 @@ type backend struct {
 	r      *Runner
 	l      *live
 	lease  *lease.Lease
+	slug   string
+	level  int
+	chain  []string
+	prefix string
 	depth  int
 	atomic float64
 	actor  activity.Actor
@@ -451,7 +487,7 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 	case "log":
 		var p struct{ Text string }
 		_ = json.Unmarshal(raw, &p)
-		b.l.line(now, "log", b.mask(p.Text), "")
+		b.l.line(now, "log", b.prefix+b.mask(p.Text), "")
 		return nil, nil
 	case "step.begin":
 		var p struct {
@@ -473,7 +509,7 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		}
 		b.whys[float64(n)] = clip(p.Why, maxLine)
 		b.mu.Unlock()
-		b.l.line(now, "step", p.Why, StatusRun)
+		b.l.line(now, "step", b.prefix+p.Why, StatusRun)
 		b.r.publish(activity.Event{Device: device, Actor: b.actor, Type: activity.TypeStep, Note: clip(p.Why, maxNote), Step: &activity.Step{Index: n, Kind: "step"}, Status: activity.StatusRunning})
 		return n, nil
 	case "step.end":
@@ -501,7 +537,7 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 			text += ": " + p.Error
 			status = activity.StatusFailed
 		}
-		b.l.line(now, "step", text, p.Status)
+		b.l.line(now, "step", b.prefix+text, p.Status)
 		b.r.publish(activity.Event{Device: device, Actor: b.actor, Type: activity.TypeStep, Note: clip(why, maxNote), Step: &activity.Step{Index: int(p.ID), Kind: "step"}, Status: status, Error: p.Error})
 		return nil, nil
 	case "device.look":
@@ -520,6 +556,10 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		return b.masked(b.device(ctx, func(ctx context.Context) (any, error) { return b.r.opts.Device.ScriptDo(ctx, b.actor, device, raw) }))
 	case "vars.get":
 		return b.varsGet(ctx, raw)
+	case "stage":
+		return b.stage(ctx, raw)
+	case "notify":
+		return b.notify(ctx, raw)
 	case "login.info":
 		var p struct{ Entry string }
 		_ = json.Unmarshal(raw, &p)

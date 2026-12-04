@@ -30,6 +30,21 @@ describe("createFixtureApi", () => {
     expect(await api.auth()).toMatchObject({ setupRequired: false, signedIn: true, passwordSet: true })
   })
 
+  test("schedules wait for approval and the agents inbox reads and clears", async () => {
+    const api = createFixtureApi()
+    const pending = (await api.schedules()).find((s) => s.state === "pending")
+    expect(pending).toBeDefined()
+    expect((await api.approveSchedule(pending?.id ?? "")).state).toBe("active")
+    expect((await api.setScheduleEnabled(pending?.id ?? "", false)).state).toBe("disabled")
+    const inbox = await api.agentInbox()
+    expect(inbox.unread).toBeGreaterThan(0)
+    expect(await api.readAgentNotifications()).toBe(inbox.unread)
+    expect((await api.agentInbox()).unread).toBe(0)
+    await api.muteAgentSender("greenleaf-promos", true)
+    expect((await api.agentInbox()).muted).toEqual(["greenleaf-promos"])
+    expect(await api.clearAgentNotifications()).toBe(inbox.notifications.length)
+  })
+
   test("sleep and wake change the device state", async () => {
     const api = createFixtureApi()
     expect((await api.power("pixel-ish", "sleep")).state).toBe("stopped")

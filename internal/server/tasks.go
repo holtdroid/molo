@@ -16,9 +16,10 @@ import (
 
 const taskRunsPerScript = 5
 
-// TaskRuns is what the Tasks page needs of internal/runs.
+// TaskRuns is what the Tasks page and owner runs need of internal/runs.
 type TaskRuns interface {
 	List(ctx context.Context, slug string, limit int) ([]runs.Run, error)
+	Start(ctx context.Context, in runs.StartInput) (runs.Run, error)
 }
 
 type TaskDetail struct {

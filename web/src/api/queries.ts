@@ -49,6 +49,8 @@ export const keys = {
   task: (id: string) => ["tasks", "detail", id] as const,
   taskObservation: (id: string, observation: string) => ["tasks", "observation", id, observation] as const,
   taskCompare: (id: string, a: string, b: string) => ["tasks", "compare", id, a, b] as const,
+  schedules: ["schedules"] as const,
+  agentInbox: ["agent-inbox"] as const,
 }
 
 export const useAuth = () => useQuery({ queryKey: keys.auth, queryFn: () => api.auth() })
@@ -388,5 +390,42 @@ export function useSignOut() {
   return useMutation({
     mutationFn: () => api.signOut(),
     onSuccess: () => qc.clear(),
+  })
+}
+
+export const useSchedules = () => useQuery({ queryKey: keys.schedules, queryFn: () => api.schedules() })
+
+export function useScheduleAction() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async ({ id, action }: { id: string; action: "approve" | "pause" | "resume" | "delete" }) => {
+      if (action === "approve") await api.approveSchedule(id)
+      else if (action === "delete") await api.deleteSchedule(id)
+      else await api.setScheduleEnabled(id, action === "resume")
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.schedules }),
+  })
+}
+
+export function useRunScript() {
+  return useMutation({
+    mutationFn: ({ slug, device }: { slug: string; device?: string }) => api.runScript(slug, device),
+  })
+}
+
+export const useAgentInbox = () =>
+  useQuery({ queryKey: keys.agentInbox, queryFn: () => api.agentInbox(), refetchInterval: 30_000 })
+
+export function useAgentInboxAction() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: async (
+      input: { action: "read" | "clear"; ids?: string[] } | { action: "mute" | "unmute"; sender: string },
+    ) => {
+      if ("sender" in input) await api.muteAgentSender(input.sender, input.action === "mute")
+      else if (input.action === "read") await api.readAgentNotifications(input.ids)
+      else await api.clearAgentNotifications(input.ids)
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.agentInbox }),
   })
 }

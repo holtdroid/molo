@@ -3,6 +3,7 @@ import type {
   ActivityEvent,
   AgentControlAction,
   AgentControl,
+  AgentInbox,
   AgentNote,
   AppAction,
   CreatedMcpToken,
@@ -29,6 +30,8 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
   RegistrationResponseJSON,
   ReminderAction,
+  Schedule,
+  ScriptRun,
   ServerInfo,
   SetupInput,
   Settings,
@@ -118,6 +121,15 @@ export interface MoloApi {
   importLogins(csv: string): Promise<LoginImport>
   variableRequests(): Promise<VariableRequest[]>
   dismissVariableRequest(id: string): Promise<void>
+  schedules(): Promise<Schedule[]>
+  approveSchedule(id: string): Promise<Schedule>
+  setScheduleEnabled(id: string, enabled: boolean): Promise<Schedule>
+  deleteSchedule(id: string): Promise<void>
+  runScript(slug: string, device?: string): Promise<ScriptRun>
+  agentInbox(): Promise<AgentInbox>
+  readAgentNotifications(ids?: string[]): Promise<number>
+  clearAgentNotifications(ids?: string[]): Promise<number>
+  muteAgentSender(sender: string, muted: boolean): Promise<void>
   watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void, onOpen?: () => void): () => void
 
   integrations(): Promise<Integrations>

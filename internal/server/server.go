@@ -26,8 +26,10 @@ import (
 	"github.com/holtdroid/molo/internal/integrations"
 	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/mcp"
+	"github.com/holtdroid/molo/internal/notify"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
+	"github.com/holtdroid/molo/internal/scheduler"
 	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/vars"
@@ -37,29 +39,31 @@ import (
 const Title = "Molo"
 
 type Options struct {
-	Version      string
-	Database     string
-	Owner        *owner.Service
-	Identity     *identity.Service
-	Integrations *integrations.Service
-	Devices      *devices.Client
-	Origin       string
-	UI           fs.FS
-	Counters     *counters.Store
-	Hub          *hub.Client
-	Reminders    *reminders.Store
-	Limiter      *owner.Limiter
-	Proxies      []netip.Prefix
-	Tokens       *tokens.Store
-	Variables    *vars.Store
-	Activity     *activity.Hub
-	Leases       *lease.Manager
-	MCP          http.Handler
-	Uploads      *apps.Uploads
-	Tasks        *tasks.Store
-	Runs         TaskRuns
-	Logger       *slog.Logger
-	Now          func() time.Time
+	Version       string
+	Database      string
+	Owner         *owner.Service
+	Identity      *identity.Service
+	Integrations  *integrations.Service
+	Devices       *devices.Client
+	Origin        string
+	UI            fs.FS
+	Counters      *counters.Store
+	Hub           *hub.Client
+	Reminders     *reminders.Store
+	Limiter       *owner.Limiter
+	Proxies       []netip.Prefix
+	Tokens        *tokens.Store
+	Variables     *vars.Store
+	Activity      *activity.Hub
+	Leases        *lease.Manager
+	MCP           http.Handler
+	Uploads       *apps.Uploads
+	Tasks         *tasks.Store
+	Runs          TaskRuns
+	Scheduler     *scheduler.Scheduler
+	Notifications *notify.Store
+	Logger        *slog.Logger
+	Now           func() time.Time
 }
 
 type Server struct {
@@ -114,6 +118,7 @@ func New(opts Options) *Server {
 	s.registerVariables(api)
 	s.registerTasks(api, mux)
 	s.registerLogins(api)
+	s.registerSchedules(api)
 	s.registerUI(mux)
 	s.handler = s.withRequest(s.crossOrigin().Handler(mux))
 	return s

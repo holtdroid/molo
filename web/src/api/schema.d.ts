@@ -55,6 +55,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/agent-notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The Agents inbox: notifications from agents and scripts, newest first, with the unread count */
+        get: operations["listAgentNotifications"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-notifications/clear": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Delete notifications */
+        post: operations["clearAgentNotifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-notifications/mutes/{sender}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Refuse further notifications from a sender */
+        put: operations["muteAgentSender"];
+        post?: never;
+        /** Take notifications from a sender again */
+        delete: operations["unmuteAgentSender"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/agent-notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark notifications read */
+        post: operations["readAgentNotifications"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth": {
         parameters: {
             query?: never;
@@ -729,6 +798,75 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/schedules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Script schedules, the ones waiting for approval included */
+        get: operations["listSchedules"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/schedules/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete a schedule */
+        delete: operations["deleteSchedule"];
+        options?: never;
+        head?: never;
+        /** Pause or resume a schedule */
+        patch: operations["updateSchedule"];
+        trace?: never;
+    };
+    "/api/v1/schedules/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve a schedule for the script as it is at the latest commit */
+        post: operations["approveSchedule"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/scripts/{slug}/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a script now as the owner; it queues for the device */
+        post: operations["runScript"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/server": {
         parameters: {
             query?: never;
@@ -1039,6 +1177,13 @@ export interface components {
             /** @description id of the agent's MCP token */
             token?: string;
         };
+        AgentAction: {
+            /** @enum {string} */
+            kind: "open-card" | "run-script" | "open-device" | "open-task";
+            label?: string;
+            /** @description card id, script slug, device id or task id */
+            ref: string;
+        };
         AgentControl: {
             /**
              * Format: uri
@@ -1062,6 +1207,38 @@ export interface components {
              * @enum {string}
              */
             action: "pause" | "resume" | "stop" | "takeover" | "release";
+        };
+        AgentInbox: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AgentInbox.json
+             */
+            readonly $schema?: string;
+            /** @description senders whose notifications are refused */
+            muted: string[];
+            /** @description newest first */
+            notifications: components["schemas"]["AgentNotification"][];
+            /** Format: int64 */
+            unread: number;
+        };
+        AgentNotification: {
+            actions: components["schemas"]["AgentAction"][];
+            /** @description markdown without links or images */
+            body?: string;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            /** @enum {string} */
+            level: "info" | "success" | "warning" | "action";
+            /** Format: date-time */
+            readAt?: string;
+            /** @description the MCP token's name or the script's slug */
+            sender: string;
+            /** @enum {string} */
+            senderKind: "token" | "script";
+            task?: string;
+            title: string;
         };
         App: {
             package: string;
@@ -1495,6 +1672,26 @@ export interface components {
             /** @description empty keeps the text when editing */
             text?: string;
         };
+        NotificationsChanged: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/NotificationsChanged.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            changed: number;
+        };
+        NotificationsInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/NotificationsInput.json
+             */
+            readonly $schema?: string;
+            /** @description empty: all of them */
+            ids?: string[];
+        };
         Observation: {
             /**
              * Format: uri
@@ -1659,6 +1856,12 @@ export interface components {
             revoked: number;
         };
         Run: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Run.json
+             */
+            readonly $schema?: string;
             device: string;
             error?: string;
             /** Format: date-time */
@@ -1668,12 +1871,75 @@ export interface components {
             reason?: string;
             result?: unknown;
             rev: string;
+            /** @description the schedule that started the run */
+            schedule?: string;
             slug: string;
+            /** @description stage() calls in the order they started */
+            stages?: components["schemas"]["Stage"][];
             /** Format: date-time */
             startedAt: string;
             startedBy: string;
             /** @enum {string} */
             status: "queued" | "running" | "ok" | "failed" | "skipped";
+        };
+        RunScriptInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/RunScriptInput.json
+             */
+            readonly $schema?: string;
+            /** @description device id or name; may be empty with one device */
+            device?: string;
+            params?: {
+                [key: string]: unknown;
+            };
+        };
+        Schedule: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Schedule.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            approvedAt?: string;
+            /** @description the studio.git commit the owner approved; runs use it */
+            approvedRev?: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            device?: string;
+            expr: string;
+            id: string;
+            /** @enum {string} */
+            kind: "cron" | "every";
+            /** Format: date-time */
+            lastAt?: string;
+            lastRun?: string;
+            /** @description why the latest firing started nothing */
+            lastSkip?: string;
+            /** @enum {string} */
+            lastStatus?: "queued" | "running" | "ok" | "failed" | "skipped";
+            /** @description the script's capabilities at the latest commit */
+            needs: string[];
+            /** Format: date-time */
+            nextAt?: string;
+            note?: string;
+            params: unknown;
+            /** @description the script's meta.name at the latest commit */
+            script?: string;
+            /** @description secrets and logins the script uses */
+            secrets: string[];
+            slug: string;
+            /** @description scripts it runs with stage() */
+            stages: string[];
+            /**
+             * @description pending: never approved; needs_approval: the script changed since the approval
+             * @enum {string}
+             */
+            state: "pending" | "active" | "needs_approval" | "disabled";
+            tz?: string;
         };
         ServerInfo: {
             /**
@@ -1793,6 +2059,23 @@ export interface components {
              */
             mode?: "always-on" | "on-demand";
             name: string;
+        };
+        Stage: {
+            /**
+             * Format: int64
+             * @description 1 for a stage of the run, 2 for a stage of a stage, …
+             */
+            depth: number;
+            error?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            reason?: string;
+            result?: unknown;
+            slug: string;
+            /** Format: date-time */
+            startedAt: string;
+            /** @enum {string} */
+            status: "running" | "ok" | "failed";
         };
         State: {
             /**
@@ -1963,6 +2246,16 @@ export interface components {
             idleTimeout?: number;
             name?: string;
         };
+        UpdateScheduleInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/UpdateScheduleInput.json
+             */
+            readonly $schema?: string;
+            /** @description false pauses an approved schedule */
+            enabled: boolean;
+        };
         UpdateTaskInput: {
             /**
              * Format: uri
@@ -2124,6 +2417,162 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AchievementsView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listAgentNotifications: {
+        parameters: {
+            query?: {
+                /** @description default 100 */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AgentInbox"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    clearAgentNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsChanged"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    muteAgentSender: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sender: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    unmuteAgentSender: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                sender: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    readAgentNotifications: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationsInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationsChanged"];
                 };
             };
             /** @description Error */
@@ -3658,6 +4107,168 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listSchedules: {
+        parameters: {
+            query?: {
+                /** @description only this script's */
+                slug?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateScheduleInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    approveSchedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Schedule"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    runScript: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunScriptInput"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
             };
             /** @description Error */
             default: {

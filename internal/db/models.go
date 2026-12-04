@@ -8,6 +8,24 @@ import (
 	"time"
 )
 
+type AgentNotification struct {
+	ID         string
+	Sender     string
+	SenderKind string
+	Title      string
+	Body       string
+	Level      string
+	Task       string
+	Actions    string
+	CreatedAt  time.Time
+	ReadAt     *time.Time
+}
+
+type AgentNotificationMute struct {
+	Sender  string
+	MutedAt time.Time
+}
+
 type CounterDay struct {
 	Date  string
 	Key   string
@@ -87,6 +105,26 @@ type ReminderMilestone struct {
 	Device  *string
 }
 
+type Schedule struct {
+	ID          string
+	Slug        string
+	Kind        string
+	Expr        string
+	Tz          string
+	Params      string
+	Device      string
+	Note        string
+	CreatedBy   string
+	CreatedAt   time.Time
+	ApprovedRev string
+	ApprovedAt  *time.Time
+	Enabled     bool
+	NextAt      *time.Time
+	LastAt      *time.Time
+	LastRun     string
+	LastSkip    string
+}
+
 type ScriptRun struct {
 	ID         string
 	Slug       string
@@ -100,6 +138,8 @@ type ScriptRun struct {
 	Log        string
 	StartedAt  time.Time
 	FinishedAt *time.Time
+	Stages     string
+	Schedule   string
 }
 
 type Setting struct {

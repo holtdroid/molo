@@ -60,18 +60,21 @@ func (s *Server) AttachTasks(t *tasks.Store) {
 
 func (s *Server) scriptsOn() bool { return s.opts.Studio != nil && s.opts.Runs != nil }
 
-func (s *Server) studioOn() bool { return s.scriptsOn() || s.opts.Tasks != nil }
+func (s *Server) studioOn() bool {
+	return s.scriptsOn() || s.opts.Tasks != nil || s.opts.Notify != nil
+}
 
 type StudioInput struct {
-	Action string `json:"action" jsonschema:"task.list | task.get | task.create | task.update | task.link | task.unlink | task.note | task.notes | task.clear | task.observations | task.compare | script.list | script.get | script.save | script.run | script.log | history | types | vars.list | vars.request"`
+	Action string `json:"action" jsonschema:"task.list | task.get | task.create | task.update | task.link | task.unlink | task.note | task.notes | task.clear | task.observations | task.compare | script.list | script.get | script.save | script.run | script.log | history | types | vars.list | vars.request | schedule.list | schedule.add | schedule.remove | notify"`
 	TaskInput
-	Slug   string            `json:"slug,omitempty" jsonschema:"the script: lowercase letters, digits and dashes"`
+	ScheduleInput
+	Slug   string            `json:"slug,omitempty" jsonschema:"the script: lowercase letters, digits and dashes; schedule.list: only this script's"`
 	Rev    string            `json:"rev,omitempty" jsonschema:"script.get, script.run: a commit from history; empty is the latest"`
 	Files  map[string]string `json:"files,omitempty" jsonschema:"script.save: path → TypeScript source; main.ts is the entry; an empty source deletes a file"`
-	Note   string            `json:"note,omitempty" jsonschema:"script.save: the commit message, what changed and why"`
+	Note   string            `json:"note,omitempty" jsonschema:"script.save: the commit message, what changed and why; schedule.add: why it runs, shown to the owner"`
 	Find   string            `json:"find,omitempty" jsonschema:"script.list: filter by slug, name or description"`
-	Params map[string]any    `json:"params,omitempty" jsonschema:"script.run: the argument of run(params)"`
-	Device string            `json:"device,omitempty" jsonschema:"script.run: device id or name; may be omitted when there is one device"`
+	Params map[string]any    `json:"params,omitempty" jsonschema:"script.run, schedule.add: the argument of run(params)"`
+	Device string            `json:"device,omitempty" jsonschema:"script.run, schedule.add: device id or name; may be omitted when there is one device"`
 	Run    string            `json:"run,omitempty" jsonschema:"script.log: a run id; without it the latest runs of slug"`
 	Path   string            `json:"path,omitempty" jsonschema:"history: a path in studio.git such as scripts/<slug>; empty is everything"`
 	WaitMS int               `json:"waitMs,omitempty" jsonschema:"script.run: how long to wait for the result, default 40000, at most 45000"`
@@ -92,10 +95,12 @@ var studioActions = map[string]tokens.Capability{
 	"task.create": tokens.CapStudioWrite, "task.update": tokens.CapStudioWrite, "task.link": tokens.CapStudioWrite,
 	"task.unlink": tokens.CapStudioWrite, "task.note": tokens.CapStudioWrite, "task.clear": tokens.CapStudioWrite,
 	"vars.list": tokens.CapStudioRead, "vars.request": tokens.CapStudioWrite,
+	"schedule.list": tokens.CapStudioRead, "schedule.add": tokens.CapStudioWrite, "schedule.remove": tokens.CapStudioWrite,
+	"notify": tokens.CapNotify,
 }
 
 func canStudio(tok tokens.Token) bool {
-	return tok.Can(tokens.CapStudioRead) || tok.Can(tokens.CapStudioWrite) || tok.Can(tokens.CapSkillsRun)
+	return tok.Can(tokens.CapStudioRead) || tok.Can(tokens.CapStudioWrite) || tok.Can(tokens.CapSkillsRun) || tok.Can(tokens.CapNotify)
 }
 
 func (s *Server) addStudio(srv *sdk.Server, c caller) {
@@ -105,10 +110,11 @@ func (s *Server) addStudio(srv *sdk.Server, c caller) {
 	falseHint := false
 	sdk.AddTool(srv, &sdk.Tool{
 		Name:  "molo_studio",
-		Title: "Molo studio: tasks and scripts",
+		Title: "Molo studio: tasks, scripts, schedules, notifications",
 		Description: "Persistent tasks for work over several days (goal, notes, observations saved with molo_look keep, compare) and " +
 			"TypeScript scripts that the Molo server runs on a device without you. Every script save is a git commit. " +
-			"Scripts without why/done/verify on their steps are not saved. Call molo_help tasks or molo_help studio first.",
+			"Scripts without why/done/verify on their steps are not saved. Schedules run scripts after the owner approves them; " +
+			"notify puts a message in the owner's Agents inbox. Call molo_help tasks or molo_help studio first.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: new(true), OpenWorldHint: &falseHint},
 	}, func(ctx context.Context, _ *sdk.CallToolRequest, in StudioInput) (*sdk.CallToolResult, any, error) {
 		start := s.opts.Now()
@@ -143,6 +149,12 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 			return nil, errors.New("tasks are not available on this server")
 		}
 		return s.task(ctx, c, action, in.Kind, in.TaskInput)
+	}
+	if action == "notify" {
+		return s.notify(ctx, c, in)
+	}
+	if strings.HasPrefix(action, "schedule.") {
+		return s.schedule(ctx, c, action, in)
 	}
 	if !s.scriptsOn() {
 		return nil, errors.New("scripts are not available on this server")
@@ -181,6 +193,11 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 		}
 		if !res.Saved {
 			return s.jsonResult(true, res, "Not saved: fix the errors in diagnostics and save again. molo_help studio lists the rules."), nil
+		}
+		if !res.Unchanged && s.opts.Scheduler != nil {
+			if list, err := s.opts.Scheduler.List(ctx, in.Slug); err == nil && len(list) > 0 {
+				return s.jsonResult(false, res, fmt.Sprintf("This script has %d schedule(s); they wait for the owner's new approval before they run this version.", len(list))), nil
+			}
 		}
 		return s.jsonResult(false, res), nil
 	case "script.run":

@@ -21,7 +21,9 @@ import (
 	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/mcp"
+	"github.com/holtdroid/molo/internal/notify"
 	"github.com/holtdroid/molo/internal/provider"
+	"github.com/holtdroid/molo/internal/scheduler"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/vars"
 )
@@ -36,6 +38,8 @@ type env struct {
 	woken   int
 	agent   *recorder
 	vars    *vars.Store
+	sched   *scheduler.Scheduler
+	notes   *notify.Store
 }
 
 type recorder struct {

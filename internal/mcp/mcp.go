@@ -40,7 +40,7 @@ const instructions = `Molo MCP drives the owner's Android devices.
 - molo_help: catalog, exact action and step schemas, selector syntax. Call it when unsure.
 - molo_look: read-only: devices, ui (element tree with eN refs), screen (screenshot), codes (QR and barcodes decoded), images, state, apps, activity.
 - molo_do: a batch of steps on one device (tap, type, swipe, keys, launch, wait_for) with observe=diff.
-- molo_studio: persistent tasks for work over days (notes, observations, compare; molo_help tasks) and TypeScript scripts the server runs without you, saved as git commits (molo_help studio).
+- molo_studio: persistent tasks for work over days (notes, observations, compare; molo_help tasks), TypeScript scripts the server runs without you, saved as git commits, their schedules, and notify for the owner's inbox (molo_help studio).
 
 Rules:
 1. Prefer molo_look ui over screen; take a screenshot only for canvas, games or layout checks.
@@ -80,6 +80,8 @@ type Options struct {
 	Runs        Runs
 	Tasks       *tasks.Store
 	Vars        Vars
+	Scheduler   Scheduler
+	Notify      Notifier
 }
 
 type Server struct {

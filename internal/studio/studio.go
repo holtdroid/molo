@@ -56,9 +56,13 @@ type Meta struct {
 	MaxWait     int      `json:"maxWait,omitempty" doc:"seconds a run waits in the device's queue, at most 3600; default 600"`
 	Vars        []string `json:"vars,omitempty" doc:"variables the script reads with vars.get"`
 	Secrets     []string `json:"secrets,omitempty" doc:"secrets and logins the script uses with secret() and login.*"`
+	Stages      []string `json:"stages,omitempty" doc:"scripts it runs with stage(), read from the code at save"`
 }
 
-const maxQueueWait = 3600
+const (
+	maxQueueWait  = 3600
+	MaxStageDepth = 3
+)
 
 type Studio struct {
 	mu   sync.Mutex
@@ -158,8 +162,10 @@ func (s *Studio) Save(in SaveInput) (SaveResult, error) {
 	}
 
 	var meta map[string]any
+	var stages []string
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		l := lint(name, files[name])
+		stages = append(stages, l.stages...)
 		res.Diagnostics = append(res.Diagnostics, l.diags...)
 		res.Diagnostics = append(res.Diagnostics, commentRatio(name, files[name])...)
 		if name == entry {
@@ -172,6 +178,14 @@ func (s *Studio) Save(in SaveInput) (SaveResult, error) {
 		return s.library(head, slug)
 	})
 	res.Diagnostics = append(res.Diagnostics, diags...)
+	if !hasErrors(res.Diagnostics) {
+		for lib := range b.lock {
+			stages = append(stages, s.meta(head, lib).Stages...)
+		}
+		slices.Sort(stages)
+		m.Stages = slices.Compact(stages)
+		res.Diagnostics = append(res.Diagnostics, s.checkStages(head, in.Slug, m.Stages)...)
+	}
 	if hasErrors(res.Diagnostics) {
 		return res, nil
 	}
@@ -319,6 +333,96 @@ func (s *Studio) library(head *object.Commit, slug string) (map[string]string, s
 	}
 	hash, err := s.repo.treeHash(head, "scripts/"+slug)
 	return files, hash, err
+}
+
+func (s *Studio) meta(c *object.Commit, slug string) Meta {
+	var m Meta
+	if c == nil {
+		return m
+	}
+	hashes, err := s.repo.files(c, "scripts/"+slug)
+	if err != nil {
+		return m
+	}
+	if h, ok := hashes[metaFile]; ok {
+		if data, err := s.repo.read(h); err == nil {
+			_ = json.Unmarshal(data, &m)
+		}
+	}
+	return m
+}
+
+// checkStages refuses stage() of a missing script, a cycle back to slug and
+// nesting deeper than MaxStageDepth.
+func (s *Studio) checkStages(head *object.Commit, slug string, stages []string) []Diagnostic {
+	var ds []Diagnostic
+	bad := func(format string, args ...any) {
+		ds = append(ds, Diagnostic{Level: LevelError, File: entry, Rule: "stage", Message: fmt.Sprintf(format, args...)})
+	}
+	var depth func(at string, path []string) int
+	depth = func(at string, path []string) int {
+		if len(path) > MaxStageDepth+1 {
+			return len(path)
+		}
+		deepest := 0
+		for _, next := range s.meta(head, at).Stages {
+			if next == slug || slices.Contains(path, next) {
+				bad("stage cycle: %s → %s", strings.Join(append(path, at), " → "), next)
+				continue
+			}
+			deepest = max(deepest, 1+depth(next, append(slices.Clone(path), at)))
+		}
+		return deepest
+	}
+	for _, target := range stages {
+		if target == slug {
+			bad("stage(%q): a script cannot run itself", target)
+			continue
+		}
+		if s.meta(head, target).Name == "" {
+			bad("stage(%q): no such script; save it first", target)
+			continue
+		}
+		if d := 1 + depth(target, []string{slug}); d > MaxStageDepth {
+			bad("stage(%q) nests %d levels deep, at most %d", target, d, MaxStageDepth)
+		}
+	}
+	return ds
+}
+
+// Changed says whether slug or a script it stages differs at HEAD from rev:
+// a schedule approved at rev needs a new approval then.
+func (s *Studio) Changed(slug, rev string) (bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	then, err := s.repo.resolve(rev)
+	if err != nil {
+		return true, err
+	}
+	now, err := s.repo.resolve("")
+	if err != nil {
+		return true, err
+	}
+	if then.Hash == now.Hash {
+		return false, nil
+	}
+	seen := map[string]bool{}
+	queue := []string{slug}
+	for len(queue) > 0 {
+		at := queue[0]
+		queue = queue[1:]
+		if seen[at] {
+			continue
+		}
+		seen[at] = true
+		a, errA := s.repo.treeHash(then, "scripts/"+at)
+		b, errB := s.repo.treeHash(now, "scripts/"+at)
+		if errA != nil || errB != nil || a != b {
+			return true, nil
+		}
+		queue = append(queue, s.meta(then, at).Stages...)
+	}
+	return false, nil
 }
 
 type Script struct {
