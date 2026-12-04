@@ -85,14 +85,13 @@ export function actionTarget(a: AgentAction): ActionTarget {
 }
 
 export function actionLabel(a: AgentAction): string {
+  if (a.kind === "run-script") return a.label ? `${a.label} · runs ${a.ref}` : `Run ${a.ref}`
   if (a.label) return a.label
   switch (a.kind) {
     case "open-task":
       return "Open task"
     case "open-device":
       return "Open device"
-    case "run-script":
-      return `Run ${a.ref}`
     default:
       return "Open card"
   }

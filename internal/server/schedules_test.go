@@ -33,10 +33,19 @@ func TestSchedules(t *testing.T) {
 	}
 	rec := b.do(http.MethodGet, "/api/v1/schedules?slug=promo", nil)
 	b.expect(rec, http.StatusOK)
-	if list := decode[[]scheduler.Schedule](t, rec); len(list) != 1 || list[0].State != scheduler.StatePending || list[0].Script != "Weekly promo" {
+	list := decode[[]scheduler.Schedule](t, rec)
+	if len(list) != 1 || list[0].State != scheduler.StatePending || list[0].Script != "Weekly promo" || list[0].Rev == "" {
 		t.Fatalf("list = %s", rec.Body)
 	}
-	rec = b.do(http.MethodPost, "/api/v1/schedules/"+sc.ID+"/approve", nil)
+	seen := list[0].Rev
+	b.expect(b.do(http.MethodPost, "/api/v1/schedules/"+sc.ID+"/approve", map[string]any{}), http.StatusUnprocessableEntity)
+	if res, err := h.app.Studio.Save(studio.SaveInput{Slug: "promo", Files: map[string]string{"main.ts": strings.Replace(scheduledScript, `log("promo")`, `log("changed")`, 1)}, Note: "second"}); err != nil || !res.Saved {
+		t.Fatalf("save: %+v, %v", res, err)
+	}
+	b.expect(b.do(http.MethodPost, "/api/v1/schedules/"+sc.ID+"/approve", map[string]any{"rev": seen}), http.StatusConflict)
+	rec = b.do(http.MethodGet, "/api/v1/schedules?slug=promo", nil)
+	seen = decode[[]scheduler.Schedule](t, rec)[0].Rev
+	rec = b.do(http.MethodPost, "/api/v1/schedules/"+sc.ID+"/approve", map[string]any{"rev": seen})
 	b.expect(rec, http.StatusOK)
 	if got := decode[scheduler.Schedule](t, rec); got.State != scheduler.StateActive || got.ApprovedRev == "" || got.NextAt == nil {
 		t.Fatalf("approved = %s", rec.Body)
@@ -46,7 +55,7 @@ func TestSchedules(t *testing.T) {
 	if got := decode[scheduler.Schedule](t, rec); got.State != scheduler.StateDisabled {
 		t.Fatalf("disabled = %s", rec.Body)
 	}
-	b.expect(b.do(http.MethodPost, "/api/v1/schedules/s_nope/approve", nil), http.StatusNotFound)
+	b.expect(b.do(http.MethodPost, "/api/v1/schedules/s_nope/approve", map[string]any{"rev": seen}), http.StatusNotFound)
 	b.expect(b.do(http.MethodDelete, "/api/v1/schedules/"+sc.ID, nil), http.StatusNoContent)
 	b.expect(b.do(http.MethodDelete, "/api/v1/schedules/"+sc.ID, nil), http.StatusNotFound)
 

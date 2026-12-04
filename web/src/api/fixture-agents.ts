@@ -33,6 +33,7 @@ function seedSchedules(): Schedule[] {
       params: {},
       device: "pixel-ish",
       note: "New promotions appear on Monday mornings",
+      rev: REV,
       createdBy: AGENT,
       createdAt: "2026-12-01T09:30:00Z",
       state: "active",
@@ -54,6 +55,7 @@ function seedSchedules(): Schedule[] {
       expr: "6h",
       params: { notifyOn: "out-for-delivery" },
       note: "Tell the owner when a parcel is out for delivery",
+      rev: REV,
       createdBy: AGENT,
       createdAt: "2026-12-04T07:45:00Z",
       state: "pending",
@@ -68,6 +70,7 @@ function seedSchedules(): Schedule[] {
       kind: "cron",
       expr: "30 7 * * *",
       params: {},
+      rev: REV,
       createdBy: AGENT,
       createdAt: "2026-11-28T12:00:00Z",
       state: "needs_approval",
@@ -139,12 +142,13 @@ export function createFixtureAgents(): AgentsApi {
       await delay()
       return schedules
     },
-    async approveSchedule(id) {
+    async approveSchedule(id, rev) {
       await delay()
+      if (rev !== REV) throw new ApiError(409, "scheduler: the script changed since you looked at it; review it again")
       const now = new Date().toISOString()
       return update(id, {
         state: "active",
-        approvedRev: REV,
+        approvedRev: rev,
         approvedAt: now,
         nextAt: new Date(Date.now() + 3600_000).toISOString(),
         lastSkip: undefined,

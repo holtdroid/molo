@@ -23,6 +23,10 @@ type UpdateScheduleInput struct {
 	Enabled bool `json:"enabled" doc:"false pauses an approved schedule"`
 }
 
+type ApproveScheduleInput struct {
+	Rev string `json:"rev" minLength:"1" doc:"the schedule's rev as you reviewed it"`
+}
+
 type RunScriptInput struct {
 	Params map[string]any `json:"params,omitempty"`
 	Device string         `json:"device,omitempty" doc:"device id or name; may be empty with one device"`
@@ -57,14 +61,18 @@ func (s *Server) registerSchedules(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "approveSchedule", Method: http.MethodPost, Path: "/api/v1/schedules/{id}/approve", Tags: tags, Security: signedIn,
-		Summary: "Approve a schedule for the script as it is at the latest commit",
+		Summary: "Approve a schedule for the script as it is at the commit you reviewed; 409 if it changed since",
 	},
-		func(ctx context.Context, in *scheduleRef) (*struct{ Body scheduler.Schedule }, error) {
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id"`
+			Body ApproveScheduleInput
+		},
+		) (*struct{ Body scheduler.Schedule }, error) {
 			sc, err := s.scheduler(ctx)
 			if err != nil {
 				return nil, err
 			}
-			v, err := sc.Approve(ctx, in.ID)
+			v, err := sc.Approve(ctx, in.ID, in.Body.Rev)
 			return &struct{ Body scheduler.Schedule }{v}, scheduleError(err)
 		})
 
@@ -226,6 +234,8 @@ func scheduleError(err error) error {
 	switch {
 	case err == nil:
 		return nil
+	case errors.Is(err, scheduler.ErrChanged):
+		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, scheduler.ErrNotFound), errors.Is(err, studio.ErrNotFound), errors.Is(err, runs.ErrNotFound):
 		return huma.Error404NotFound(err.Error())
 	case errors.Is(err, scheduler.ErrInvalid), errors.Is(err, runs.ErrInvalid), errors.Is(err, studio.ErrInvalid):

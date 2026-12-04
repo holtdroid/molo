@@ -34,7 +34,12 @@ describe("createFixtureApi", () => {
     const api = createFixtureApi()
     const pending = (await api.schedules()).find((s) => s.state === "pending")
     expect(pending).toBeDefined()
-    expect((await api.approveSchedule(pending?.id ?? "")).state).toBe("active")
+    const stale = await api.approveSchedule(pending?.id ?? "", "stale").then(
+      () => "approved",
+      (e: unknown) => (e instanceof Error ? e.message : ""),
+    )
+    expect(stale).toContain("changed")
+    expect((await api.approveSchedule(pending?.id ?? "", pending?.rev ?? "")).state).toBe("active")
     expect((await api.setScheduleEnabled(pending?.id ?? "", false)).state).toBe("disabled")
     const inbox = await api.agentInbox()
     expect(inbox.unread).toBeGreaterThan(0)

@@ -99,8 +99,9 @@ func TestApprovalBoundToCommit(t *testing.T) {
 		t.Fatalf("pending %d", n)
 	}
 
+	seen := sc.Rev
 	e.save(t, "other", "1")
-	sc, err = e.sched.Approve(ctx, sc.ID)
+	sc, err = e.sched.Approve(ctx, sc.ID, seen)
 	if err != nil || sc.State != scheduler.StateActive || sc.NextAt == nil || !sc.NextAt.Equal(at("2026-12-04T11:15:00Z")) {
 		t.Fatalf("approved %+v, %v", sc, err)
 	}
@@ -136,7 +137,13 @@ func TestApprovalBoundToCommit(t *testing.T) {
 	if n, _ := e.sched.Pending(ctx); n != 1 {
 		t.Fatalf("pending %d", n)
 	}
-	if sc, _ = e.sched.Approve(ctx, sc.ID); sc.ApprovedRev == approved || sc.State != scheduler.StateActive {
+	if _, err := e.sched.Approve(ctx, sc.ID, approved); !errors.Is(err, scheduler.ErrChanged) {
+		t.Fatalf("approved with the old commit: %v", err)
+	}
+	if _, err := e.sched.Approve(ctx, sc.ID, ""); !errors.Is(err, scheduler.ErrInvalid) {
+		t.Fatalf("approved without a commit: %v", err)
+	}
+	if sc, _ = e.sched.Approve(ctx, sc.ID, sc.Rev); sc.ApprovedRev == approved || sc.State != scheduler.StateActive {
 		t.Fatalf("approved again %+v", sc)
 	}
 	e.now = at("2026-12-04T12:15:00Z")
@@ -154,7 +161,7 @@ func TestFiringSkips(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sc, err = e.sched.Approve(ctx, sc.ID); err != nil || !sc.NextAt.Equal(at("2026-12-04T11:07:00Z")) {
+	if sc, err = e.sched.Approve(ctx, sc.ID, sc.Rev); err != nil || !sc.NextAt.Equal(at("2026-12-04T11:07:00Z")) {
 		t.Fatalf("approved %+v, %v", sc, err)
 	}
 	e.now = at("2026-12-04T15:00:00Z")

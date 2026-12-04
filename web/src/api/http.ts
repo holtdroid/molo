@@ -224,7 +224,8 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     dismissVariableRequest: async (requestId) =>
       done(await c.DELETE("/api/v1/variables/requests/{id}", { params: { path: { id: requestId } } })),
     schedules: async () => data(await c.GET("/api/v1/schedules")) ?? [],
-    approveSchedule: async (scheduleId) => data(await c.POST("/api/v1/schedules/{id}/approve", id(scheduleId))),
+    approveSchedule: async (scheduleId, rev) =>
+      data(await c.POST("/api/v1/schedules/{id}/approve", { ...id(scheduleId), body: { rev } })),
     setScheduleEnabled: async (scheduleId, enabled) =>
       data(await c.PATCH("/api/v1/schedules/{id}", { ...id(scheduleId), body: { enabled } })),
     deleteSchedule: async (scheduleId) => done(await c.DELETE("/api/v1/schedules/{id}", id(scheduleId))),

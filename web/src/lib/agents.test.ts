@@ -15,6 +15,7 @@ const schedule = (over: Partial<Schedule>): Schedule => ({
   id: "s_1",
   slug: "promo",
   script: "Promo",
+  rev: "abc",
   kind: "every",
   expr: "6h0m0s",
   needs: [],
@@ -76,6 +77,7 @@ describe("notifications", () => {
     expect(actionTarget({ kind: "run-script", ref: "promo" })).toEqual({ kind: "run", slug: "promo" })
     expect(actionTarget({ kind: "open-card", ref: "w" })).toEqual({ kind: "none" })
     expect(actionLabel({ kind: "run-script", ref: "promo" })).toBe("Run promo")
+    expect(actionLabel({ kind: "run-script", ref: "wipe", label: "Mark read" })).toBe("Mark read · runs wipe")
     expect(actionLabel({ kind: "open-device", ref: "d1", label: "Look" })).toBe("Look")
   })
 

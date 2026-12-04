@@ -122,7 +122,7 @@ export interface MoloApi {
   variableRequests(): Promise<VariableRequest[]>
   dismissVariableRequest(id: string): Promise<void>
   schedules(): Promise<Schedule[]>
-  approveSchedule(id: string): Promise<Schedule>
+  approveSchedule(id: string, rev: string): Promise<Schedule>
   setScheduleEnabled(id: string, enabled: boolean): Promise<Schedule>
   deleteSchedule(id: string): Promise<void>
   runScript(slug: string, device?: string): Promise<ScriptRun>

@@ -212,7 +212,7 @@ func TestStudioSchedulesAndNotify(t *testing.T) {
 	if !strings.HasPrefix(sc.CreatedBy, "Claude assistant") || sc.TZ != "Europe/Berlin" {
 		t.Fatalf("schedule %+v", sc)
 	}
-	if _, err := e.sched.Approve(ctx, sc.ID); err != nil {
+	if _, err := e.sched.Approve(ctx, sc.ID, sc.Rev); err != nil {
 		t.Fatal(err)
 	}
 	text, isErr, _ = call(t, cs, "molo_studio", map[string]any{"action": "script.save", "slug": "sign-in", "files": map[string]any{"main.ts": strings.Replace(signIn, "Sign in", "Sign in again", 1)}, "note": "rename"})

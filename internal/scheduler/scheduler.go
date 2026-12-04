@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -38,6 +39,7 @@ const (
 var (
 	ErrNotFound = errors.New("scheduler: no such schedule")
 	ErrInvalid  = errors.New("scheduler: invalid")
+	ErrChanged  = errors.New("scheduler: the script changed since you looked at it; review it again")
 )
 
 type Studio interface {
@@ -66,8 +68,9 @@ type Schedule struct {
 	Slug        string          `json:"slug"`
 	Script      string          `json:"script,omitempty" doc:"the script's meta.name at the latest commit"`
 	Needs       []string        `json:"needs" doc:"the script's capabilities at the latest commit"`
-	Secrets     []string        `json:"secrets" doc:"secrets and logins the script uses"`
-	Stages      []string        `json:"stages" doc:"scripts it runs with stage()"`
+	Secrets     []string        `json:"secrets" doc:"secrets and logins the script and its stages use"`
+	Stages      []string        `json:"stages" doc:"scripts it runs with stage(), nested ones included"`
+	Rev         string          `json:"rev" doc:"the latest studio.git commit; send it back to approve the schedule as you saw it"`
 	Kind        string          `json:"kind" enum:"cron,every"`
 	Expr        string          `json:"expr"`
 	TZ          string          `json:"tz,omitempty"`
@@ -183,11 +186,11 @@ func (s *Scheduler) Get(ctx context.Context, id string) (Schedule, error) {
 	if err != nil {
 		return Schedule{}, err
 	}
-	scripts, _, err := s.scripts()
+	scripts, head, err := s.scripts()
 	if err != nil {
 		return Schedule{}, err
 	}
-	return s.view(ctx, row, scripts), nil
+	return s.view(ctx, row, scripts, head), nil
 }
 
 // List is every schedule, or the schedules of one script.
@@ -196,14 +199,14 @@ func (s *Scheduler) List(ctx context.Context, slug string) ([]Schedule, error) {
 	if err != nil {
 		return nil, err
 	}
-	scripts, _, err := s.scripts()
+	scripts, head, err := s.scripts()
 	if err != nil {
 		return nil, err
 	}
 	out := []Schedule{}
 	for _, row := range rows {
 		if slug == "" || row.Slug == slug {
-			out = append(out, s.view(ctx, row, scripts))
+			out = append(out, s.view(ctx, row, scripts, head))
 		}
 	}
 	return out, nil
@@ -222,10 +225,11 @@ func (s *Scheduler) state(row db.Schedule) string {
 	return StateActive
 }
 
-func (s *Scheduler) view(ctx context.Context, row db.Schedule, scripts map[string]studio.Script) Schedule {
+func (s *Scheduler) view(ctx context.Context, row db.Schedule, scripts map[string]studio.Script, head string) Schedule {
 	sc := scripts[row.Slug]
+	secrets, stages := reach(row.Slug, scripts)
 	v := Schedule{
-		ID: row.ID, Slug: row.Slug, Script: sc.Meta.Name, Needs: nonNil(sc.Meta.Needs), Secrets: nonNil(sc.Meta.Secrets), Stages: nonNil(sc.Meta.Stages),
+		ID: row.ID, Slug: row.Slug, Script: sc.Meta.Name, Needs: nonNil(sc.Meta.Needs), Secrets: secrets, Stages: stages, Rev: head,
 		Kind: row.Kind, Expr: row.Expr, TZ: row.Tz, Params: json.RawMessage(row.Params), Device: row.Device, Note: row.Note,
 		CreatedBy: row.CreatedBy, CreatedAt: row.CreatedAt.UTC(), State: s.state(row), ApprovedRev: row.ApprovedRev, ApprovedAt: row.ApprovedAt,
 		LastAt: row.LastAt, LastRun: row.LastRun, LastSkip: row.LastSkip,
@@ -241,6 +245,29 @@ func (s *Scheduler) view(ctx context.Context, row db.Schedule, scripts map[strin
 	return v
 }
 
+func reach(slug string, scripts map[string]studio.Script) (secrets, stages []string) {
+	secrets, stages = []string{}, []string{}
+	seen := map[string]bool{slug: true}
+	queue := []string{slug}
+	for len(queue) > 0 {
+		at := scripts[queue[0]].Meta
+		queue = queue[1:]
+		for _, sec := range at.Secrets {
+			if !slices.Contains(secrets, sec) {
+				secrets = append(secrets, sec)
+			}
+		}
+		for _, next := range at.Stages {
+			if !seen[next] {
+				seen[next] = true
+				stages = append(stages, next)
+				queue = append(queue, next)
+			}
+		}
+	}
+	return secrets, stages
+}
+
 func nonNil(list []string) []string {
 	if list == nil {
 		return []string{}
@@ -250,8 +277,13 @@ func nonNil(list []string) []string {
 
 func (s *Scheduler) spec(row db.Schedule) (Spec, error) { return Parse(row.Kind, row.Expr, row.Tz) }
 
-// Approve lets the schedule run the script as it is at the latest commit.
-func (s *Scheduler) Approve(ctx context.Context, id string) (Schedule, error) {
+// Approve lets the schedule run the script as it is at rev, the commit the
+// owner reviewed; it fails if the script or its stages changed since.
+func (s *Scheduler) Approve(ctx context.Context, id, rev string) (Schedule, error) {
+	rev = strings.TrimSpace(rev)
+	if rev == "" {
+		return Schedule{}, fmt.Errorf("%w: rev: the commit you reviewed", ErrInvalid)
+	}
 	row, err := s.opts.DB.GetSchedule(ctx, id)
 	if db.IsNotFound(err) {
 		return Schedule{}, ErrNotFound
@@ -259,12 +291,15 @@ func (s *Scheduler) Approve(ctx context.Context, id string) (Schedule, error) {
 	if err != nil {
 		return Schedule{}, err
 	}
-	scripts, head, err := s.scripts()
+	scripts, _, err := s.scripts()
 	if err != nil {
 		return Schedule{}, err
 	}
 	if _, ok := scripts[row.Slug]; !ok {
 		return Schedule{}, fmt.Errorf("%w: the script %q is gone", ErrInvalid, row.Slug)
+	}
+	if changed, err := s.opts.Studio.Changed(row.Slug, rev); err != nil || changed {
+		return Schedule{}, ErrChanged
 	}
 	spec, err := s.spec(row)
 	if err != nil {
@@ -272,10 +307,10 @@ func (s *Scheduler) Approve(ctx context.Context, id string) (Schedule, error) {
 	}
 	now := s.opts.Now().UTC()
 	next := spec.Next(now)
-	if _, err := s.opts.DB.ApproveSchedule(ctx, db.ApproveScheduleParams{ApprovedRev: head, ApprovedAt: &now, NextAt: &next, ID: id}); err != nil {
+	if _, err := s.opts.DB.ApproveSchedule(ctx, db.ApproveScheduleParams{ApprovedRev: rev, ApprovedAt: &now, NextAt: &next, ID: id}); err != nil {
 		return Schedule{}, err
 	}
-	s.opts.Logger.Info("schedule approved", "schedule", id, "slug", row.Slug, "rev", head)
+	s.opts.Logger.Info("schedule approved", "schedule", id, "slug", row.Slug, "rev", rev)
 	return s.Get(ctx, id)
 }
 

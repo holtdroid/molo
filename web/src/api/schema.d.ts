@@ -842,7 +842,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve a schedule for the script as it is at the latest commit */
+        /** Approve a schedule for the script as it is at the commit you reviewed; 409 if it changed since */
         post: operations["approveSchedule"];
         delete?: never;
         options?: never;
@@ -1244,6 +1244,16 @@ export interface components {
             package: string;
             /** Format: int64 */
             versionCode?: number;
+        };
+        ApproveScheduleInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/ApproveScheduleInput.json
+             */
+            readonly $schema?: string;
+            /** @description the schedule's rev as you reviewed it */
+            rev: string;
         };
         AuthStatus: {
             /**
@@ -1927,12 +1937,14 @@ export interface components {
             nextAt?: string;
             note?: string;
             params: unknown;
+            /** @description the latest studio.git commit; send it back to approve the schedule as you saw it */
+            rev: string;
             /** @description the script's meta.name at the latest commit */
             script?: string;
-            /** @description secrets and logins the script uses */
+            /** @description secrets and logins the script and its stages use */
             secrets: string[];
             slug: string;
-            /** @description scripts it runs with stage() */
+            /** @description scripts it runs with stage(), nested ones included */
             stages: string[];
             /**
              * @description pending: never approved; needs_approval: the script changed since the approval
@@ -4224,7 +4236,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApproveScheduleInput"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {

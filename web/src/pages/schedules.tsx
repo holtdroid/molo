@@ -13,7 +13,7 @@ function ScheduleCard({ s, approval }: { s: Schedule; approval?: boolean }) {
   const state = scheduleStateView[s.state]
   const params = paramsText(s.params)
   const busy = action.isPending
-  const run = (a: "approve" | "pause" | "resume" | "delete") => action.mutate({ id: s.id, action: a })
+  const run = (a: "approve" | "pause" | "resume" | "delete") => action.mutate({ id: s.id, rev: s.rev, action: a })
   return (
     <li className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">

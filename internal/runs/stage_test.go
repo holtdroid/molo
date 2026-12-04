@@ -103,6 +103,28 @@ func TestStageDepthLimit(t *testing.T) {
 	}
 }
 
+func TestStageOutsideMeta(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, nil)
+	save(t, e.studio, "gm-login", leaf("gm-login"))
+	save(t, e.studio, "sneaky", `export const meta = { name: "Sneaky" } as const satisfies Meta
+
+// Stages a script the lint never saw
+export async function run() {
+  const s = stage
+  return await s("gm-login", {})
+}
+`)
+	run, err := e.runner.Start(ctx, runs.StartInput{Slug: "sneaky"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	run, _ = e.runner.Wait(ctx, run.ID, 30*time.Second)
+	if run.Status != runs.StatusError || !strings.Contains(run.Error, "not in meta.stages") || len(run.Stages) != 0 {
+		t.Fatalf("run %+v", run)
+	}
+}
+
 type notes struct {
 	mu  sync.Mutex
 	got []notify.Input
@@ -111,6 +133,9 @@ type notes struct {
 func (n *notes) Send(_ context.Context, in notify.Input) (notify.AgentNotification, error) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
+	if in.Title == "muted" {
+		return notify.AgentNotification{}, notify.ErrMuted
+	}
 	n.got = append(n.got, in)
 	return notify.AgentNotification{ID: "n_1", Title: in.Title, CreatedAt: time.Now()}, nil
 }
@@ -141,6 +166,20 @@ export async function run() {
 	if len(n.got) != 1 || n.got[0].Sender != "tell" || n.got[0].SenderKind != notify.SenderScript || n.got[0].Level != "success" ||
 		len(n.got[0].Actions) != 1 || n.got[0].Actions[0].Ref != "d1" {
 		t.Fatalf("notified %+v", n.got)
+	}
+	save(t, e.studio, "muted", `export const meta = { name: "Muted" } as const satisfies Meta
+
+// Notifies a sender the owner muted
+export async function run() {
+  await notify({ title: "muted" })
+}
+`)
+	run, err = r.Start(ctx, runs.StartInput{Slug: "muted"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if run, _ = r.Wait(ctx, run.ID, 30*time.Second); run.Status != runs.StatusError || !strings.Contains(run.Error, "muted") {
+		t.Fatalf("a refused notify: %+v", run)
 	}
 }
 

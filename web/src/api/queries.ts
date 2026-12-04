@@ -398,8 +398,16 @@ export const useSchedules = () => useQuery({ queryKey: keys.schedules, queryFn: 
 export function useScheduleAction() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, action }: { id: string; action: "approve" | "pause" | "resume" | "delete" }) => {
-      if (action === "approve") await api.approveSchedule(id)
+    mutationFn: async ({
+      id,
+      rev,
+      action,
+    }: {
+      id: string
+      rev: string
+      action: "approve" | "pause" | "resume" | "delete"
+    }) => {
+      if (action === "approve") await api.approveSchedule(id, rev)
       else if (action === "delete") await api.deleteSchedule(id)
       else await api.setScheduleEnabled(id, action === "resume")
     },

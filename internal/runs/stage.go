@@ -39,6 +39,8 @@ func (b *backend) stage(ctx context.Context, raw json.RawMessage) (any, error) {
 		return nil, fmt.Errorf("stage %s: stages nest at most %d deep (%s)", p.Slug, studio.MaxStageDepth, strings.Join(chain, " → "))
 	case slices.Contains(chain, p.Slug):
 		return nil, fmt.Errorf("stage %s: a cycle (%s → %s)", p.Slug, strings.Join(chain, " → "), p.Slug)
+	case !slices.Contains(b.meta.Stages, p.Slug):
+		return nil, fmt.Errorf("stage %s: not in meta.stages of %s; call stage with the slug as a string literal and save again", p.Slug, b.slug)
 	}
 	if err := b.gate(ctx); err != nil {
 		return nil, err
