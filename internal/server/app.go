@@ -17,6 +17,8 @@ import (
 
 	"github.com/holtdroid/molo/hubapi"
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/appblock"
+	"github.com/holtdroid/molo/internal/approvals"
 	"github.com/holtdroid/molo/internal/apps"
 	"github.com/holtdroid/molo/internal/config"
 	"github.com/holtdroid/molo/internal/counters"
@@ -197,6 +199,9 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	taskStore := tasks.New(d, opts.Now, vs.Mask)
 	agents.AttachTasks(taskStore)
 	agents.AttachWidgets(board)
+	asks := approvals.New(opts.Now, mcp.ApprovalEvents(act))
+	blocks := appblock.New(d, opts.Now)
+	agents.AttachSafety(asks, blocks)
 	uploads, err := apps.NewUploads(cfg.UploadDir(), cfg.MaxUpload())
 	if err != nil {
 		return nil, fmt.Errorf("apps.uploadDir: %w", err)
@@ -205,7 +210,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
 		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, MaxSnapshotImport: cfg.MaxSnapshotImport(), Tasks: taskStore, Runs: runner, Widgets: board,
-		Scheduler: sched, Notifications: notes,
+		Scheduler: sched, Notifications: notes, Approvals: asks, AppBlocks: blocks,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {

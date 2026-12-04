@@ -52,7 +52,9 @@ molo/
 │  ├─ proxy/                  прокси к агенту поверх holtdroid agentproxy + allowlist маршрутов (web — есть; native/MCP — позже)
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities
-│  ├─ tokens/                 MCP-токены mo_… с пресетом capabilities (есть); allowlist устройств (позже)
+│  ├─ tokens/                 MCP-токены mo_…: пресеты assistant, viewer, automation или свой набор capabilities, список устройств, срок жизни (есть); пресет «Разработчик» (позже)
+│  ├─ approvals/              подтверждения владельца для шага confirm в molo_do и скриптах, в памяти, 10 минут (есть); push (позже)
+│  ├─ appblock/               список запрета приложений устройства: категории banking, passwords, molo и правки владельца, в sqlite (есть)
 │  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_studio: task.*, script.*, schedule.*, notify, history, types, vars.*, widget.*, wallet.*, icon.save, ресурсы ui://molo/* (MCP Apps), molo_look keep (есть), остальное (позже)
 │  ├─ activity/               поток активности агентов, скриптов и владельца (SSE) в памяти (есть); оверлей (позже)
 │  ├─ studio/                 go-git studio.git: сохранение скриптов (esbuild, линт, lock.json), история, файлы виджетов, карт и иконок (есть); remote, откат (позже)

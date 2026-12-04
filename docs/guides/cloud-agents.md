@@ -6,7 +6,7 @@ What all of them need:
 
 1. **A public HTTPS address** for Molo: [Make the server reachable](agents.md#make-the-server-reachable).
 2. **Network access to it** from the sandbox. Many cloud agents restrict outbound traffic; add your Molo domain to the allowed list.
-3. **A token of its own**, stored as a secret of that platform and exposed as an environment variable (`MOLO_TOKEN` below). Viewer if the job only reads, Assistant if it has to act. Name it after the job (`GitHub Actions · promo check`) so the activity feed tells you which job did what, and revoke it when you retire the job.
+3. **A token of its own**, stored as a secret of that platform and exposed as an environment variable (`MOLO_TOKEN` below). Viewer if the job only reads, Automation if it runs saved scripts and reports, Assistant if it has to act. Limit it to the device the job needs and give it an expiry. Name it after the job (`GitHub Actions · promo check`) so the activity feed tells you which job did what, and revoke it when you retire the job.
 4. **An MCP config that reads the variable**, never the token itself, committed to the repository the agent works in.
 
 ## Today: an LLM runs every time

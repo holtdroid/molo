@@ -200,7 +200,10 @@ export function createHttpApi(baseUrl = ""): MoloApi {
       upload<InstalledApp>(`${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/apps`, file, onProgress),
 
     mcpTokens: async () => data(await c.GET("/api/v1/mcp/tokens")) ?? [],
-    createMcpToken: async (name, preset) => data(await c.POST("/api/v1/mcp/tokens", { body: { name, preset } })),
+    mcpTokenOptions: async () => data(await c.GET("/api/v1/mcp/token-options")),
+    createMcpToken: async (input) => data(await c.POST("/api/v1/mcp/tokens", { body: input })),
+    setMcpTokenAccess: async (tokenId, access) =>
+      data(await c.PUT("/api/v1/mcp/tokens/{id}/access", { ...id(tokenId), body: access })),
     revokeMcpToken: async (tokenId) => done(await c.DELETE("/api/v1/mcp/tokens/{id}", id(tokenId))),
     revokeAllMcpTokens: async () => data(await c.POST("/api/v1/mcp/tokens/revoke-all")).revoked,
     dismissMcpTokensReview: async () => done(await c.DELETE("/api/v1/mcp/tokens/review")),
@@ -271,6 +274,12 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     prompts: async () => data(await c.GET("/api/v1/prompts")) ?? [],
     answerPrompt: async (promptId, answer) =>
       done(await c.POST("/api/v1/prompts/{id}", { ...id(promptId), body: answer })),
+    approvals: async () => data(await c.GET("/api/v1/approvals")) ?? [],
+    decideApproval: async (approvalId, approve) =>
+      done(await c.POST("/api/v1/approvals/{id}", { ...id(approvalId), body: { approve } })),
+    appBlocks: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/app-blocks", id(deviceId))),
+    setAppBlocks: async (deviceId, blocks) =>
+      data(await c.PUT("/api/v1/devices/{id}/app-blocks", { ...id(deviceId), body: blocks })),
     appIconUrl: (pkg) => `${baseUrl}/api/v1/icons/app/${encodeURIComponent(pkg)}`,
     watchActivity: (deviceId, onEvent, onOpen) =>
       watchEvents(`${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/activity`, onEvent, onOpen),

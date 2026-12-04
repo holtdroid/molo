@@ -215,6 +215,9 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 	case "script.log":
 		if in.Run != "" {
 			r, err := s.opts.Runs.Get(ctx, in.Run)
+			if err == nil && !c.token.AllowsDevice(r.Device) {
+				err = runs.ErrNotFound
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -227,6 +230,7 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 		if err != nil {
 			return nil, err
 		}
+		list = slices.DeleteFunc(list, func(r runs.Run) bool { return !c.token.AllowsDevice(r.Device) })
 		return s.jsonResult(false, map[string]any{"runs": list}), nil
 	}
 	return nil, fmt.Errorf("unknown molo_studio action %q", action)
@@ -273,8 +277,12 @@ func (s *Server) runScript(ctx context.Context, c caller, in StudioInput) (*sdk.
 	if err != nil {
 		return nil, err
 	}
+	d, err := s.pick(ctx, c, in.Device)
+	if err != nil {
+		return nil, err
+	}
 	r, err := s.opts.Runs.Start(ctx, runs.StartInput{
-		Slug: in.Slug, Rev: in.Rev, Params: params, Device: in.Device, Caps: capStrings(c.token.Capabilities), By: c.name,
+		Slug: in.Slug, Rev: in.Rev, Params: params, Device: d.ID, Caps: capStrings(c.token.Capabilities), By: c.name,
 		Token: c.token.ID, Priority: lease.PriorityRun,
 	})
 	if h := haltOf(err); h != nil {

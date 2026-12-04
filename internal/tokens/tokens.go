@@ -1,5 +1,6 @@
 // Package tokens keeps the owner's MCP tokens: a secret shown once, stored
-// as SHA-256, with a capability preset.
+// as SHA-256, with capabilities (a preset or the owner's own set), a device
+// allowlist and an optional expiry.
 package tokens
 
 import (
@@ -9,6 +10,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -33,24 +35,39 @@ const (
 	CapNotify      Capability = "notify"
 )
 
+var all = []Capability{CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify}
+
+// All lists every capability a token can hold.
+func All() []Capability { return slices.Clone(all) }
+
 type Preset string
 
 const (
-	PresetAssistant Preset = "assistant"
-	PresetViewer    Preset = "viewer"
+	PresetAssistant  Preset = "assistant"
+	PresetViewer     Preset = "viewer"
+	PresetAutomation Preset = "automation"
+	PresetCustom     Preset = "custom"
 )
 
 var presets = map[Preset][]Capability{
-	PresetAssistant: {CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify},
-	PresetViewer:    {CapScreen, CapStudioRead},
+	PresetAssistant:  {CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify},
+	PresetViewer:     {CapScreen, CapStudioRead},
+	PresetAutomation: {CapScreen, CapStudioRead, CapSkillsRun, CapNotify},
 }
+
+var presetTTL = map[Preset]int{PresetAutomation: 90}
 
 func (p Preset) Capabilities() []Capability { return slices.Clone(presets[p]) }
 
+// DefaultExpiry is the preset's default lifetime in days; 0 never expires.
+func (p Preset) DefaultExpiry() int { return presetTTL[p] }
+
 const (
-	Prefix     = "mo_"
-	MaxNameLen = 64
-	touchEvery = time.Minute
+	Prefix        = "mo_"
+	MaxNameLen    = 64
+	MaxDevices    = 64
+	MaxExpiryDays = 3650
+	touchEvery    = time.Minute
 )
 
 var (
@@ -62,14 +79,38 @@ var (
 type Token struct {
 	ID           string       `json:"id"`
 	Name         string       `json:"name"`
-	Preset       Preset       `json:"preset" enum:"assistant,viewer"`
-	Capabilities []Capability `json:"capabilities"`
+	Preset       Preset       `json:"preset" enum:"assistant,viewer,automation,custom" doc:"custom: capabilities the owner picked that match no preset"`
+	Capabilities []Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify"`
+	Devices      []string     `json:"devices" doc:"ids of the devices the token may use; empty is every device"`
 	Hint         string       `json:"hint" doc:"the secret's first and last characters"`
 	CreatedAt    time.Time    `json:"createdAt"`
 	LastUsedAt   *time.Time   `json:"lastUsedAt,omitempty"`
+	ExpiresAt    *time.Time   `json:"expiresAt,omitempty" doc:"the token stops working then; empty never expires"`
 }
 
 func (t Token) Can(c Capability) bool { return slices.Contains(t.Capabilities, c) }
+
+// AllowsDevice says whether the token may use the device.
+func (t Token) AllowsDevice(id string) bool {
+	return len(t.Devices) == 0 || slices.Contains(t.Devices, id)
+}
+
+// CreateInput makes a token from a preset, or from capabilities the owner
+// picked when Capabilities is set.
+type CreateInput struct {
+	Name         string
+	Preset       Preset
+	Capabilities []Capability
+	Devices      []string
+	// ExpiresInDays: nil takes the preset's default, 0 never expires.
+	ExpiresInDays *int
+}
+
+// Access is what the owner can change on an existing token.
+type Access struct {
+	Capabilities []Capability
+	Devices      []string
+}
 
 type Store struct {
 	db       *db.DB
@@ -108,17 +149,57 @@ func (s *Store) revoked(ids ...string) {
 	}
 }
 
-// Create returns the token and its secret; only the hash is kept.
+// Create returns a token with the preset's capabilities and its secret.
 func (s *Store) Create(ctx context.Context, name string, preset Preset) (Token, string, error) {
-	name = strings.TrimSpace(name)
+	return s.CreateWith(ctx, CreateInput{Name: name, Preset: preset})
+}
+
+// CreateWith returns the token and its secret; only the hash is kept.
+func (s *Store) CreateWith(ctx context.Context, in CreateInput) (Token, string, error) {
+	name := strings.TrimSpace(in.Name)
 	if name == "" || utf8.RuneCountInString(name) > MaxNameLen {
 		return Token{}, "", fmt.Errorf("%w: a name has 1 to %d characters", ErrInvalid, MaxNameLen)
 	}
+	preset := in.Preset
 	if preset == "" {
 		preset = PresetAssistant
+		if in.Capabilities != nil {
+			preset = PresetCustom
+		}
 	}
-	if _, ok := presets[preset]; !ok {
+	if _, ok := presets[preset]; !ok && preset != PresetCustom {
 		return Token{}, "", fmt.Errorf("%w: preset %q", ErrInvalid, preset)
+	}
+	caps := in.Capabilities
+	if caps == nil {
+		if preset == PresetCustom {
+			return Token{}, "", fmt.Errorf("%w: a custom token needs capabilities", ErrInvalid)
+		}
+		caps = presets[preset]
+	}
+	preset, stored, err := encodeCaps(caps)
+	if err != nil {
+		return Token{}, "", err
+	}
+	devs, err := encodeDevices(in.Devices)
+	if err != nil {
+		return Token{}, "", err
+	}
+	days := preset.DefaultExpiry()
+	if in.Preset != "" {
+		days = in.Preset.DefaultExpiry()
+	}
+	if in.ExpiresInDays != nil {
+		days = *in.ExpiresInDays
+	}
+	if days < 0 || days > MaxExpiryDays {
+		return Token{}, "", fmt.Errorf("%w: expiresInDays is 0 (never) to %d", ErrInvalid, MaxExpiryDays)
+	}
+	now := s.now().UTC()
+	var expires *time.Time
+	if days > 0 {
+		at := now.AddDate(0, 0, days)
+		expires = &at
 	}
 	raw := make([]byte, 32)
 	_, _ = rand.Read(raw)
@@ -127,10 +208,12 @@ func (s *Store) Create(ctx context.Context, name string, preset Preset) (Token, 
 	_, _ = rand.Read(idb)
 	row := db.McpToken{
 		ID: hex.EncodeToString(idb), Name: name, Preset: string(preset), Hash: hash(secret),
-		Hint: secret[:len(Prefix)+4] + "…" + secret[len(secret)-4:], CreatedAt: s.now().UTC(),
+		Hint: secret[:len(Prefix)+4] + "…" + secret[len(secret)-4:], CreatedAt: now,
+		Capabilities: stored, Devices: devs, ExpiresAt: expires,
 	}
 	if err := s.db.CreateMCPToken(ctx, db.CreateMCPTokenParams{
 		ID: row.ID, Name: row.Name, Preset: row.Preset, Hash: row.Hash, Hint: row.Hint, CreatedAt: row.CreatedAt,
+		Capabilities: row.Capabilities, Devices: row.Devices, ExpiresAt: row.ExpiresAt,
 	}); err != nil {
 		return Token{}, "", err
 	}
@@ -147,6 +230,31 @@ func (s *Store) List(ctx context.Context) ([]Token, error) {
 		out = append(out, view(r))
 	}
 	return out, nil
+}
+
+// SetAccess replaces the token's capabilities and device allowlist; the
+// next MCP call already sees them.
+func (s *Store) SetAccess(ctx context.Context, id string, a Access) (Token, error) {
+	preset, stored, err := encodeCaps(a.Capabilities)
+	if err != nil {
+		return Token{}, err
+	}
+	devs, err := encodeDevices(a.Devices)
+	if err != nil {
+		return Token{}, err
+	}
+	n, err := s.db.UpdateMCPTokenAccess(ctx, db.UpdateMCPTokenAccessParams{Preset: string(preset), Capabilities: stored, Devices: devs, ID: id})
+	if err != nil {
+		return Token{}, err
+	}
+	if n == 0 {
+		return Token{}, ErrNotFound
+	}
+	row, err := s.db.GetMCPToken(ctx, id)
+	if err != nil {
+		return Token{}, err
+	}
+	return view(row), nil
 }
 
 func (s *Store) Revoke(ctx context.Context, id string) error {
@@ -184,6 +292,9 @@ func (s *Store) Authenticate(ctx context.Context, secret string) (Token, error) 
 		return Token{}, err
 	}
 	now := s.now().UTC()
+	if row.ExpiresAt != nil && !now.Before(*row.ExpiresAt) {
+		return Token{}, ErrUnauthorized
+	}
 	if row.LastUsedAt == nil || now.Sub(*row.LastUsedAt) >= touchEvery {
 		if err := s.touch(ctx, db.UseMCPTokenParams{LastUsedAt: &now, ID: row.ID}); err != nil {
 			s.logger.Warn("mcp token last use not saved", "token", row.ID, "err", err)
@@ -199,10 +310,71 @@ func hash(secret string) []byte {
 	return h[:]
 }
 
+// encodeCaps names the preset the capabilities match, kept without a list
+// so that a preset's new capabilities reach its tokens, or keeps them as a
+// custom list.
+func encodeCaps(caps []Capability) (Preset, string, error) {
+	if len(caps) == 0 {
+		return "", "", fmt.Errorf("%w: a token needs at least one capability", ErrInvalid)
+	}
+	set := make([]Capability, 0, len(caps))
+	for _, c := range caps {
+		if !slices.Contains(all, c) {
+			return "", "", fmt.Errorf("%w: capability %q", ErrInvalid, c)
+		}
+		if !slices.Contains(set, c) {
+			set = append(set, c)
+		}
+	}
+	slices.SortFunc(set, func(a, b Capability) int { return slices.Index(all, a) - slices.Index(all, b) })
+	for _, p := range []Preset{PresetAssistant, PresetAutomation, PresetViewer} {
+		if slices.Equal(sorted(presets[p]), set) {
+			return p, "", nil
+		}
+	}
+	data, _ := json.Marshal(set)
+	return PresetCustom, string(data), nil
+}
+
+func sorted(caps []Capability) []Capability {
+	out := slices.Clone(caps)
+	slices.SortFunc(out, func(a, b Capability) int { return slices.Index(all, a) - slices.Index(all, b) })
+	return out
+}
+
+func encodeDevices(ids []string) (string, error) {
+	out := []string{}
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" || len(id) > 128 {
+			return "", fmt.Errorf("%w: device id %q", ErrInvalid, id)
+		}
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	if len(out) > MaxDevices {
+		return "", fmt.Errorf("%w: at most %d devices", ErrInvalid, MaxDevices)
+	}
+	slices.Sort(out)
+	data, _ := json.Marshal(out)
+	return string(data), nil
+}
+
 func view(r db.McpToken) Token {
 	p := Preset(r.Preset)
+	caps := p.Capabilities()
+	if r.Capabilities != "" {
+		caps = nil
+		_ = json.Unmarshal([]byte(r.Capabilities), &caps)
+	}
+	if caps == nil {
+		caps = []Capability{}
+	}
+	devs := []string{}
+	_ = json.Unmarshal([]byte(r.Devices), &devs)
 	return Token{
-		ID: r.ID, Name: r.Name, Preset: p, Capabilities: p.Capabilities(), Hint: r.Hint,
-		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt,
+		ID: r.ID, Name: r.Name, Preset: p, Capabilities: caps, Devices: devs, Hint: r.Hint,
+		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, ExpiresAt: r.ExpiresAt,
 	}
 }

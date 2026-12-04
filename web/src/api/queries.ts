@@ -10,7 +10,9 @@ import type {
   AppAction,
   Device,
   IntegrationsPatch,
-  McpPreset,
+  AppBlocks,
+  CreateMcpTokenInput,
+  McpTokenAccess,
   NewDevice,
   PowerAction,
   ReminderAction,
@@ -42,6 +44,9 @@ export const keys = {
   support: ["support"] as const,
   reminder: ["reminder"] as const,
   mcpTokens: ["mcp-tokens"] as const,
+  mcpTokenOptions: ["mcp-token-options"] as const,
+  approvals: ["approvals"] as const,
+  appBlocks: (id: string) => ["app-blocks", id] as const,
   variables: ["variables"] as const,
   variableRequests: ["variables", "requests"] as const,
   agentControl: (id: string) => ["agent-control", id] as const,
@@ -87,6 +92,35 @@ export const useSupport = () => useQuery({ queryKey: keys.support, queryFn: () =
 export const useReminder = () => useQuery({ queryKey: keys.reminder, queryFn: () => api.reminder(), retry: false })
 
 export const useMcpTokens = () => useQuery({ queryKey: keys.mcpTokens, queryFn: () => api.mcpTokens() })
+export const useMcpTokenOptions = () =>
+  useQuery({ queryKey: keys.mcpTokenOptions, queryFn: () => api.mcpTokenOptions(), staleTime: Infinity })
+export const useApprovals = () =>
+  useQuery({ queryKey: keys.approvals, queryFn: () => api.approvals(), refetchInterval: 2_000 })
+export const useAppBlocks = (id: string) => useQuery({ queryKey: keys.appBlocks(id), queryFn: () => api.appBlocks(id) })
+
+export function useDecideApproval() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, approve }: { id: string; approve: boolean }) => api.decideApproval(id, approve),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.approvals }),
+  })
+}
+
+export function useSetAppBlocks(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (blocks: AppBlocks) => api.setAppBlocks(id, blocks),
+    onSuccess: (saved) => qc.setQueryData(keys.appBlocks(id), saved),
+  })
+}
+
+export function useSetMcpTokenAccess() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, access }: { id: string; access: McpTokenAccess }) => api.setMcpTokenAccess(id, access),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.mcpTokens }),
+  })
+}
 export const useVariables = () => useQuery({ queryKey: keys.variables, queryFn: () => api.variables() })
 export const useVariableRequests = () =>
   useQuery({ queryKey: keys.variableRequests, queryFn: () => api.variableRequests() })
@@ -268,7 +302,7 @@ export function useDismissVariableRequest() {
 export function useCreateMcpToken() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: ({ name, preset }: { name: string; preset: McpPreset }) => api.createMcpToken(name, preset),
+    mutationFn: (input: CreateMcpTokenInput) => api.createMcpToken(input),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.mcpTokens }),
   })
 }

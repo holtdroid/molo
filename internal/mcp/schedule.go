@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"strings"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -51,6 +53,7 @@ func (s *Server) schedule(ctx context.Context, c caller, action string, in Studi
 		if err != nil {
 			return nil, err
 		}
+		list = slices.DeleteFunc(list, func(sc scheduler.Schedule) bool { return sc.Device != "" && !c.token.AllowsDevice(sc.Device) })
 		return s.jsonResult(false, map[string]any{"schedules": list}), nil
 	case "schedule.add":
 		kind, expr := scheduler.KindCron, in.Cron
@@ -69,6 +72,13 @@ func (s *Server) schedule(ctx context.Context, c caller, action string, in Studi
 		if in.Params == nil {
 			params = []byte("{}")
 		}
+		if len(c.token.Devices) > 0 {
+			d, err := s.pick(ctx, c, in.Device)
+			if err != nil {
+				return nil, err
+			}
+			in.Device = d.ID
+		}
 		sc, err := s.opts.Scheduler.Create(ctx, scheduler.CreateInput{
 			Slug: in.Slug, Kind: kind, Expr: expr, TZ: in.TZ, Params: params, Device: in.Device, Note: in.Note, By: c.name,
 		})
@@ -83,6 +93,9 @@ func (s *Server) schedule(ctx context.Context, c caller, action string, in Studi
 		id := strings.TrimSpace(in.Schedule)
 		if id == "" {
 			return nil, errors.New("schedule.remove takes schedule: the id s_…")
+		}
+		if sc, err := s.opts.Scheduler.Get(ctx, id); err == nil && sc.Device != "" && !c.token.AllowsDevice(sc.Device) {
+			return nil, fmt.Errorf("schedule %s runs on a device this token may not use", id)
 		}
 		if err := s.opts.Scheduler.Delete(ctx, id); err != nil {
 			return nil, err

@@ -1,6 +1,7 @@
 import type { MoloApi, ReminderInputs } from "./api"
 import { ApiError } from "./api"
 import { createFixtureAgents } from "./fixture-agents"
+import { allCapabilities, createFixtureSafety, tokenOptions } from "./fixture-safety"
 import { createFixtureTasks } from "./fixture-tasks"
 import { createFixtureWidgets } from "./fixture-widgets"
 import type {
@@ -657,6 +658,13 @@ const fixtureApps: DeviceApp[] = [
 
 const delay = (ms = 120) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((c) => b.includes(c))
+
+function presetOf(caps: McpToken["capabilities"]): McpToken["preset"] {
+  const match = tokenOptions.presets.find((p) => sameSet(p.capabilities, caps))
+  return match ? match.name : "custom"
+}
+
 const PHRASE = "maple orbit candle river pocket silent amber fossil cradle velvet harbor tunnel"
 
 export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi {
@@ -692,6 +700,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       name: "Claude Desktop",
       preset: "assistant",
       capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify"],
+      devices: [],
       hint: "mo_7f3a…c21e",
       createdAt: "2026-11-20T09:00:00Z",
       lastUsedAt: new Date().toISOString(),
@@ -700,9 +709,20 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       id: "t2",
       name: "CI · read-only checks",
       preset: "viewer",
-      capabilities: ["screen"],
+      capabilities: ["screen", "studio.read"],
+      devices: [],
       hint: "mo_19b0…4d7a",
       createdAt: "2026-11-28T09:00:00Z",
+    },
+    {
+      id: "t3",
+      name: "Nightly cron agent",
+      preset: "automation",
+      capabilities: ["screen", "studio.read", "skills.run", "notify"],
+      devices: ["pixel-ish"],
+      hint: "mo_a4c2…90fe",
+      createdAt: "2026-12-01T09:00:00Z",
+      expiresAt: "2027-03-01T09:00:00Z",
     },
   ]
   let variables: Variable[] = [
@@ -839,6 +859,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     ...createFixtureTasks(),
     ...createFixtureWidgets(),
     ...createFixtureAgents(),
+    ...createFixtureSafety(),
     async auth() {
       await delay(40)
       return auth
@@ -1062,23 +1083,41 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       await delay()
       return structuredClone(tokens)
     },
-    async createMcpToken(name, preset) {
+    async createMcpToken({ name, preset, capabilities, devices: allowed, expiresInDays }) {
       await delay()
       if (!name.trim()) throw new ApiError(422, "a name has 1 to 64 characters")
+      const chosen = preset && preset !== "custom" ? tokenOptions.presets.find((p) => p.name === preset) : undefined
+      const caps = capabilities ?? chosen?.capabilities ?? allCapabilities
+      if (caps.length === 0) throw new ApiError(422, "tokens: invalid: a token needs at least one capability")
+      const days = expiresInDays ?? chosen?.expiresInDays ?? 0
       const secret = `mo_fixture${Math.random().toString(36).slice(2)}secret`
       const token: McpToken = {
         id: `t${tokens.length + 1}`,
         name: name.trim(),
-        preset,
-        capabilities:
-          preset === "viewer"
-            ? ["screen", "studio.read"]
-            : ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify"],
+        preset: presetOf(caps),
+        capabilities: caps,
+        devices: allowed ?? [],
         hint: `${secret.slice(0, 7)}…${secret.slice(-4)}`,
         createdAt: new Date().toISOString(),
+        ...(days > 0 ? { expiresAt: new Date(Date.now() + days * 86_400_000).toISOString() } : {}),
       }
       tokens = [...tokens, token]
       return { token, secret }
+    },
+    async setMcpTokenAccess(id, access) {
+      await delay()
+      const t = tokens.find((x) => x.id === id)
+      if (!t) throw new ApiError(404, "tokens: no such token")
+      if (access.capabilities.length === 0)
+        throw new ApiError(422, "tokens: invalid: a token needs at least one capability")
+      const next: McpToken = {
+        ...t,
+        capabilities: access.capabilities,
+        preset: presetOf(access.capabilities),
+        devices: access.devices,
+      }
+      tokens = tokens.map((x) => (x.id === id ? next : x))
+      return structuredClone(next)
     },
     async revokeMcpToken(id) {
       await delay()

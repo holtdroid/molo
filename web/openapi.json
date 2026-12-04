@@ -459,6 +459,104 @@
         ],
         "type": "object"
       },
+      "Approval": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Approval.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "agent": {
+            "description": "the token's name, or the script's",
+            "type": "string"
+          },
+          "agentKind": {
+            "enum": [
+              "agent",
+              "script"
+            ],
+            "type": "string"
+          },
+          "askedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "decidedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "note": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "denied",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "text": {
+            "description": "what the agent wants to do, e.g. Pay 4.99 €",
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "device",
+          "agent",
+          "agentKind",
+          "text",
+          "status",
+          "askedAt",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "ApprovalDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/ApprovalDecision.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "approve": {
+            "description": "true lets the agent's next step run, false refuses it",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "approve"
+        ],
+        "type": "object"
+      },
       "ApproveScheduleInput": {
         "additionalProperties": false,
         "properties": {
@@ -533,6 +631,52 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "Blocklist": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Blocklist.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "allowed": {
+            "description": "packages the owner lets agents use although a category matches them",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "blocked": {
+            "description": "packages the owner blocked on top of the categories",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "categories": {
+            "description": "default categories that are on: banking (banks, payment and crypto wallets), passwords (password managers and authenticators), molo (Molo's own apps in the device)",
+            "items": {
+              "enum": [
+                "banking",
+                "passwords",
+                "molo"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "categories",
+          "blocked",
+          "allowed"
+        ],
         "type": "object"
       },
       "ChallengeOutputBody": {
@@ -639,16 +783,48 @@
             "readOnly": true,
             "type": "string"
           },
+          "capabilities": {
+            "description": "the token's own set instead of the preset's",
+            "items": {
+              "enum": [
+                "screen",
+                "input",
+                "studio.read",
+                "studio.write",
+                "skills.run",
+                "wallet",
+                "notify"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "devices": {
+            "description": "ids of the devices the token may use; empty is every device",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "expiresInDays": {
+            "description": "0 never expires; empty takes the preset's default",
+            "format": "int64",
+            "maximum": 3650,
+            "minimum": 0,
+            "type": "integer"
+          },
           "name": {
             "maxLength": 64,
             "minLength": 1,
             "type": "string"
           },
           "preset": {
-            "description": "assistant: look and act; viewer: look only. Defaults to assistant",
+            "description": "assistant: look and act; viewer: look only; automation: look, run scripts and notify, for cloud and cron agents, 90 days by default; custom: the capabilities given. Defaults to assistant, or custom when capabilities are given",
             "enum": [
               "assistant",
-              "viewer"
+              "viewer",
+              "automation",
+              "custom"
             ],
             "type": "string"
           }
@@ -920,6 +1096,9 @@
           "actor": {
             "$ref": "#/components/schemas/Actor"
           },
+          "approval": {
+            "type": "string"
+          },
           "at": {
             "format": "date-time",
             "type": "string"
@@ -966,7 +1145,8 @@
               "step",
               "control",
               "power",
-              "lease"
+              "lease",
+              "approval"
             ],
             "type": "string"
           }
@@ -1725,6 +1905,45 @@
         },
         "required": [
           "phrase"
+        ],
+        "type": "object"
+      },
+      "PresetInfo": {
+        "additionalProperties": false,
+        "properties": {
+          "capabilities": {
+            "items": {
+              "enum": [
+                "screen",
+                "input",
+                "studio.read",
+                "studio.write",
+                "skills.run",
+                "wallet",
+                "notify"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "expiresInDays": {
+            "description": "the default lifetime; 0 never expires",
+            "format": "int64",
+            "type": "integer"
+          },
+          "name": {
+            "enum": [
+              "assistant",
+              "automation",
+              "viewer"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "capabilities",
+          "expiresInDays"
         ],
         "type": "object"
       },
@@ -3141,13 +3360,43 @@
       "Token": {
         "additionalProperties": false,
         "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Token.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
           "capabilities": {
             "items": {
+              "enum": [
+                "screen",
+                "input",
+                "studio.read",
+                "studio.write",
+                "skills.run",
+                "wallet",
+                "notify"
+              ],
               "type": "string"
             },
             "type": "array"
           },
           "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "devices": {
+            "description": "ids of the devices the token may use; empty is every device",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "expiresAt": {
+            "description": "the token stops working then; empty never expires",
             "format": "date-time",
             "type": "string"
           },
@@ -3166,9 +3415,12 @@
             "type": "string"
           },
           "preset": {
+            "description": "custom: capabilities the owner picked that match no preset",
             "enum": [
               "assistant",
-              "viewer"
+              "viewer",
+              "automation",
+              "custom"
             ],
             "type": "string"
           }
@@ -3178,8 +3430,92 @@
           "name",
           "preset",
           "capabilities",
+          "devices",
           "hint",
           "createdAt"
+        ],
+        "type": "object"
+      },
+      "TokenAccessInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/TokenAccessInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "capabilities": {
+            "items": {
+              "enum": [
+                "screen",
+                "input",
+                "studio.read",
+                "studio.write",
+                "skills.run",
+                "wallet",
+                "notify"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "devices": {
+            "description": "ids of the devices the token may use; empty is every device",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "capabilities",
+          "devices"
+        ],
+        "type": "object"
+      },
+      "TokenOptions": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/TokenOptions.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "capabilities": {
+            "description": "every capability a token can hold",
+            "items": {
+              "enum": [
+                "screen",
+                "input",
+                "studio.read",
+                "studio.write",
+                "skills.run",
+                "wallet",
+                "notify"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "presets": {
+            "items": {
+              "$ref": "#/components/schemas/PresetInfo"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "capabilities",
+          "presets"
         ],
         "type": "object"
       },
@@ -3860,6 +4196,102 @@
         "summary": "Mark notifications read",
         "tags": [
           "notifications"
+        ]
+      }
+    },
+    "/api/v1/approvals": {
+      "get": {
+        "description": "Kept in memory: a restart drops them and agents ask again.",
+        "operationId": "listApprovals",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Approval"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Open confirmations agents and scripts asked for",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/approvals/{id}": {
+      "post": {
+        "operationId": "decideApproval",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Approval"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Approve or deny an agent's step",
+        "tags": [
+          "mcp"
         ]
       }
     },
@@ -4696,6 +5128,106 @@
           }
         ],
         "summary": "Pause, resume or stop the device's queue of agents and scripts, take the device over or release it",
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/app-blocks": {
+      "get": {
+        "operationId": "getAppBlocks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Blocklist"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Apps on the device that agents and scripts may not use",
+        "tags": [
+          "mcp"
+        ]
+      },
+      "put": {
+        "operationId": "setAppBlocks",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Blocklist"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Blocklist"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Replace the device's block list for agents",
         "tags": [
           "mcp"
         ]
@@ -5977,6 +6509,41 @@
         ]
       }
     },
+    "/api/v1/mcp/token-options": {
+      "get": {
+        "operationId": "mcpTokenOptions",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenOptions"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
     "/api/v1/mcp/tokens": {
       "get": {
         "operationId": "listMcpTokens",
@@ -6157,6 +6724,62 @@
             "session": []
           }
         ],
+        "tags": [
+          "mcp"
+        ]
+      }
+    },
+    "/api/v1/mcp/tokens/{id}/access": {
+      "put": {
+        "operationId": "setMcpTokenAccess",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TokenAccessInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Token"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Change a token's capabilities and devices; needs a recent sign-in",
         "tags": [
           "mcp"
         ]

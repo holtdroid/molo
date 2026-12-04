@@ -140,6 +140,11 @@ func (s *Server) registerDevices(api huma.API) {
 			s.countOnline(ctx, before)
 			s.opts.Activity.Forget(in.ID)
 			s.opts.Leases.Forget(in.ID)
+			if s.opts.AppBlocks != nil {
+				if err := s.opts.AppBlocks.Forget(ctx, in.ID); err != nil {
+					s.opts.Logger.Warn("app block list not deleted", "device", in.ID, "err", err)
+				}
+			}
 			s.count(ctx, "devices.deleted", 1)
 			s.RecordGauges(ctx)
 			return nil, nil

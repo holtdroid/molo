@@ -14,6 +14,8 @@ import {
   useUpdateDevice,
 } from "@/api/queries"
 import { AgentFeed } from "@/components/agent-feed"
+import { AppBlocksPanel } from "@/components/app-blocks"
+import { OwnerApprovals } from "@/components/approvals"
 import { AppsTab } from "@/components/apps-tab"
 import { DeviceStage, type ControlMode } from "@/components/device-screen"
 import { SnapshotsTab } from "@/components/snapshots-tab"
@@ -136,6 +138,7 @@ function AgentTab({ device }: { device: Device }) {
         <h3 className="m-0 text-[17px] font-semibold">{task ?? "Agent activity"}</h3>
         <Muted>{agent ? `by ${agent}` : "What MCP agents and scripts do here shows up live."}</Muted>
       </div>
+      <OwnerApprovals deviceId={device.id} />
       <QueueStrip device={device} />
       {notes.length === 0 ? (
         <Muted className="text-[15px]">No agent has acted on this device since the server started.</Muted>
@@ -146,6 +149,7 @@ function AgentTab({ device }: { device: Device }) {
         One executor drives the device at a time: you, then agents, then scripts. Pause and take over survive a restart;
         the activity feed does not.
       </Muted>
+      <AppBlocksPanel device={device} />
     </div>
   )
 }

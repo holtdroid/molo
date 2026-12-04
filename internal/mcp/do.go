@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"regexp"
 	"slices"
@@ -17,6 +18,8 @@ import (
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/appblock"
+	"github.com/holtdroid/molo/internal/approvals"
 	"github.com/holtdroid/molo/internal/apps"
 	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/lease"
@@ -34,7 +37,7 @@ const (
 	defaultSwipeMS = 300
 )
 
-var verbs = []string{"tap", "long_press", "swipe", "type", "key", "back", "home", "recents", "launch", "open_url", "wait_for"}
+var verbs = []string{"tap", "long_press", "swipe", "type", "key", "back", "home", "recents", "launch", "open_url", "wait_for", "confirm"}
 
 var aliases = map[string]string{"open": "open", "wait": "wait_for"}
 
@@ -210,6 +213,10 @@ func parseStep(m map[string]any) (step, error) {
 			return st, fmt.Errorf("key %q", str(v))
 		}
 	case "back", "home", "recents":
+	case "confirm":
+		if st.text, err = parseConfirm(v); err != nil {
+			return st, err
+		}
 	case "launch":
 		st.text = str(v)
 		if apps.Valid(st.text) != nil {
@@ -327,17 +334,22 @@ type run struct {
 	tree     *contract.UIHierarchy
 	deadline time.Time
 	gate     func() error
+	blocks   appblock.Blocklist
+	approval *approvals.Approval
+	digest   string
 }
 
 type halt struct {
 	status, hint string
 	err          *lease.Error
+	extra        map[string]any
 }
 
 func (h *halt) Error() string { return h.status }
 
 func (h *halt) fill(out map[string]any) {
 	out["status"], out["hint"] = h.status, h.hint
+	maps.Copy(out, h.extra)
 	if h.err == nil {
 		return
 	}
@@ -424,6 +436,30 @@ func (r *run) resolve(ctx context.Context, t target, timeout time.Duration) (Tar
 	}
 }
 
+// guard refuses a step while a blocked app is in the foreground; going home
+// and confirming stay possible, and launching a blocked app is refused.
+func (r *run) guard(ctx context.Context, st step) error {
+	if r.blocks.Empty() {
+		return nil
+	}
+	switch {
+	case st.verb == "home", st.verb == "confirm", st.verb == "wait_for" && len(st.target.sels) == 0:
+		return nil
+	case st.verb == "launch":
+		if why := r.blocks.Match(st.text); why != "" {
+			return appBlocked(st.text, why)
+		}
+	}
+	h, err := r.ui(ctx)
+	if err != nil {
+		return fmt.Errorf("reading the foreground app: %w", err)
+	}
+	if pkg, why := blockedApp(r.blocks, h); why != "" {
+		return appBlocked(pkg, why)
+	}
+	return nil
+}
+
 func (r *run) screenSize(ctx context.Context) (int, int, error) {
 	h, err := r.ui(ctx)
 	if err != nil {
@@ -449,17 +485,22 @@ func (r *run) screenSize(ctx context.Context) (int, int, error) {
 }
 
 func (r *run) exec(ctx context.Context, st step, ev *activity.Step) error {
+	if err := r.guard(ctx, st); err != nil {
+		return err
+	}
 	timeout := cmp.Or(st.timeout, resolveTimeout)
 	tapAt := func(t Target) {
 		ev.At = []int{t.X, t.Y}
 		ev.Bounds = t.Bounds()
 	}
 	defer func() {
-		if st.verb != "wait_for" {
+		if st.verb != "wait_for" && st.verb != "confirm" {
 			r.tree = nil
 		}
 	}()
 	switch st.verb {
+	case "confirm":
+		return r.confirm(ctx, ev.Index, st, ev)
 	case "tap", "long_press":
 		t, err := r.resolve(ctx, st.target, timeout)
 		if err != nil {
@@ -615,7 +656,7 @@ func (s *Server) do(ctx context.Context, c caller, in DoInput) *sdk.CallToolResu
 		s.audit(c, "molo_do", "", "", start, errors.New("rate limited"))
 		return s.rateLimited(wait)
 	}
-	d, err := s.pick(ctx, in.Device)
+	d, err := s.pick(ctx, c, in.Device)
 	if err != nil {
 		s.audit(c, "molo_do", "", "", start, err)
 		return errorResult(err.Error())
@@ -626,7 +667,15 @@ func (s *Server) do(ctx context.Context, c caller, in DoInput) *sdk.CallToolResu
 }
 
 func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInput, steps []step, observe string, start time.Time) (*sdk.CallToolResult, error) {
-	r := &run{s: s, c: c, dev: d, task: s.banner(ctx, in.Task)}
+	r := &run{s: s, c: c, dev: d, task: s.banner(ctx, in.Task), digest: callDigest(c.token.ID, d.ID, in.Steps)}
+	from := 1
+	if strings.TrimSpace(in.Approval) != "" {
+		a, err := s.resume(c, d.ID, in.Approval, r.digest)
+		if err != nil {
+			return errorResult(err.Error()), err
+		}
+		r.approval, from = &a, a.Step
+	}
 	budget := start.Add(s.opts.Budget)
 	stepsEnd := budget
 	if observe != "none" {
@@ -640,7 +689,10 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 	call := s.opts.Activity.Publish(activity.Event{
 		Device: d.ID, Actor: actor, Type: activity.TypeCall, Tool: "molo_do", Task: r.task, Note: note, Status: activity.StatusRunning,
 	})
-	out := map[string]any{"ok": false, "completed": 0, "device": d.ID, "activityId": call.ID}
+	out := map[string]any{"ok": false, "completed": from - 1, "device": d.ID, "activityId": call.ID}
+	if r.approval != nil {
+		out["resumedAt"] = from
+	}
 	finish := func(status activity.Status, errText string, extra string) (*sdk.CallToolResult, error) {
 		s.opts.Activity.Publish(activity.Event{
 			Device: d.ID, Actor: actor, Type: activity.TypeCall, Tool: "molo_do", Task: r.task, Status: status,
@@ -650,8 +702,27 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 		if errText != "" {
 			err = errors.New(errText)
 		}
-		return s.jsonResult(status != activity.StatusOK, out, extra), err
+		if out["status"] == CodeAwaiting {
+			delete(out, "failedStep")
+		}
+		res := s.jsonResult(status != activity.StatusOK, out, extra)
+		if out["status"] == CodeAwaiting {
+			res.IsError = false
+		}
+		return res, err
 	}
+	if r.approval != nil {
+		if h := decided(*r.approval); h != nil {
+			h.fill(out)
+			return finish(activity.StatusFailed, h.status, "")
+		}
+	}
+	blocks, err := s.blockList(ctx, d.ID)
+	if err != nil {
+		out["error"] = "reading the block list: " + err.Error()
+		return finish(activity.StatusFailed, "reading the block list failed", "")
+	}
+	r.blocks = blocks
 	if held := lease.From(parent); held != nil {
 		r.gate = held.Held
 	} else {
@@ -708,9 +779,15 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 			out["error"] = "reading the screen: " + err.Error()
 			return finish(activity.StatusFailed, "reading the screen failed", "")
 		}
+		if _, why := blockedApp(r.blocks, before); why != "" {
+			before = contract.UIHierarchy{}
+		}
 	}
 	var failure error
 	for i, st := range steps {
+		if i+1 < from {
+			continue
+		}
 		if h := r.halted(); h != nil {
 			failure = h
 			out["failedStep"] = i + 1
@@ -753,12 +830,14 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 		out["ok"] = true
 	}
 	observed := ""
-	if observe != "none" {
+	if observe != "none" && (h == nil || h.status != CodeAwaiting) {
 		r.tree = nil
 		octx, ocancel := context.WithDeadline(context.WithoutCancel(parent), earliest(s.opts.Now().Add(10*time.Second), budget))
 		after, err := r.ui(octx)
 		ocancel()
-		if err == nil {
+		if pkg, why := blockedApp(r.blocks, after); err == nil && why != "" {
+			observed = blockedText(pkg)
+		} else if err == nil {
 			formatted := mcpfmt.FormatUI(after, "", 0)
 			if observe == "diff" {
 				observed = mcpfmt.DiffUI(mcpfmt.FormatUI(before, "", 0), formatted)
@@ -781,7 +860,7 @@ func statusOf(h *halt) activity.Status {
 	switch h.status {
 	case lease.CodeStopped:
 		return activity.StatusStopped
-	case lease.CodeBusy:
+	case lease.CodeBusy, CodeAppBlocked, CodeDenied, "rate_limited":
 		return activity.StatusFailed
 	}
 	return activity.StatusPaused
@@ -800,7 +879,7 @@ func selectorOf(st step) string {
 		return st.from.String() + " -> " + st.to.String()
 	case st.target.point != nil || len(st.target.sels) > 0:
 		return st.target.String()
-	case st.verb == "launch", st.verb == "open_url", st.verb == "key":
+	case st.verb == "launch", st.verb == "open_url", st.verb == "key", st.verb == "confirm":
 		return st.text
 	case st.dir != "":
 		return st.dir

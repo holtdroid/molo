@@ -124,6 +124,43 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/approvals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Open confirmations agents and scripts asked for
+         * @description Kept in memory: a restart drops them and agents ask again.
+         */
+        get: operations["listApprovals"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/approvals/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Approve or deny an agent's step */
+        post: operations["decideApproval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth": {
         parameters: {
             query?: never;
@@ -355,6 +392,24 @@ export interface paths {
         put?: never;
         /** Pause, resume or stop the device's queue of agents and scripts, take the device over or release it */
         post: operations["setAgentControl"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/app-blocks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Apps on the device that agents and scripts may not use */
+        get: operations["getAppBlocks"];
+        /** Replace the device's block list for agents */
+        put: operations["setAppBlocks"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -721,6 +776,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/mcp/token-options": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["mcpTokenOptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp/tokens": {
         parameters: {
             query?: never;
@@ -783,6 +854,23 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revokeMcpToken"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/mcp/tokens/{id}/access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Change a token's capabilities and devices; needs a recent sign-in */
+        put: operations["setMcpTokenAccess"];
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1374,6 +1462,43 @@ export interface components {
             /** Format: int64 */
             versionCode?: number;
         };
+        Approval: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Approval.json
+             */
+            readonly $schema?: string;
+            /** @description the token's name, or the script's */
+            agent: string;
+            /** @enum {string} */
+            agentKind: "agent" | "script";
+            /** Format: date-time */
+            askedAt: string;
+            /** Format: date-time */
+            decidedAt?: string;
+            device: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            note?: string;
+            /** @enum {string} */
+            status: "pending" | "approved" | "denied" | "expired";
+            task?: string;
+            /** @description what the agent wants to do, e.g. Pay 4.99 € */
+            text: string;
+            token?: string;
+        };
+        ApprovalDecision: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/ApprovalDecision.json
+             */
+            readonly $schema?: string;
+            /** @description true lets the agent's next step run, false refuses it */
+            approve: boolean;
+        };
         ApproveScheduleInput: {
             /**
              * Format: uri
@@ -1406,6 +1531,20 @@ export interface components {
              */
             readonly $schema?: string;
             token?: string;
+        };
+        Blocklist: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Blocklist.json
+             */
+            readonly $schema?: string;
+            /** @description packages the owner lets agents use although a category matches them */
+            allowed: string[];
+            /** @description packages the owner blocked on top of the categories */
+            blocked: string[];
+            /** @description default categories that are on: banking (banks, payment and crypto wallets), passwords (password managers and authenticators), molo (Molo's own apps in the device) */
+            categories: ("banking" | "passwords" | "molo")[];
         };
         ChallengeOutputBody: {
             /**
@@ -1450,12 +1589,21 @@ export interface components {
              * @example https://example.com/api/schemas/CreateTokenInput.json
              */
             readonly $schema?: string;
+            /** @description the token's own set instead of the preset's */
+            capabilities?: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify")[];
+            /** @description ids of the devices the token may use; empty is every device */
+            devices?: string[];
+            /**
+             * Format: int64
+             * @description 0 never expires; empty takes the preset's default
+             */
+            expiresInDays?: number;
             name: string;
             /**
-             * @description assistant: look and act; viewer: look only. Defaults to assistant
+             * @description assistant: look and act; viewer: look only; automation: look, run scripts and notify, for cloud and cron agents, 90 days by default; custom: the capabilities given. Defaults to assistant, or custom when capabilities are given
              * @enum {string}
              */
-            preset?: "assistant" | "viewer";
+            preset?: "assistant" | "viewer" | "automation" | "custom";
         };
         CreatedToken: {
             /**
@@ -1578,6 +1726,7 @@ export interface components {
         Event: {
             action?: string;
             actor: components["schemas"]["Actor"];
+            approval?: string;
             /** Format: date-time */
             at: string;
             device: string;
@@ -1593,7 +1742,7 @@ export interface components {
             task?: string;
             tool?: string;
             /** @enum {string} */
-            type: "call" | "step" | "control" | "power" | "lease";
+            type: "call" | "step" | "control" | "power" | "lease" | "approval";
         };
         FinishPasskeyLoginRequest: {
             /**
@@ -1877,6 +2026,16 @@ export interface components {
             readonly $schema?: string;
             /** @description 12-word recovery phrase; looks like a wallet phrase but isn't one */
             phrase: string;
+        };
+        PresetInfo: {
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify")[];
+            /**
+             * Format: int64
+             * @description the default lifetime; 0 never expires
+             */
+            expiresInDays: number;
+            /** @enum {string} */
+            name: "assistant" | "automation" | "viewer";
         };
         Prompt: {
             /** Format: date-time */
@@ -2430,17 +2589,55 @@ export interface components {
             task: components["schemas"]["Task"];
         };
         Token: {
-            capabilities: string[];
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Token.json
+             */
+            readonly $schema?: string;
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify")[];
             /** Format: date-time */
             createdAt: string;
+            /** @description ids of the devices the token may use; empty is every device */
+            devices: string[];
+            /**
+             * Format: date-time
+             * @description the token stops working then; empty never expires
+             */
+            expiresAt?: string;
             /** @description the secret's first and last characters */
             hint: string;
             id: string;
             /** Format: date-time */
             lastUsedAt?: string;
             name: string;
-            /** @enum {string} */
-            preset: "assistant" | "viewer";
+            /**
+             * @description custom: capabilities the owner picked that match no preset
+             * @enum {string}
+             */
+            preset: "assistant" | "viewer" | "automation" | "custom";
+        };
+        TokenAccessInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TokenAccessInput.json
+             */
+            readonly $schema?: string;
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify")[];
+            /** @description ids of the devices the token may use; empty is every device */
+            devices: string[];
+        };
+        TokenOptions: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TokenOptions.json
+             */
+            readonly $schema?: string;
+            /** @description every capability a token can hold */
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify")[];
+            presets: components["schemas"]["PresetInfo"][];
         };
         UpdateDeviceRequest: {
             /**
@@ -2820,6 +3017,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationsChanged"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listApprovals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    decideApproval: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApprovalDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Approval"];
                 };
             };
             /** @description Error */
@@ -3405,6 +3666,72 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AgentControl"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAppBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Blocklist"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setAppBlocks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["Blocklist"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Blocklist"];
                 };
             };
             /** @description Error */
@@ -4273,6 +4600,35 @@ export interface operations {
             };
         };
     };
+    mcpTokenOptions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TokenOptions"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     listMcpTokens: {
         parameters: {
             query?: never;
@@ -4408,6 +4764,41 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setMcpTokenAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TokenAccessInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Token"];
+                };
             };
             /** @description Error */
             default: {

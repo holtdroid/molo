@@ -28,9 +28,12 @@ var topics = []topic{
                                     read only inside an image node or a region; PDF417 is not read. Rate-limited like screen
   images                          → {images: [{ref?, class, id?, desc?, bounds}]}: ImageView-like nodes and large empty leaves, largest first
   state                           → screen size and rotation, dark mode, battery, wifi, volume, lease {holder?, active, queue, paused, stopped}
-  apps    {find?}                 → {apps: [{package, versionCode}]}: apps the owner installed, no system apps
+  apps    {find?}                 → {apps: [{package, versionCode, blocked?}]}: apps the owner installed, no system apps
   activity {limit?=30}            → what agents and the owner did on the device recently
-device is an id or a name; omit it when there is one device. ui, screen, codes, images, state and apps wake a sleeping device first (up to ~45 s).`},
+device is an id or a name; omit it when there is one device. ui, screen, codes, images, state and apps wake a sleeping device first (up to ~45 s).
+The owner keeps agents out of some apps (banking, password managers, Molo's own, and apps they pick). While one of them is in
+the foreground, ui, screen, codes and images answer {status: "app_blocked", app, reason} instead of the screen.
+A token may be limited to some devices: devices lists only those, and others are "no such device".`},
 	{"steps", tokens.CapInput, `molo_do {device?, task?, note?, steps: [...], observe?=diff|tree|none, timeoutMs?=30000 (≤50000), waitMs?=10000 (≤30000)}
 Each step has one verb key plus options; every step takes note?, optional? (a failure does not stop the batch), timeoutMs?.
   {"tap": T, "count"?: 1..3, "holdMs"?: ms|true}
@@ -43,6 +46,8 @@ Each step has one verb key plus options; every step takes note?, optional? (a fa
   {"launch": "com.example.app"}                  starts the app's launcher activity
   {"open_url": "https://example.com/path"}       deep links too; "open" takes a package or a URL
   {"wait_for": T, "gone"?: false, "timeoutMs"?: 10000}   or {"wait_for": {"ms": 500}} (≤10000)
+  {"confirm": "Pay 4.99 €"}                      asks the owner before the next step (≤120 chars): put it before a payment,
+                                                 purchase, transfer, sending a message, deleting an account or data, a password change
 T is a target: a selector string, a list of fallback selectors, [x, y] or {"x", "y"} in device pixels.
 Selectors wait up to 5 s for their element (timeoutMs per step changes it).
 Result: {ok, completed, failedStep?, error?, hint?, status?, device, activityId} and the observed screen
@@ -50,7 +55,12 @@ Result: {ok, completed, failedStep?, error?, hint?, status?, device, activityId}
 then MCP agents, then script runs. A batch waits up to waitMs in the device's queue and keeps the device for 120 s
 after it ends so that scripts do not slip in between your calls. status device_busy {holder, position, retryAfterMs}:
 call again after retryAfterMs. paused_by_owner, preempted_by_owner (the owner took over) or stopped_by_owner:
-stop and wait for the owner. A sleeping device is woken first; status "starting" means call again.`},
+stop and wait for the owner. A sleeping device is woken first; status "starting" means call again.
+confirm: the owner approves or denies it in the panel. The batch waits up to 20 s; without an answer it returns
+status awaiting_owner {approval: "ap_…", completed}: call molo_do again with the same device and steps plus
+approval, and it continues from the confirm step (approved) or ends with denied_by_owner (denied, or no answer
+within 10 minutes). Never retry a denied step another way. At most 5 requests in 10 minutes.
+status app_blocked {app, reason}: a blocked app is in the foreground (molo_help look); only home and confirm run.`},
 	{"selectors", tokens.CapInput, `Selectors (native UI tree):
   e12                 a ref from the last molo_look ui (positions in the current tree: look again after the screen changes)
   Sign in | text=Sign in   exact text, then case-insensitive, then content description
@@ -94,7 +104,8 @@ A script is a folder of .ts files; main.ts exports meta and run:
     })
   }
 API: log(...), sleep(ms), step({why, done?, act, verify?}), params, device.look(action, opts?) (ui|state|apps|activity →
-string), device.do(steps, {observe?, timeoutMs?, note?}) (molo_do steps; rejects when a step fails),
+string), device.do(steps, {observe?, timeoutMs?, note?}) (molo_do steps; rejects when a step fails; a confirm step waits
+up to 10 minutes for the owner and rejects with denied_by_owner),
 stage(slug, params?) (runs another saved script on the same device and returns its result; slug is a string literal; at most
 3 deep, no cycles), notify({title, body?, level?, actions?}), vars.get(name) (a plain variable or undefined), secret(name) and login.totp(entry) (handles: {type: secret("PIN")} types
 the value; the script never sees it), login.fill(entry, {username?: sel, password?: sel, submit?}), login.info(entry).
@@ -184,7 +195,11 @@ func help(tok tokens.Token, name string, scriptsOn, tasksOn, widgetsOn bool) (st
 	if name == "" || name == "catalog" {
 		var b strings.Builder
 		b.WriteString("Molo MCP for token ")
-		fmt.Fprintf(&b, "%q (preset %s, capabilities %s).\nTools:\n  molo_help {topic?}: this catalog; topics: ", tok.Name, tok.Preset, joinCaps(tok.Capabilities))
+		scope := "every device"
+		if len(tok.Devices) > 0 {
+			scope = fmt.Sprintf("%d device(s) the owner picked", len(tok.Devices))
+		}
+		fmt.Fprintf(&b, "%q (preset %s, capabilities %s, %s).\nTools:\n  molo_help {topic?}: this catalog; topics: ", tok.Name, tok.Preset, joinCaps(tok.Capabilities), scope)
 		var names []string
 		for _, t := range topics {
 			if allowed(t) {

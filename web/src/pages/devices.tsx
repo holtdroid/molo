@@ -15,6 +15,7 @@ import {
 } from "@/api/queries"
 import { icon, Meter, Mono, Muted, PageHeader, Panel, Pill, QueryView, SectionLabel, tap } from "@/components/kit"
 import { Molo } from "@/components/molo"
+import { OwnerApprovals } from "@/components/approvals"
 import { OwnerPrompts } from "@/components/card-actions"
 import { NewDeviceForm } from "@/components/new-device"
 import { SupportCardSlot } from "@/components/support-card"
@@ -401,6 +402,7 @@ export function DevicesPage() {
         </QueryView>
         <SupportCardSlot page="devices" busy={busy} />
       </section>
+      <OwnerApprovals />
       <OwnerPrompts />
       <WidgetsArea />
       {fixtures && (

@@ -21,6 +21,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/approvals"
 	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/tasks"
@@ -85,6 +86,11 @@ type Options struct {
 	Widgets     *widgets.Store
 	Scheduler   Scheduler
 	Notify      Notifier
+	Approvals   *approvals.Store
+	Blocks      Blocks
+	// ApprovalWait is how long a molo_do confirm step waits for the owner
+	// before it answers awaiting_owner; zero is 20 s.
+	ApprovalWait time.Duration
 }
 
 type Server struct {
@@ -97,6 +103,7 @@ type Server struct {
 type limits struct {
 	calls *rate.Limiter
 	shots *rate.Limiter
+	asks  *rate.Limiter
 }
 
 func New(opts Options) *Server {
@@ -109,6 +116,7 @@ func New(opts Options) *Server {
 	opts.WakeTimeout = cmp.Or(opts.WakeTimeout, 45*time.Second)
 	opts.Budget = cmp.Or(opts.Budget, 50*time.Second)
 	opts.Poll = cmp.Or(opts.Poll, 250*time.Millisecond)
+	opts.ApprovalWait = cmp.Or(opts.ApprovalWait, approvalWait)
 	if opts.Leases == nil {
 		opts.Leases = lease.New(lease.Options{Now: opts.Now, Logger: opts.Logger})
 	}
@@ -196,6 +204,7 @@ type DoInput struct {
 	Observe   string           `json:"observe,omitempty" jsonschema:"diff (default) | tree | none"`
 	TimeoutMS int              `json:"timeoutMs,omitempty" jsonschema:"whole batch, default 30000, at most 50000"`
 	WaitMS    int              `json:"waitMs,omitempty" jsonschema:"how long to wait in the device's queue while another executor holds it, default 10000, at most 30000"`
+	Approval  string           `json:"approval,omitempty" jsonschema:"ap_… from an awaiting_owner answer: repeat the same device and steps with it and the batch continues from its confirm step"`
 }
 
 func (s *Server) server(c caller) *sdk.Server {
@@ -257,7 +266,7 @@ func (s *Server) masked(res *sdk.CallToolResult) *sdk.CallToolResult {
 	return res
 }
 
-var unlimited = &limits{calls: rate.NewLimiter(rate.Inf, 0), shots: rate.NewLimiter(rate.Inf, 0)}
+var unlimited = &limits{calls: rate.NewLimiter(rate.Inf, 0), shots: rate.NewLimiter(rate.Inf, 0), asks: rate.NewLimiter(rate.Inf, 0)}
 
 // limiter is the caller's token's; scripts are bounded by their run's own
 // call limit instead.
@@ -273,6 +282,7 @@ func (s *Server) limiter(c caller) *limits {
 		l = &limits{
 			calls: rate.NewLimiter(rate.Limit(callsPerMinute)/60, callsPerMinute/2),
 			shots: rate.NewLimiter(rate.Limit(shotsPerMinute)/60, 10),
+			asks:  rate.NewLimiter(rate.Every(10*time.Minute/asksPer10Min), asksPer10Min),
 		}
 		s.limits[token] = l
 	}
@@ -318,9 +328,26 @@ func (s *Server) audit(c caller, tool, action, device string, start time.Time, e
 
 var ErrNoDevice = errors.New("no such device")
 
-// pick finds the device by id or name; empty is the only device.
-func (s *Server) pick(ctx context.Context, ref string) (devices.Device, error) {
+// visible lists the devices the caller's token may use; scripts see every
+// device, since their run's device was checked when it started.
+func (s *Server) visible(ctx context.Context, c caller) ([]devices.Device, error) {
 	list, err := s.opts.Devices.List(ctx)
+	if err != nil || c.script {
+		return list, err
+	}
+	out := list[:0:0]
+	for _, d := range list {
+		if c.token.AllowsDevice(d.ID) {
+			out = append(out, d)
+		}
+	}
+	return out, nil
+}
+
+// pick finds the device by id or name among those the caller may use;
+// empty is the only one.
+func (s *Server) pick(ctx context.Context, c caller, ref string) (devices.Device, error) {
+	list, err := s.visible(ctx, c)
 	if err != nil {
 		return devices.Device{}, err
 	}
@@ -346,7 +373,7 @@ func (s *Server) pick(ctx context.Context, ref string) (devices.Device, error) {
 
 func names(list []devices.Device) string {
 	if len(list) == 0 {
-		return "the owner has no devices yet"
+		return "no devices for this token"
 	}
 	var out []string
 	for _, d := range list {
