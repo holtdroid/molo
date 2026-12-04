@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import { defaultDeviceName, modeHint, modeLabel, slotsLine, versionLabel } from "@/lib/device"
 import { errorMessage } from "@/lib/errors"
 import { cn } from "@/lib/utils"
@@ -29,7 +30,9 @@ export function NewDeviceForm({
   const [name, setName] = useState<string | null>(null)
   const [mode, setMode] = useState<DeviceMode>("on-demand")
   const [version, setVersion] = useState<string | null>(null)
+  const [economyChoice, setEconomy] = useState<boolean | null>(null)
   const info = settings?.devices
+  const economy = economyChoice ?? info?.constrained ?? false
   const versions = info?.versions ?? []
   const chosen = version ?? info?.defaultVersion ?? ""
   const value = name ?? defaultDeviceName(existing)
@@ -46,7 +49,7 @@ export function NewDeviceForm({
       onSubmit={(e) => {
         e.preventDefault()
         create.mutate(
-          { name: value.trim(), mode, android: versions.length > 1 && chosen ? chosen : undefined },
+          { name: value.trim(), mode, android: versions.length > 1 && chosen ? chosen : undefined, economy },
           { onSuccess: (d) => void navigate({ to: "/devices/$deviceId", params: { deviceId: d.id } }) },
         )
       }}
@@ -100,6 +103,19 @@ export function NewDeviceForm({
           </Select>
         </div>
       )}
+      <div className="flex items-start gap-3">
+        <Switch id={`${id}-economy`} checked={economy} onCheckedChange={setEconomy} className="mt-0.5" />
+        <Label
+          htmlFor={`${id}-economy`}
+          className="flex min-w-0 cursor-pointer flex-col items-start gap-0.5 font-normal"
+        >
+          <span className="font-semibold">Economy mode</span>
+          <span className="text-[13px] text-muted-foreground">
+            1.5 GB of memory and no system animations.
+            {info?.constrained && ` Recommended here: ${info.constrainedReason}.`}
+          </span>
+        </Label>
+      </div>
       {info && <Muted>{slotsLine(info)}. A running device holds one slot.</Muted>}
       {unavailable && (
         <Muted role="alert" className="text-warn">

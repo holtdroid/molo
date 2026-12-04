@@ -58,7 +58,7 @@ func (s *Server) registerDevices(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "updateDevice", Method: http.MethodPatch, Path: "/api/v1/devices/{id}", Tags: tags, Security: signedIn,
-		Summary: "Rename a device or change its idle timeout or screen-off",
+		Summary: "Rename a device or change its idle timeout, screen-off or economy mode",
 	},
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id"`
@@ -66,13 +66,14 @@ func (s *Server) registerDevices(api huma.API) {
 				Name        string `json:"name,omitempty" minLength:"1" maxLength:"64"`
 				IdleTimeout *int64 `json:"idleTimeout,omitempty" minimum:"0" maximum:"86400" doc:"on-demand only: seconds without use before the server puts the device to sleep; 0 never, otherwise at least 60"`
 				ScreenOff   *bool  `json:"screenOff,omitempty" doc:"turn the screen off 30 s after the last viewer leaves"`
+				Economy     *bool  `json:"economy,omitempty" doc:"a 1.5 GiB memory limit from the next start and Android's animations off"`
 			}
 		},
 		) (*deviceOutput, error) {
 			return s.device(ctx, func() (devices.Device, error) {
 				var d devices.Device
 				var err error
-				if in.Body.Name == "" && in.Body.IdleTimeout == nil && in.Body.ScreenOff == nil {
+				if in.Body.Name == "" && in.Body.IdleTimeout == nil && in.Body.ScreenOff == nil && in.Body.Economy == nil {
 					return d, fmt.Errorf("%w: nothing to change", devices.ErrInvalid)
 				}
 				if in.Body.IdleTimeout != nil {
@@ -82,6 +83,11 @@ func (s *Server) registerDevices(api huma.API) {
 				}
 				if in.Body.ScreenOff != nil {
 					if d, err = s.opts.Devices.SetScreenOff(ctx, in.ID, *in.Body.ScreenOff); err != nil {
+						return d, err
+					}
+				}
+				if in.Body.Economy != nil {
+					if d, err = s.opts.Devices.SetEconomy(ctx, in.ID, *in.Body.Economy); err != nil {
 						return d, err
 					}
 				}

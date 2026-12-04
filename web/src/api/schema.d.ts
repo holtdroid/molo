@@ -357,7 +357,7 @@ export interface paths {
         delete: operations["deleteDevice"];
         options?: never;
         head?: never;
-        /** Rename a device or change its idle timeout or screen-off */
+        /** Rename a device or change its idle timeout, screen-off or economy mode */
         patch: operations["updateDevice"];
         trace?: never;
     };
@@ -1833,6 +1833,8 @@ export interface components {
             busy?: "snapshot" | "restore" | "export" | "import";
             /** Format: date-time */
             createdAt: string;
+            /** @description economy mode: a 1.5 GiB memory limit from the next start and Android's animations off */
+            economy: boolean;
             id: string;
             /**
              * Format: int64
@@ -2010,6 +2012,9 @@ export interface components {
             skipped: components["schemas"]["SkippedLine"][];
         };
         Info: {
+            /** @description the server is small for full-size devices, so new devices default to economy mode */
+            constrained: boolean;
+            constrainedReason?: string;
             /** @description what a new device runs when it names no version */
             defaultVersion?: string;
             slots: components["schemas"]["Slots"];
@@ -2691,6 +2696,8 @@ export interface components {
             readonly $schema?: string;
             /** @description one of the versions in GET /api/v1/settings; empty takes the server's default */
             android?: string;
+            /** @description a 1.5 GiB memory limit and no animations; empty turns it on when the server is constrained (GET /api/v1/settings) */
+            economy?: boolean;
             /**
              * @description defaults to always-on
              * @enum {string}
@@ -2965,6 +2972,8 @@ export interface components {
              * @example https://example.com/api/schemas/UpdateDeviceRequest.json
              */
             readonly $schema?: string;
+            /** @description a 1.5 GiB memory limit from the next start and Android's animations off */
+            economy?: boolean;
             /**
              * Format: int64
              * @description on-demand only: seconds without use before the server puts the device to sleep; 0 never, otherwise at least 60

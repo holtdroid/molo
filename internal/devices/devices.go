@@ -77,6 +77,7 @@ type Device struct {
 	Retry     *Retry     `json:"retry,omitempty" doc:"an always-on device that keeps failing to start: the server retries it with a growing pause"`
 	Busy      Busy       `json:"busy,omitempty" enum:"snapshot,restore,export,import" doc:"a snapshot is being taken, restored, downloaded or uploaded: the device can't be woken, put to sleep or deleted until it ends"`
 	ScreenOff bool       `json:"screenOff" doc:"the server turns the screen off 30 s after the last viewer leaves and turns it on before agent calls that need it"`
+	Economy   bool       `json:"economy" doc:"economy mode: a 1.5 GiB memory limit from the next start and Android's animations off"`
 	Snapshots []Snapshot `json:"snapshots" nullable:"false" doc:"oldest first"`
 }
 
@@ -90,6 +91,7 @@ type Spec struct {
 	Name    string `json:"name" minLength:"1" maxLength:"64"`
 	Mode    Mode   `json:"mode,omitempty" enum:"always-on,on-demand" doc:"defaults to always-on"`
 	Android string `json:"android,omitempty" doc:"one of the versions in GET /api/v1/settings; empty takes the server's default"`
+	Economy *bool  `json:"economy,omitempty" doc:"a 1.5 GiB memory limit and no animations; empty turns it on when the server is constrained (GET /api/v1/settings)"`
 }
 
 func normalizeName(name string) (string, error) {
@@ -140,19 +142,23 @@ type Options struct {
 	ScreenOff func(ctx context.Context, agentURL string) error
 	// ScreenAfter times the screen-off; nil is time.After.
 	ScreenAfter func(time.Duration) <-chan time.Time
+	// UpdateDevice changes the settings of the agent at agentURL; nil calls
+	// the agent.
+	UpdateDevice func(ctx context.Context, agentURL string, in contract.DeviceSettings) (contract.DeviceState, error)
 }
 
 // Client manages the owner's devices on a provider's /v1/devices.
 type Client struct {
-	p       *contract.ProviderClient
-	opts    Options
-	mu      sync.Mutex
-	locks   map[string]*sync.Mutex
-	agents  map[string]agentEntry
-	retries map[string]*retryState
-	uses    map[string]*use
-	busy    map[string]Busy
-	screens map[string]*screen
+	p        *contract.ProviderClient
+	opts     Options
+	mu       sync.Mutex
+	locks    map[string]*sync.Mutex
+	agents   map[string]agentEntry
+	retries  map[string]*retryState
+	uses     map[string]*use
+	busy     map[string]Busy
+	screens  map[string]*screen
+	animated map[string]time.Time
 }
 
 type intent struct {
@@ -198,10 +204,15 @@ func New(p *contract.ProviderClient, opts Options) *Client {
 	if opts.ScreenAfter == nil {
 		opts.ScreenAfter = time.After
 	}
+	if opts.UpdateDevice == nil {
+		opts.UpdateDevice = func(ctx context.Context, agentURL string, in contract.DeviceSettings) (contract.DeviceState, error) {
+			return contract.NewAgentClient(agentURL, nil).UpdateDevice(ctx, in)
+		}
+	}
 	return &Client{
 		p: p, opts: opts, locks: map[string]*sync.Mutex{}, agents: map[string]agentEntry{},
 		retries: map[string]*retryState{}, uses: map[string]*use{}, busy: map[string]Busy{},
-		screens: map[string]*screen{},
+		screens: map[string]*screen{}, animated: map[string]time.Time{},
 	}
 }
 
@@ -279,10 +290,14 @@ func (c *Client) Create(ctx context.Context, spec Spec) (Device, error) {
 	if err != nil {
 		return Device{}, err
 	}
+	economy, _ := c.constrained(ctx)
+	if spec.Economy != nil {
+		economy = *spec.Economy
+	}
 	id := newID()
-	d, err := c.p.PutDevice(ctx, id, contract.DeviceSpec{
+	d, err := c.p.PutDevice(ctx, id, withEconomy(contract.DeviceSpec{
 		Name: spec.Name, Owner: Owner, Mode: contract.DeviceMode(spec.Mode), Android: android, Screen: c.opts.Screen,
-	})
+	}, economy))
 	if err != nil {
 		return Device{}, providerError(err)
 	}
@@ -330,9 +345,11 @@ type Slots struct {
 
 // Info is what a new device can be: the provider's slots and versions.
 type Info struct {
-	Slots    Slots    `json:"slots"`
-	Versions []string `json:"versions" doc:"versions a new device can run, newest first; empty when the provider offers no choice"`
-	Default  string   `json:"defaultVersion,omitempty" doc:"what a new device runs when it names no version"`
+	Slots             Slots    `json:"slots"`
+	Versions          []string `json:"versions" doc:"versions a new device can run, newest first; empty when the provider offers no choice"`
+	Default           string   `json:"defaultVersion,omitempty" doc:"what a new device runs when it names no version"`
+	Constrained       bool     `json:"constrained" doc:"the server is small for full-size devices, so new devices default to economy mode"`
+	ConstrainedReason string   `json:"constrainedReason,omitempty"`
 }
 
 func (c *Client) Info(ctx context.Context) (Info, error) {
@@ -356,6 +373,7 @@ func (c *Client) Info(ctx context.Context) (Info, error) {
 			info.Slots.Used++
 		}
 	}
+	info.Constrained, info.ConstrainedReason = c.constrained(ctx)
 	info.Default = c.opts.Android
 	if len(caps.Versions) > 0 && !slices.Contains(caps.Versions, info.Default) {
 		info.Default = caps.Versions[0]
@@ -550,6 +568,9 @@ func (c *Client) Run(ctx context.Context, onStarted func(int)) {
 			if err := c.SweepScreens(ctx); err != nil {
 				c.opts.Logger.Warn("turning unwatched screens off", "err", err)
 			}
+			if err := c.SweepEconomy(ctx); err != nil {
+				c.opts.Logger.Warn("turning animations off on economy devices", "err", err)
+			}
 		}
 		wait := ReconcileEvery + time.Duration(mrand.Int64N(int64(ReconcileEvery/5))) - ReconcileEvery/10
 		switch {
@@ -619,6 +640,7 @@ func (c *Client) forget(id string) {
 	defer c.mu.Unlock()
 	delete(c.agents, id)
 	delete(c.retries, id)
+	delete(c.animated, id)
 }
 
 // observe drops the cached agent URL once the device's run changed.
@@ -692,7 +714,7 @@ func view(d contract.Device) Device {
 	v := Device{
 		ID: d.ID, Name: d.Name, Mode: ModeOnDemand, State: State(d.State), Reason: d.Reason,
 		Android: d.Android, Screen: d.Screen, AgentPath: AgentPath(d.ID), CreatedAt: d.CreatedAt,
-		Snapshots: snapshots(d),
+		Snapshots: snapshots(d), Economy: economyOn(d.DeviceSpec),
 	}
 	if d.Mode == "" || d.Mode == contract.DeviceAlwaysOn {
 		v.Mode = ModeAlwaysOn

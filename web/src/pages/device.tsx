@@ -252,6 +252,29 @@ function ScreenOffSetting({ device }: { device: Device }) {
   )
 }
 
+function EconomySetting({ device }: { device: Device }) {
+  const update = useUpdateDevice()
+  const id = `economy-${device.id}`
+  return (
+    <div className="flex min-h-11 flex-wrap items-center gap-2">
+      <Switch
+        id={id}
+        checked={device.economy}
+        disabled={update.isPending}
+        onCheckedChange={(on) => update.mutate({ id: device.id, economy: on })}
+      />
+      <Label htmlFor={id} className="text-[13px] font-normal text-muted-foreground">
+        Economy mode: 1.5 GB of memory from the next start, no system animations
+      </Label>
+      {update.isError && (
+        <Muted role="alert" className="text-danger">
+          {errorMessage(update.error)}
+        </Muted>
+      )}
+    </div>
+  )
+}
+
 function Later({ what }: { what: string }) {
   return <Muted className="text-[15px]">{what} arrive with the device tools.</Muted>
 }
@@ -313,6 +336,7 @@ function DeviceView({ device }: { device: Device }) {
           <ControlToggle value={control} onChange={setControl} />
           <IdleSetting device={device} />
           <ScreenOffSetting device={device} />
+          <EconomySetting device={device} />
         </div>
       </header>
       <div className="flex flex-wrap gap-6">

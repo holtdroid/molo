@@ -112,6 +112,7 @@ function initialDevices(): Device[] {
       createdAt: "2026-10-02T09:00:00Z",
       startedAt: "2026-11-10T08:00:00Z",
       screenOff: true,
+      economy: false,
       snapshots: [
         { id: "s1", label: "Before update to image 16.2", size: 3_100_000_000, createdAt: "2026-11-09T19:30:00Z" },
         { id: "s2", createdAt: "2026-11-28T03:00:00Z" },
@@ -141,6 +142,7 @@ function initialDevices(): Device[] {
       state: "stopped",
       createdAt: "2026-10-04T09:00:00Z",
       screenOff: true,
+      economy: false,
       snapshots: [],
       streaming: false,
       unread: 0,
@@ -396,6 +398,8 @@ function settingsFor(server: ServerInfo, devices: Device[]): Settings {
       slots: { used: devices.filter((d) => d.state !== "stopped" && d.state !== "failed").length, total: SLOTS },
       versions: VERSIONS,
       defaultVersion: VERSIONS[0],
+      constrained: true,
+      constrainedReason: "3.8 GiB of memory for 2 devices",
     },
   }
 }
@@ -980,6 +984,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         agentPath: `/d/${id}/agent`,
         createdAt: new Date().toISOString(),
         screenOff: true,
+        economy: spec.economy ?? true,
         snapshots: [],
       }
       devices.push(d)

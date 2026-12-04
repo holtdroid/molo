@@ -104,9 +104,9 @@ OpenAPI — `/api/openapi.json` (и `.yaml`), документация — `/api
 | `POST /api/v1/identity/generate` | владелец | Новая фраза для `MOLO_IDENTITY`, сервер её не хранит |
 | `GET /api/v1/integrations` | владелец | Состояние интеграций |
 | `PUT /api/v1/integrations` | владелец | `{achievements}`; 403 при `MOLO_INTEGRATIONS=off` |
-| `GET /api/v1/devices`, `POST /api/v1/devices` | владелец | Список; создать `{name, mode: always-on \| on-demand, android?}` (`android` — одна из `versions` из `/api/v1/settings`, иначе 422; без него — версия по умолчанию; always-on сразу запускается; не запустился — устройство удаляется, 409 при нехватке слотов) |
+| `GET /api/v1/devices`, `POST /api/v1/devices` | владелец | Список; создать `{name, mode: always-on \| on-demand, android?, economy?}` (`economy` — эконом-режим, см. «Эконом-режим»; без него включается, если `settings.devices.constrained`; `android` — одна из `versions` из `/api/v1/settings`, иначе 422; без него — версия по умолчанию; always-on сразу запускается; не запустился — устройство удаляется, 409 при нехватке слотов) |
 | `GET /api/v1/devices/{id}`, `DELETE /api/v1/devices/{id}` | владелец | Устройство; удалить вместе с данными |
-| `PATCH /api/v1/devices/{id}` | владелец | `{name?, idleTimeout?, screenOff?}`, хотя бы одно. `name` — переименовать: остальная спека у провайдера не меняется (`PUT /v1/devices/{id}` с той же спекой и новым именем). `idleTimeout` — секунды простоя до сна у on-demand устройства: `0` (никогда) или 60–86400, у always-on — 422. `screenOff` — выключать ли экран, когда никто не смотрит (см. «Экран без зрителя») |
+| `PATCH /api/v1/devices/{id}` | владелец | `{name?, idleTimeout?, screenOff?, economy?}`, хотя бы одно. `economy` — эконом-режим: лимит памяти со следующего запуска, анимации сразу. `name` — переименовать: остальная спека у провайдера не меняется (`PUT /v1/devices/{id}` с той же спекой и новым именем). `idleTimeout` — секунды простоя до сна у on-demand устройства: `0` (никогда) или 60–86400, у always-on — 422. `screenOff` — выключать ли экран, когда никто не смотрит (см. «Экран без зрителя») |
 | `POST /api/v1/devices/{id}/wake`, `…/sleep` | владелец | Запустить (ответ обычно `starting`), остановить с сохранением данных. Sleep always-on устройства — намерение владельца: reconcile его не будит, пока не будет wake |
 | `GET /api/v1/mcp/tokens` | владелец | Токены MCP |
 | `GET /api/v1/mcp/token-options` | владелец | `{capabilities, presets: [{name, capabilities, expiresInDays}]}`: что можно выдать токену |
@@ -497,3 +497,12 @@ make work     # go work init . ../holtdroid; go.work и go.work.sum в .gitignor
 - Переменные ([agent-platform.md](agent-platform.md) §9): привязка секретов и логинов к пакетам и хостам при вводе (mcp.md §5.3), маскирование в DOM, `output`, `notify` и промптах AI — вместе с этими функциями; экспорт логинов в CSV, `AutofillService` в molo-bridge (P3).
 - Mesh: `molo node`, подчинённые узлы, `molo-link` ([mesh.md](mesh.md)).
 - Litestream, pairing; подписанные теги образа (cosign) и проверка обновлений.
+
+## Эконом-режим
+
+У каждого устройства есть `economy` (в ответе всегда, `false` по умолчанию на больших серверах). Включённый режим даёт контейнеру Android лимит памяти `1536Mi` (`DeviceSpec.resources.memory` у провайдера, поэтому настройка живёт в спеке устройства и применяется со следующего запуска) и выключает системные анимации (`animationScale: 0` через `PUT /v1/device` агента; цикл reconcile ставит его один раз на каждый запуск, переключатель — сразу).
+
+Сервер считается слабым (`settings.devices.constrained` и `constrainedReason`, функция `devices.Constrained`), если памяти хоста меньше 2.5 GiB на слот провайдера или у него не больше двух ядер; новые устройства там создаются с эконом-режимом, и галочка в диалоге стоит по умолчанию.
+
+Почему так (замеры на VPS с 2 ядрами и 4 GB, экран 360×640, десять приложений открыто подряд): без анимаций CPU 24% против 32%; лимит 1.2 GB устройство переносит (Android выгружает фоновые приложения сам), при 900 MB перезапускается `system_server`, поэтому лимит — 1.5 GiB с запасом. Android Go (`ro.config.low_ram=true`) сэкономил ~2% памяти и меняет поведение приложений (`isLowRamDevice()`), ограничение кэша процессов — столько же, поэтому их нет.
+

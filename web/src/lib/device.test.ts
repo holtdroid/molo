@@ -31,6 +31,7 @@ describe("deviceSubtitle", () => {
     mode: "always-on",
     state: "running",
     screenOff: true,
+    economy: false,
     snapshots: [],
     createdAt: "2026-12-01T00:00:00Z",
   }
@@ -54,6 +55,7 @@ describe("retryNote", () => {
     mode: "always-on",
     state: "failed",
     screenOff: true,
+    economy: false,
     snapshots: [],
     createdAt: "2026-12-01T00:00:00Z",
   }
@@ -86,8 +88,8 @@ describe("listPollMs", () => {
 describe("slotsLine", () => {
   test.each([
     [undefined, undefined],
-    [{ slots: { used: 1, total: 4 }, versions: [] }, "1 of 4 slots in use"],
-    [{ slots: { used: 0, total: 1 }, versions: [] }, "0 of 1 slot in use"],
+    [{ slots: { used: 1, total: 4 }, versions: [], constrained: false }, "1 of 4 slots in use"],
+    [{ slots: { used: 0, total: 1 }, versions: [], constrained: false }, "0 of 1 slot in use"],
   ])("%o", (info, want) => expect(slotsLine(info)).toBe(want))
 })
 
