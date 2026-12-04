@@ -20,7 +20,7 @@ const (
 	diskPerDevice   = 2 * gib
 	memoryPerDevice = gib
 	memoryBase      = gib
-	minMemory       = 2 * gib
+	minMemory       = 1800 << 20
 	stealWarnPct    = 10.0
 	registryHost    = "ghcr.io"
 )

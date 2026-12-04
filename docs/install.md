@@ -68,7 +68,7 @@ sudo scripts/install.sh --domain molo.example.com --email you@example.com
 
 1. проверяет Docker и compose-плагин;
 2. пишет `deploy/.env` (все переменные с пояснениями — `deploy/.env.example`) и генерирует `deploy/session_key`;
-3. скачивает образ `ghcr.io/holtdroid/molo:latest` и запускает из него `molo doctor` на хосте. Если есть FAIL, установка останавливается, а под каждой проблемой строка `fix:`. На Ubuntu чаще всего не хватает модуля binder: `sudo apt install linux-modules-extra-$(uname -r)` и перезапуск установщика;
+3. скачивает образ `ghcr.io/holtdroid/molo:latest` и запускает из него `molo doctor` на хосте. Если есть FAIL, установка останавливается, а под каждой проблемой строка `fix:`. На Ubuntu чаще всего не хватает модуля binder: `sudo apt install linux-modules-extra-$(uname -r)` и перезапуск установщика. Бывает и так, что модуль установлен, но не загружен (так на чистой Ubuntu 24.04): тогда `sudo modprobe binder_linux` и `echo binder_linux | sudo tee /etc/modules-load.d/molo.conf`, `doctor` подсказывает это сам. Тарифы «2 GB» проходят: ядро видит около 1.9 GiB, и порог `doctor` — 1.75 GiB;
 4. `docker compose up -d`, ждёт, пока сервер станет healthy;
 5. печатает ссылку `https://molo.example.com/setup#token=…`.
 

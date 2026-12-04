@@ -365,6 +365,7 @@ func testMCPWeb(t *testing.T, c *client, assistant, viewer *sdk.ClientSession, d
 		maps.Copy(out, extra)
 		return out
 	}
+	c.android(ctx, device, "pm install-existing --user 0 org.chromium.webview_shell")
 	c.android(ctx, device, "am start -a android.intent.action.VIEW -n org.chromium.webview_shell/.WebViewBrowserActivity -d 'data:text/html,"+url.PathEscape(webPage)+"'")
 
 	var r toolResult

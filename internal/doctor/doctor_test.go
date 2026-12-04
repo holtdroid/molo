@@ -155,6 +155,7 @@ func TestChecks(t *testing.T) {
 		{"riscv", func(f *fake) { f.goarch = "riscv64" }, "arch", Fail, "riscv64", ""},
 		{"high steal", func(f *fake) { f.files["/proc/stat"] = "cpu  100 0 100 600 0 0 0 200 0 0\n" }, "steal", Warn, "20.0%", "dedicated"},
 		{"low memory", func(f *fake) { f.files["/proc/meminfo"] = "MemTotal: 1000000 kB\nMemAvailable: 800000 kB\n" }, "memory", Fail, "3.0 GB recommended for 2 devices", ""},
+		{"2 GB plan", func(f *fake) { f.files["/proc/meminfo"] = "MemTotal: 2014000 kB\nMemAvailable: 1700000 kB\n" }, "memory", Warn, "1.6 GB available", "MOLO_SLOTS=1"},
 		{"tight memory", func(f *fake) { f.files["/proc/meminfo"] = "MemTotal: 4000000 kB\nMemAvailable: 2200000 kB\n" }, "memory", Warn, "2.1 GB available", "MOLO_SLOTS=1"},
 		{"low disk", func(f *fake) { f.free = 2 * gib }, "disk", Fail, "2.0 GB free on /", ""},
 		{"docker root disk", func(f *fake) { f.files["/var/lib/docker"] = ""; f.free = 6 * gib }, "disk", Warn, "on /var/lib/docker", ""},

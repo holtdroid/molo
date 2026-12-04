@@ -72,7 +72,7 @@ APK — `internal/e2e/testdata/moloe2e.apk` (`com.example.moloe2e`, «Molo e2e»
 
 ## WebView (`testMCPWeb`, часть `TestMCP`, только с `MOLO_E2E_DOCKER`)
 
-1. `docker exec` в контейнер Android: `am start -n org.chromium.webview_shell/.WebViewBrowserActivity -d 'data:text/html,…'` — страница «Molo e2e» с полем, кнопкой и `fetch` на `http://127.0.0.1:9/molo-e2e-tick` раз в 0,5 с. WebView Shell есть в образе redroid и открывает сокет `webview_devtools_remote_<pid>` без Frida.
+1. `docker exec` в контейнер Android: `am start -n org.chromium.webview_shell/.WebViewBrowserActivity -d 'data:text/html,…'` — страница «Molo e2e» с полем, кнопкой и `fetch` на `http://127.0.0.1:9/molo-e2e-tick` раз в 0,5 с. WebView Shell лежит в образе redroid, но пользователю не устанавливается, поэтому тест сначала делает `pm install-existing --user 0 org.chromium.webview_shell`; он открывает сокет `webview_devtools_remote_<pid>` без Frida.
 2. `molo_look web op=targets` (до 20 с) — цель с заголовком «Molo e2e» и приложением `org.chromium.webview_shell` в `<untrusted source="web">`.
 3. `molo_do`: `fill css=#q Molo`, `click Go`, `wait {text: "Hello Molo"}`; `observe: diff` в `<untrusted source="web">` содержит «Hello Molo».
 4. `molo_look web op=dom` — `[wN]` и «Hello Molo»; `op=network find=molo-e2e` (до 20 с) — запросы страницы (`net::ERR_UNSAFE_PORT`).
