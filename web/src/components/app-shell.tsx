@@ -8,15 +8,17 @@ import {
   InboxIcon,
   ListTodoIcon,
   LogOutIcon,
+  MenuIcon,
   ServerIcon,
   SlidersHorizontalIcon,
   SmartphoneIcon,
   TabletIcon,
   TrophyIcon,
   WalletCardsIcon,
+  XIcon,
   type LucideIcon,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { useState, type ReactNode } from "react"
 import { icon } from "@/components/kit"
 import { Indicator, IndicatorGroup, Pop, RouteTransition, Tick, routeKey } from "@/components/motion"
 import { Wordmark } from "@/components/molo"
@@ -144,81 +146,107 @@ export function AppShell({ children }: { children: ReactNode }) {
   const achievementsOff = integrations !== undefined && !integrations.enabled
   const onDevice = Boolean(matchRoute({ to: "/devices/$deviceId" }))
   const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const [menu, setMenu] = useState({ open: false, at: pathname })
+  if (menu.at !== pathname) setMenu({ open: false, at: pathname })
+  const attention = unread > 0 || approvals > 0 || agentWorking
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto flex min-h-screen max-w-[1440px] flex-wrap items-stretch">
+    <div className="min-h-dvh bg-background text-foreground">
+      <div className="mx-auto min-h-dvh max-w-[1680px] md:flex md:items-start">
         <nav
           aria-label="Main"
           className={cn(
-            "box-border flex flex-col gap-7 border-border px-4 py-7 max-md:w-full max-md:border-b md:max-w-[280px] md:flex-[1_1_220px] md:border-r",
+            "box-border flex flex-col border-border max-md:border-b md:sticky md:top-0 md:h-dvh md:w-[248px] md:flex-none md:gap-5 md:overflow-y-auto md:overscroll-contain md:border-r md:px-3 md:py-5",
             onDevice && "max-md:hidden",
           )}
         >
-          <Link to="/devices" className="flex min-h-11 items-center px-3 no-underline">
-            <Wordmark />
-          </Link>
-          <IndicatorGroup>
-            <div className="flex flex-col gap-1">
-              <NavItem to="/devices" label="Devices" Icon={SmartphoneIcon} />
-              {onDevice && <DeviceLinks />}
-              <NavItem to="/tasks" label="Tasks" Icon={ListTodoIcon} />
-              <NavItem to="/skills" label="Skills" Icon={CodeXmlIcon} />
-              <NavItem to="/wallet" label="Wallet" Icon={WalletCardsIcon} />
-              <NavItem
-                to="/schedules"
-                label="Schedules"
-                Icon={CalendarClockIcon}
-                trailing={<Count value={approvals} />}
-              />
-              <NavItem
-                to="/activity"
-                label="Agent activity"
-                Icon={ActivityIcon}
-                trailing={
-                  agentWorking ? (
-                    <span role="img" aria-label="Agent is working" className="size-2 rounded-full bg-agent" />
-                  ) : undefined
-                }
-              />
-              <NavItem to="/inbox" label="Inbox" Icon={InboxIcon} trailing={<Count value={unread} />} />
-              <NavItem to="/storage" label="Storage" Icon={DatabaseIcon} />
-              <NavItem to="/settings" label="Settings" Icon={SlidersHorizontalIcon} />
-            </div>
-            <div className="flex flex-col gap-1">
-              <NavItem
-                to="/achievements"
-                label="Achievements"
-                Icon={TrophyIcon}
-                dim={achievementsOff}
-                trailing={
-                  achievements?.state === "on" ? <Count value={achievements.unlocked} tone="soft" /> : undefined
-                }
-              />
-              <NavItem to="/support" label="Support" Icon={HeartIcon} />
-            </div>
-          </IndicatorGroup>
-          <div className="mt-auto flex items-center gap-3 rounded-2xl border border-border bg-card p-3">
-            <div className="flex size-9 flex-none items-center justify-center rounded-[10px] bg-surface-2">
-              <ServerIcon className="size-5" {...icon} />
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate font-mono text-[13px] font-medium">{server?.name ?? "…"}</span>
-              <span className="text-[13px] text-muted-foreground">Owner</span>
-            </div>
-            <ThemeCycleButton value={theme} onChange={setTheme} />
+          <div className="flex items-center justify-between gap-2 max-md:px-3 max-md:py-1.5">
+            <Link to="/devices" className="flex min-h-11 items-center px-3 no-underline">
+              <Wordmark />
+            </Link>
             <button
               type="button"
-              aria-label="Sign out"
-              onClick={() => signOut.mutate()}
-              className="flex size-11 flex-none items-center justify-center rounded-xl text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+              aria-label={menu.open ? "Close menu" : "Open menu"}
+              aria-expanded={menu.open}
+              aria-controls="main-nav"
+              onClick={() => setMenu({ open: !menu.open, at: pathname })}
+              className="relative flex size-11 items-center justify-center rounded-xl text-muted-foreground hover:bg-surface-2 hover:text-foreground md:hidden"
             >
-              <LogOutIcon className="size-5" {...icon} />
+              {menu.open ? <XIcon className="size-5" {...icon} /> : <MenuIcon className="size-5" {...icon} />}
+              {attention && !menu.open && (
+                <span aria-hidden className="absolute top-2.5 right-2.5 size-2 rounded-full bg-agent" />
+              )}
             </button>
           </div>
+          <div
+            id="main-nav"
+            className={cn(
+              "flex flex-1 flex-col gap-5 max-md:px-3 max-md:pb-4",
+              menu.open ? "max-md:animate-in max-md:fade-in max-md:slide-in-from-top-1" : "max-md:hidden",
+            )}
+          >
+            <IndicatorGroup>
+              <div className="flex flex-col gap-1">
+                <NavItem to="/devices" label="Devices" Icon={SmartphoneIcon} />
+                {onDevice && <DeviceLinks />}
+                <NavItem to="/tasks" label="Tasks" Icon={ListTodoIcon} />
+                <NavItem to="/skills" label="Skills" Icon={CodeXmlIcon} />
+                <NavItem to="/wallet" label="Wallet" Icon={WalletCardsIcon} />
+                <NavItem
+                  to="/schedules"
+                  label="Schedules"
+                  Icon={CalendarClockIcon}
+                  trailing={<Count value={approvals} />}
+                />
+                <NavItem
+                  to="/activity"
+                  label="Agent activity"
+                  Icon={ActivityIcon}
+                  trailing={
+                    agentWorking ? (
+                      <span role="img" aria-label="Agent is working" className="size-2 rounded-full bg-agent" />
+                    ) : undefined
+                  }
+                />
+                <NavItem to="/inbox" label="Inbox" Icon={InboxIcon} trailing={<Count value={unread} />} />
+                <NavItem to="/storage" label="Storage" Icon={DatabaseIcon} />
+                <NavItem to="/settings" label="Settings" Icon={SlidersHorizontalIcon} />
+              </div>
+              <div className="flex flex-col gap-1">
+                <NavItem
+                  to="/achievements"
+                  label="Achievements"
+                  Icon={TrophyIcon}
+                  dim={achievementsOff}
+                  trailing={
+                    achievements?.state === "on" ? <Count value={achievements.unlocked} tone="soft" /> : undefined
+                  }
+                />
+                <NavItem to="/support" label="Support" Icon={HeartIcon} />
+              </div>
+            </IndicatorGroup>
+            <div className="mt-auto flex items-center gap-1 rounded-2xl border border-border bg-card py-1 pr-1 pl-3">
+              <ServerIcon className="size-[18px] flex-none text-muted-foreground" {...icon} />
+              <div className="ml-1.5 flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-mono text-[13px] font-medium" title={server?.name}>
+                  {server?.name ?? "…"}
+                </span>
+                <span className="text-[13px] text-muted-foreground">Owner</span>
+              </div>
+              <ThemeCycleButton value={theme} onChange={setTheme} />
+              <button
+                type="button"
+                aria-label="Sign out"
+                onClick={() => signOut.mutate()}
+                className="flex size-11 flex-none items-center justify-center rounded-xl text-muted-foreground hover:bg-surface-2 hover:text-foreground"
+              >
+                <LogOutIcon className="size-5" {...icon} />
+              </button>
+            </div>
+          </div>
         </nav>
-        <main className="box-border min-w-0 flex-[999_1_560px] px-4 pt-4 pb-12 md:px-10 md:pt-8">
-          <RouteTransition routeKey={routeKey(pathname)} className="flex flex-col gap-7">
+        <main className="box-border min-w-0 flex-1 px-4 pt-4 pb-12 md:px-8 md:pt-7 xl:px-12">
+          <RouteTransition routeKey={routeKey(pathname)} className="flex flex-col gap-6">
             {children}
           </RouteTransition>
         </main>

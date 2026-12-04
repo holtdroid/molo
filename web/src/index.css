@@ -17,9 +17,56 @@
   body {
     @apply bg-background text-foreground;
   }
-  button:not(:disabled),
-  [role="button"]:not(:disabled) {
+  body {
+    cursor: default;
+  }
+  :where(
+    a[href],
+    button,
+    summary,
+    select,
+    label:has(
+      input:not([type="text"], [type="password"], [type="email"], [type="search"], [type="url"], [type="number"])
+    ),
+    input[type="checkbox"],
+    input[type="radio"],
+    input[type="file"],
+    input[type="range"],
+    [role="button"],
+    [role="tab"],
+    [role="radio"],
+    [role="checkbox"],
+    [role="switch"],
+    [role="menuitem"],
+    [role="menuitemradio"],
+    [role="menuitemcheckbox"],
+    [role="option"],
+    [data-clickable]
+  ) {
     cursor: pointer;
+  }
+  :where(
+    input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"], [type="button"], [type="submit"]),
+    textarea,
+    [contenteditable="true"],
+    code,
+    pre,
+    kbd,
+    samp,
+    .select-text,
+    .select-all
+  ) {
+    cursor: text;
+  }
+  :where([draggable="true"], [data-draggable]) {
+    cursor: grab;
+  }
+  :where([draggable="true"], [data-draggable]):active,
+  :where([data-dragging]) {
+    cursor: grabbing;
+  }
+  :where(:disabled, [aria-disabled="true"], [data-disabled]:not([data-disabled="false"])) {
+    cursor: not-allowed;
   }
   html {
     @apply font-sans;

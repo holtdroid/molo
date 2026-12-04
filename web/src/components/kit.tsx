@@ -18,7 +18,7 @@ export function SectionLabel({ className, ...props }: ComponentProps<"h2">) {
 }
 
 export function Panel({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cn("rounded-2xl border border-border bg-card p-5", className)} {...props} />
+  return <div className={cn("rounded-2xl border border-border bg-card p-4 sm:p-5", className)} {...props} />
 }
 
 export type Tone = "neutral" | "ok" | "warn" | "danger" | "agent" | "accent" | "ink"

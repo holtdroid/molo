@@ -76,7 +76,7 @@ A soft, milky, calm look: warm off-white ground, deep ink text, one blueberry ac
   `web/index.html` applies it before the first paint and sets `color-scheme`. Components never use raw colours:
   every colour is a token from `web/src/theme.css` (`bg-stage-foreground/12` on the stage, not `bg-white/12`).
 
-- Radii: cards 16px, sheets 24px, buttons 12px, pills 999px. Shadow for floating things: `0 12px 40px rgba(26,26,31,0.14)`.
+- Radii: cards 16px, sheets 24px, buttons 12px, pills 999px. Shadow for floating things only (menus, popovers, the sign-in card): `0 1px 2px rgb(26 26 31 / .04), 0 10px 32px rgb(26 26 31 / .10)`. Cards on the page have a 1px `border` and no shadow.
 - Corners are a subtle superellipse: every `rounded-*` element except pills and `rounded-none` gets
   `corner-shape: superellipse(1.4)` in browsers that support it (Chromium today) and plain `border-radius`
   elsewhere. Borders, outlines and shadows follow the shape; never fake it with `clip-path` or masks. Opt out with
@@ -93,6 +93,32 @@ A soft, milky, calm look: warm off-white ground, deep ink text, one blueberry ac
   - each note in the feed has a time, a verb-led note, and the action in mono (`tap text="Offers"`).
 - Hit targets are at least 44px. Use real `<button>`, `<a href>`, `<input>` + `<label>`. Text contrast is at least 4.5:1.
 - Do not draw a fake iOS/Android status bar or a fake keyboard on the mobile artboards. The app's own UI starts at the top with roughly 54px of empty top padding.
+
+## Web panel chrome
+
+Rules for `web/src`; the component conventions are in [`COMPONENTS.md`](COMPONENTS.md).
+
+- Cursors (base rules in `web/src/index.css`, so components rarely set one):
+  - `pointer` on everything that acts on click: links, buttons, tabs, menu items, options, switches, checkboxes,
+    labels that wrap a control, and cards or rows that open something (make them an `<a>` or `<button>`; a clickable
+    `div` gets `data-clickable` and a keyboard handler);
+  - `default` on static text, cards and panels; `text` on inputs, textareas, `code`, `pre` and `select-all` ids;
+  - `not-allowed` on anything disabled (`:disabled`, `aria-disabled`, `data-disabled`); disabled controls keep their
+    pointer events so the cursor shows, and their hover styles are written `not-disabled:hover:`;
+  - `grab` on `draggable="true"`/`data-draggable`, `grabbing` while pressed or with `data-dragging`.
+- Quiet chrome: one 1px `border` (`#E8E4DC`) separates surfaces; inputs get the slightly stronger `input` colour.
+  No shadows on things that sit on the page, no double borders (a bordered card inside a bordered card becomes
+  `surface-2` without a border), no dividers where spacing already separates.
+- Density: page sections are 24px apart, cards pad 16px on phones and 20px from `sm`, rows are 12px tall-padded.
+  Hit targets stay 44px; meta text is 13px. Prefer one line with truncation over wrapping for names and ids (with the
+  full text in `title`), wrap for sentences.
+- Width: the shell is up to 1680px wide: a 248px sticky side nav (scrolls on its own) and content that fills the
+  rest. Card grids use `repeat(auto-fill, minmax(min(300px, 100%), 1fr))` so wide screens get more columns, not
+  wider cards; reading text stays under ~70ch.
+- Phones (below `md`, 768px): the nav folds into a top bar with the wordmark and a menu button (a dot on it when
+  something waits: unread, approvals, a working agent); the menu closes on navigation. Side-by-side layouts wrap
+  into one column with `flex-wrap` and `flex-basis`, never fixed widths. The device page hides the nav and gives the
+  stage the whole screen.
 
 ## Artboard file format (MANDATORY, failures are silent)
 
