@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/vars"
 )
@@ -32,6 +33,16 @@ func TestTasks(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	finished := h.now
+	if err := h.app.DB.CreateScriptRun(ctx, db.CreateScriptRunParams{ID: "r_leak", Slug: "greenleaf-promos", StartedBy: "owner", StartedAt: h.now}); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.app.DB.FinishScriptRun(ctx, db.FinishScriptRunParams{
+		ID: "r_leak", Status: "failed", Error: "login " + secretValue, Result: `{"code":"` + secretValue + `"}`, Log: "[]", FinishedAt: &finished,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
 	rec = b.do(http.MethodPost, "/api/v1/tasks/"+task.ID+"/notes", map[string]any{"text": "Offers is the second tab", "pinned": true})
 	b.expect(rec, http.StatusCreated)
 	note := decode[tasks.Note](t, rec)
@@ -42,8 +53,11 @@ func TestTasks(t *testing.T) {
 	b.expect(rec, http.StatusOK)
 	detail := decode[TaskDetail](t, rec)
 	if len(detail.Notes) != 0 || len(detail.Cleared) != 1 || len(detail.Observations) != 1 || !detail.Observations[0].Image ||
-		len(detail.Task.Links) != 1 || detail.Runs == nil {
+		len(detail.Task.Links) != 1 || len(detail.Runs) != 1 {
 		t.Fatalf("detail = %s", rec.Body)
+	}
+	if strings.Contains(rec.Body.String(), secretValue) || detail.Runs[0].Error != "login "+vars.Masked {
+		t.Fatalf("run leaks the secret: %s", rec.Body)
 	}
 	b.expect(b.do(http.MethodPatch, "/api/v1/tasks/"+task.ID+"/notes/"+note.ID, map[string]any{}), http.StatusOK)
 

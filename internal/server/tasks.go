@@ -3,6 +3,7 @@ package server
 import (
 	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
@@ -262,6 +263,7 @@ func (s *Server) serveObservationImage(w http.ResponseWriter, r *http.Request) {
 	h := w.Header()
 	h.Set("Content-Type", mime)
 	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Cross-Origin-Resource-Policy", "same-origin")
 	h.Set("Cache-Control", "private, max-age=86400, immutable")
 	h.Set("Content-Security-Policy", "default-src 'none'; sandbox")
 	_, _ = w.Write(data)
@@ -296,11 +298,28 @@ func (s *Server) taskDetail(ctx context.Context, t *tasks.Store, id string) (Tas
 			if err != nil {
 				return TaskDetail{}, err
 			}
-			d.Runs = append(d.Runs, list...)
+			for _, r := range list {
+				d.Runs = append(d.Runs, s.maskRun(r))
+			}
 		}
 		slices.SortFunc(d.Runs, func(a, b runs.Run) int { return cmp.Compare(b.StartedAt.UnixNano(), a.StartedAt.UnixNano()) })
 	}
 	return d, nil
+}
+
+func (s *Server) maskRun(r runs.Run) runs.Run {
+	if s.opts.Variables == nil {
+		return r
+	}
+	r.Reason, r.Error = s.opts.Variables.Mask(r.Reason), s.opts.Variables.Mask(r.Error)
+	if len(r.Result) > 0 {
+		masked := []byte(s.opts.Variables.Mask(string(r.Result)))
+		if !json.Valid(masked) {
+			masked, _ = json.Marshal(string(masked))
+		}
+		r.Result = masked
+	}
+	return r
 }
 
 func taskError(err error) error {

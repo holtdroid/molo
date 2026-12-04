@@ -242,7 +242,16 @@ func TestObservationsAndCompare(t *testing.T) {
 	if err != nil || cleared.Observations != 1 {
 		t.Fatalf("clear before = %+v, %v", cleared, err)
 	}
-	if err := s.DeleteObservation(ctx, task.ID, second.ID); err != nil {
+	west := time.FixedZone("west", -5*3600)
+	cleared, err = s.Clear(ctx, tasks.ClearInput{Task: task.ID, What: tasks.ClearObservation, Before: c.t.Add(time.Hour).In(west)})
+	if err != nil || cleared.Observations != 1 {
+		t.Fatalf("clear before in another zone = %+v, %v", cleared, err)
+	}
+	third, _ := s.Keep(ctx, tasks.KeepInput{Task: task.ID, Label: "o_screen", Action: "ui", Text: now})
+	if o, err := s.Observation(ctx, task.ID, "o_screen"); err != nil || o.ID != third.ID {
+		t.Fatalf("label starting with o_ = %+v, %v", o, err)
+	}
+	if err := s.DeleteObservation(ctx, task.ID, third.ID); err != nil {
 		t.Fatal(err)
 	}
 }

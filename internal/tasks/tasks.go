@@ -473,8 +473,8 @@ func (s *Store) Clear(ctx context.Context, in ClearInput) (Cleared, error) {
 	if what != ClearNotes && what != ClearObservation && what != ClearAll {
 		return out, invalid("what is notes, observations or all")
 	}
-	before := in.Before
-	if before.IsZero() {
+	before := in.Before.UTC()
+	if in.Before.IsZero() {
 		before = now.Add(time.Second)
 	}
 	if what != ClearObservation {
@@ -626,18 +626,13 @@ func (s *Store) Observations(ctx context.Context, in ObservationsInput) ([]Obser
 // which means the newest observation with that label.
 func (s *Store) Observation(ctx context.Context, task, ref string) (Observation, error) {
 	ref = strings.TrimSpace(ref)
-	id := ref
-	if !strings.HasPrefix(ref, "o_") {
-		latest, err := s.db.LatestTaskObservation(ctx, db.LatestTaskObservationParams{TaskID: task, Label: ref})
-		if db.IsNotFound(err) {
-			return Observation{}, fmt.Errorf("%w: the task has no observation %q", ErrNotFound, ref)
+	r, err := s.db.GetTaskObservation(ctx, db.GetTaskObservationParams{ID: ref, TaskID: task})
+	if db.IsNotFound(err) {
+		var latest string
+		if latest, err = s.db.LatestTaskObservation(ctx, db.LatestTaskObservationParams{TaskID: task, Label: ref}); err == nil {
+			r, err = s.db.GetTaskObservation(ctx, db.GetTaskObservationParams{ID: latest, TaskID: task})
 		}
-		if err != nil {
-			return Observation{}, err
-		}
-		id = latest
 	}
-	r, err := s.db.GetTaskObservation(ctx, db.GetTaskObservationParams{ID: id, TaskID: task})
 	if db.IsNotFound(err) {
 		return Observation{}, fmt.Errorf("%w: the task has no observation %q", ErrNotFound, ref)
 	}
