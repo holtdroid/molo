@@ -548,6 +548,7 @@ docker compose exec server molo owner setup-link
 | `btrfs` | — | нет модуля btrfs (будущие sparse-образы устройств) |
 | `steal` | — | больше 10% CPU с загрузки украдено гипервизором |
 | `memory` | меньше 2 GB всего | доступно меньше 1 GB на устройство + 1 GB |
+| `swap` | — | памяти меньше 1 GB + 2 GB на устройство, а swap нет или он только на диске без zram (`fix:` — `systemd-zram-generator`, см. [low-memory.md](low-memory.md)) |
 | `disk` | меньше 4 GB свободно на `/var/lib/docker` (или `/`) — столько занимают образы | меньше 4 GB + 2 GB на устройство |
 | `docker` | сокет (`DOCKER_HOST=unix://…` или `/var/run/docker.sock`) недоступен или Docker API ниже 1.44 (Docker 25) | — |
 | `ports` | — | 80 или 443 заняты |

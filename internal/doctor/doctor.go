@@ -54,6 +54,7 @@ var checks = []check{
 	checkBtrfs,
 	checkSteal,
 	checkMemory,
+	checkSwap,
 	checkDisk,
 	checkDocker,
 	checkPorts,

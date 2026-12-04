@@ -327,6 +327,47 @@ func checkMemory(_ context.Context, e Env, o Options) Result {
 	return r
 }
 
+func checkSwap(_ context.Context, e Env, o Options) Result {
+	r := Result{Check: "swap"}
+	mem, err := e.ReadFile("/proc/meminfo")
+	if err != nil {
+		r.Status, r.Detail = Warn, "can't read /proc/meminfo"
+		return r
+	}
+	total, swap := meminfo(mem, "MemTotal"), meminfo(mem, "SwapTotal")
+	zram := false
+	if b, err := e.ReadFile("/proc/swaps"); err == nil {
+		for line := range strings.Lines(string(b)) {
+			if strings.HasPrefix(line, "/dev/zram") {
+				zram = true
+			}
+		}
+	}
+	tight := total < memoryBase+uint64(o.Slots)*memoryPerDevice*2
+	switch {
+	case zram:
+		r.Status, r.Detail = OK, gb(swap)+" of swap with zram"
+	case swap > 0 && tight:
+		r.Status, r.Detail = Warn, gb(swap)+" of disk swap and no zram: swapped Android memory comes back slowly"
+		r.Fix = zramFix
+	case swap > 0:
+		r.Status, r.Detail = OK, gb(swap)+" of disk swap"
+	case tight:
+		r.Status, r.Detail = Warn, "no swap: with this little memory Android runs out of it and apps restart"
+		r.Fix = zramFix
+	default:
+		r.Status, r.Detail = OK, "no swap; enough memory without it"
+	}
+	return r
+}
+
+var zramFix = []string{
+	"apt install systemd-zram-generator",
+	`printf '[zram0]\nzram-size = ram / 2\ncompression-algorithm = zstd\nswap-priority = 100\n' > /etc/systemd/zram-generator.conf`,
+	"systemctl daemon-reload && systemctl start systemd-zram-setup@zram0.service",
+	"see docs/low-memory.md for a swap file and vm.swappiness",
+}
+
 func checkDisk(_ context.Context, e Env, o Options) Result {
 	r := Result{Check: "disk"}
 	path := "/"

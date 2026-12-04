@@ -1,6 +1,6 @@
 # Слабые серверы: сжатие памяти и swap
 
-Статус: заметка для будущего гайда «Molo на слабом железе», 2026-12-04. Ничего из этого ещё не сделано. Связано: [install.md](install.md), эконом-режим устройств (`internal/devices/economy.go`).
+Статус: заметка для будущего гайда «Molo на слабом железе», 2026-12-04. Сделано только предупреждение `swap` в `molo doctor`; swap для устройств ещё нет. Связано: [install.md](install.md), эконом-режим устройств (`internal/devices/economy.go`).
 
 ## Идея
 
@@ -13,7 +13,7 @@ holtdroid `provider/docker` создаёт контейнеры Android и аг�
 ## Что нужно сделать
 
 1. **holtdroid, `provider/docker`:** настройка swap для контейнера Android, например `redroid.swap` (`0` — как сейчас, `-1` — без ограничения, размер — `MemorySwap = Memory + swap`), плюс `MemorySwappiness` по желанию. Изменение публичного пакета: запись в `CHANGELOG.md` и решение в holtdroid `design/decisions.md`.
-2. **Molo:** включать swap для устройств, когда на хосте есть swap или zram, и эконом-режим (`devices.Constrained`) учитывает его при оценке сервера; `doctor` показывает swap и zram и предлагает их на слабом сервере.
+2. **Molo:** включать swap для устройств, когда на хосте есть swap или zram, и эконом-режим (`devices.Constrained`) учитывает его при оценке сервера. Готово: `doctor` показывает swap и zram и предлагает zram на слабом сервере (проверка `swap`).
 3. **Гайд для хоста** (Ubuntu/Debian):
    - zram: `zram-tools` или `systemd-zram-generator`, `zstd`, размер около 50–100% RAM, приоритет выше дискового swap;
    - swap-файл на 2–4 ГБ как запасной слой (`fallocate`, `mkswap`, `/etc/fstab`), `vm.swappiness` повыше для zram (100–180 на ядрах 5.8+);

@@ -157,6 +157,18 @@ func TestChecks(t *testing.T) {
 		{"low memory", func(f *fake) { f.files["/proc/meminfo"] = "MemTotal: 1000000 kB\nMemAvailable: 800000 kB\n" }, "memory", Fail, "3.0 GB recommended for 2 devices", ""},
 		{"2 GB plan", func(f *fake) { f.files["/proc/meminfo"] = "MemTotal: 2014000 kB\nMemAvailable: 1700000 kB\n" }, "memory", Warn, "1.6 GB available", "MOLO_SLOTS=1"},
 		{"tight memory", func(f *fake) { f.files["/proc/meminfo"] = "MemTotal: 4000000 kB\nMemAvailable: 2200000 kB\n" }, "memory", Warn, "2.1 GB available", "MOLO_SLOTS=1"},
+		{"small host without swap", func(f *fake) {
+			f.files["/proc/meminfo"] = "MemTotal: 4000000 kB\nMemAvailable: 3000000 kB\nSwapTotal: 0 kB\n"
+		}, "swap", Warn, "no swap", "zram-generator"},
+		{"small host with disk swap", func(f *fake) {
+			f.files["/proc/meminfo"] = "MemTotal: 4000000 kB\nMemAvailable: 3000000 kB\nSwapTotal: 2097148 kB\n"
+			f.files["/proc/swaps"] = "Filename\tType\tSize\tUsed\tPriority\n/swapfile file 2097148 0 10\n"
+		}, "swap", Warn, "no zram", "zram-generator"},
+		{"small host with zram", func(f *fake) {
+			f.files["/proc/meminfo"] = "MemTotal: 4000000 kB\nMemAvailable: 3000000 kB\nSwapTotal: 2000000 kB\n"
+			f.files["/proc/swaps"] = "Filename\tType\tSize\tUsed\tPriority\n/dev/zram0 partition 2000000 0 100\n"
+		}, "swap", OK, "with zram", ""},
+		{"roomy host without swap", func(f *fake) {}, "swap", OK, "enough memory", ""},
 		{"low disk", func(f *fake) { f.free = 2 * gib }, "disk", Fail, "2.0 GB free on /", ""},
 		{"docker root disk", func(f *fake) { f.files["/var/lib/docker"] = ""; f.free = 6 * gib }, "disk", Warn, "on /var/lib/docker", ""},
 		{"docker denied", func(f *fake) { f.dockEr = fs.ErrPermission }, "docker", Fail, "no access", "usermod"},
