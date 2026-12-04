@@ -111,7 +111,7 @@ func (s *Server) widgetAction(ctx context.Context, c caller, action string, in S
 		if err != nil {
 			return nil, err
 		}
-		img, err := w.Render(ctx, kind, id, "png", 0)
+		img, err := w.RenderSpec(ctx, kind, id, it.Spec, s.maskData(it.Data), "png", 0)
 		if err != nil {
 			return nil, err
 		}
@@ -158,7 +158,7 @@ func (s *Server) preview(ctx context.Context, c caller, in StudioInput) (*sdk.Ca
 		}
 		spec = it.Spec
 		if data == nil {
-			data = it.Data
+			data = s.maskData(it.Data)
 		}
 	}
 	if !canSee(c.token, kind) {
@@ -203,7 +203,11 @@ func (s *Server) addWidgetResources(srv *sdk.Server, c caller) {
 		if !canSee(c.token, kind) {
 			return nil, sdk.ResourceNotFoundError(req.Params.URI)
 		}
-		html, err := s.opts.Widgets.Render(ctx, kind, id, "html", 0)
+		it, err := s.opts.Widgets.Get(ctx, kind, id)
+		var html []byte
+		if err == nil {
+			html, err = s.opts.Widgets.RenderSpec(ctx, kind, id, it.Spec, s.maskData(it.Data), "html", 0)
+		}
 		if errors.Is(err, widgets.ErrNotFound) || errors.Is(err, widgets.ErrInvalid) {
 			return nil, sdk.ResourceNotFoundError(req.Params.URI)
 		}
@@ -216,6 +220,21 @@ func (s *Server) addWidgetResources(srv *sdk.Server, c caller) {
 		}
 		return &sdk.ReadResourceResult{Contents: []*sdk.ResourceContents{{URI: req.Params.URI, MIMEType: AppMIME, Text: text}}}, nil
 	})
+}
+
+func (s *Server) maskData(d widgets.Data) widgets.Data {
+	if s.opts.Mask == nil {
+		return d
+	}
+	b, err := json.Marshal(d)
+	if err != nil {
+		return widgets.Data{}
+	}
+	var out widgets.Data
+	if json.Unmarshal([]byte(s.opts.Mask(string(b))), &out) != nil {
+		return widgets.Data{}
+	}
+	return out
 }
 
 func capFor(kind string) tokens.Capability {

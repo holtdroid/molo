@@ -12,6 +12,7 @@ import {
   SmartphoneIcon,
   TabletIcon,
   TrophyIcon,
+  WalletCardsIcon,
   type LucideIcon,
 } from "lucide-react"
 import type { ReactNode } from "react"
@@ -25,6 +26,7 @@ type NavTo =
   | "/devices"
   | "/tasks"
   | "/skills"
+  | "/wallet"
   | "/activity"
   | "/inbox"
   | "/storage"
@@ -130,6 +132,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {onDevice && <DeviceLinks />}
             <NavItem to="/tasks" label="Tasks" Icon={ListTodoIcon} />
             <NavItem to="/skills" label="Skills" Icon={CodeXmlIcon} />
+            <NavItem to="/wallet" label="Wallet" Icon={WalletCardsIcon} />
             <NavItem
               to="/activity"
               label="Agent activity"

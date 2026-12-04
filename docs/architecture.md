@@ -48,22 +48,22 @@ molo/
 ├─ internal/
 │  ├─ server/                 BFF: huma UI API /api/v1, раздача web/dist, autocert/tls, rate limit
 │  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on по намерению владельца раз в 30 с с бэкоффом (есть), кэш URL агента на 2 с (есть), сон on-demand без дела: «reaper = stop» по таймауту простоя (есть); кэш устройств в sqlite, eco и расписания (позже)
-│  ├─ apps/                   приложения на устройстве: список, запуск, стоп, удаление фиксированными командами, загрузка и установка сборок через ADB-туннель агента (есть)
+│  ├─ apps/                   приложения на устройстве: список, запуск, стоп, удаление фиксированными командами, загрузка и установка сборок через ADB-туннель агента, иконки приложений для виджетов с кэшем в sqlite (есть)
 │  ├─ proxy/                  прокси к агенту поверх holtdroid agentproxy + allowlist маршрутов (web — есть; native/MCP — позже)
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities
 │  ├─ tokens/                 MCP-токены mo_… с пресетом capabilities (есть); allowlist устройств (позже)
-│  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_studio: task.*, script.*, history, types, molo_look keep (есть), остальное (позже)
+│  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_studio: task.*, script.*, history, types, vars.*, widget.*, wallet.*, icon.save, ресурсы ui://molo/* (MCP Apps), molo_look keep (есть), остальное (позже)
 │  ├─ activity/               поток активности агентов, скриптов и владельца (SSE) в памяти (есть); оверлей (позже)
-│  ├─ studio/                 go-git studio.git: сохранение скриптов (esbuild, линт, lock.json), история (есть); виджеты, карты, remote, откат (позже)
+│  ├─ studio/                 go-git studio.git: сохранение скриптов (esbuild, линт, lock.json), история, файлы виджетов, карт и иконок (есть); remote, откат (позже)
 │  ├─ scripthost/             `molo script-host`: goja, таблица API → привязки и molo.d.ts, JSON-строки по stdin/stdout, лимиты (есть)
-│  ├─ runs/                   запуски скриптов и журнал в sqlite (есть); stage, needs_repair, дрейф (позже)
+│  ├─ runs/                   запуски скриптов и журнал в sqlite, widget.set / wallet.update, вопросы владельцу owner.* (есть); stage, needs_repair, дрейф (позже)
 │  ├─ tasks/                  задачи, заметки, наблюдения (маскированные ответы molo_look), сравнение, ретенция (есть)
 │  ├─ vars/                   переменные, секреты и логины (AES-GCM от sessionKey), TOTP, импорт CSV, просьбы агентов, резолвер Get/Login(script, name), маскирование ответов MCP, ленты и запусков (есть); привязка к пакетам и хостам (позже)
 │  ├─ lease/                  lease на устройство в sqlite, очередь с приоритетами в памяти, кооперативное вытеснение, пауза/стоп/перехват владельца (есть); глобальная пауза, присутствие владельца по кадрам scrcpy (позже)
 │  ├─ scheduler/              cron и refresh с одобрением по sha коммита
-│  ├─ widgets/                схема блоков, SVG-санитайзер, HTML- и PNG-рендереры, Wallet
-│  ├─ codes/                  чтение кодов (gozxing) и картинки из UI-дерева для molo_look codes/images (есть); генерация (boombuler) — позже, с виджетами
+│  ├─ widgets/                схема блоков, SVG-санитайзер, HTML- и PNG-рендереры, Wallet, определения в studio.git и данные в sqlite (есть); планировщик refresh (позже)
+│  ├─ codes/                  чтение кодов (gozxing) и картинки из UI-дерева для molo_look codes/images (есть); генерация кодов для виджетов — в internal/widgets
 │  ├─ ai/                     адаптеры OpenAI-совместимый и Anthropic, бюджеты
 │  ├─ oauth/                  OAuth 2.1 authorization server для удалённых MCP-клиентов
 │  ├─ link/                   mesh: клиент сокета molo-link, http.RoundTripper, roster

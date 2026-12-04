@@ -60,6 +60,10 @@ func TestWidgetsAPI(t *testing.T) {
 	if card.Data["card"] != "GL-"+vars.Masked || !strings.HasPrefix(card.Codes["code"].SVG, "<svg") || !strings.Contains(card.Icons["svg:leaf"], "var(--accent)") {
 		t.Fatalf("card = %+v", card)
 	}
+	raw := widgets.Codes(widgets.DocWallet, "greenleaf", []byte(walletCard), widgets.Data{"card": "GL-" + secretValue})
+	if card.Codes["code"].SVG != raw["code"].SVG {
+		t.Fatal("the owner's card code is not drawn from the unmasked number")
+	}
 	rec = b.do(http.MethodGet, "/api/v1/widgets?kind=wallet", nil)
 	b.expect(rec, http.StatusOK)
 	if got := decode[[]WidgetView](t, rec); len(got) != 1 {

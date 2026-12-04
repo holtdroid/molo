@@ -215,15 +215,21 @@ func (s *Server) widgetStore(ctx context.Context) (*widgets.Store, error) {
 }
 
 func (s *Server) widgetView(ctx context.Context, it widgets.Item) WidgetView {
+	codes := widgets.Codes(it.Kind, it.ID, it.Spec, it.Data)
 	if s.opts.Variables != nil {
+		mask := s.opts.Variables.Mask
 		if b, err := json.Marshal(it.Data); err == nil {
 			var masked widgets.Data
-			if json.Unmarshal([]byte(s.opts.Variables.Mask(string(b))), &masked) == nil {
+			if json.Unmarshal([]byte(mask(string(b))), &masked) == nil {
 				it.Data = masked
 			}
 		}
+		for k, c := range codes {
+			c.Number, c.Error = mask(c.Number), mask(c.Error)
+			codes[k] = c
+		}
 	}
-	v := WidgetView{Item: it, Codes: widgets.Codes(it.Kind, it.ID, it.Spec, it.Data), Icons: map[string]string{}}
+	v := WidgetView{Item: it, Codes: codes, Icons: map[string]string{}}
 	svgs, pkgs := widgets.IconRefs(it.Spec, it.Data)
 	for _, name := range svgs {
 		if svg, err := s.opts.Widgets.IconSVG(ctx, name); err == nil {
