@@ -350,6 +350,7 @@ func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.
 		Command: r.opts.Command, Bundle: bundle, Params: params, Timeout: timeout, MaxCalls: r.opts.MaxCalls, Backend: b,
 	})
 	closeTraffic()
+	held.Release()
 	finished := r.opts.Now().UTC()
 	l.mu.Lock()
 	l.run.Status, l.run.Reason, l.run.Error, l.run.Result, l.run.FinishedAt = StatusOK, res.Reason, clip(b.mask(res.Error), maxError), b.maskJSON(res.Value), &finished

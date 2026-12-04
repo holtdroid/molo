@@ -207,7 +207,7 @@ export async function run() {
 			opts: func(o *scripthost.Options) { o.Timeout = 300 * time.Millisecond },
 		},
 		{
-			name: "sleep times out", bundle: `var __molo_script = { run: async () => { for (;;) await sleep(50000) } }`, reason: scripthost.ReasonTimeout,
+			name: "sleep times out", bundle: `var __molo_script = { run: async () => { for (;;) await sleep(50000) } }`, reason: scripthost.ReasonTimeout, error: "ran out of time",
 			opts: func(o *scripthost.Options) { o.Timeout = 300 * time.Millisecond },
 		},
 		{

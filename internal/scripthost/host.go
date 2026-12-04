@@ -162,13 +162,16 @@ func (h *host) run(st Start, timeout time.Duration) (json.RawMessage, string, er
 }
 
 func reasonOf(err error) string {
-	if _, ok := errors.AsType[*goja.InterruptedError](err); ok {
+	if _, ok := errors.AsType[*goja.InterruptedError](err); ok || errors.Is(err, errTimeout) {
 		return ReasonTimeout
 	}
 	return ReasonError
 }
 
 func describe(err error) error {
+	if errors.Is(err, errTimeout) {
+		return errTimeout
+	}
 	if ex, ok := errors.AsType[*goja.Exception](err); ok {
 		return errors.New(errorText(ex.Value()))
 	}
