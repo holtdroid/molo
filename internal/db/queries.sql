@@ -172,3 +172,83 @@ ON CONFLICT (device_id) DO UPDATE SET
 
 -- name: DeleteDeviceLease :exec
 DELETE FROM device_lease WHERE device_id = ?;
+
+-- name: CreateTask :exec
+INSERT INTO tasks (id, title, goal, status, created_by, created_at, updated_at) VALUES (?, ?, ?, 'open', ?, ?, ?);
+
+-- name: GetTask :one
+SELECT * FROM tasks WHERE id = ?;
+
+-- name: ListTasks :many
+SELECT * FROM tasks ORDER BY updated_at DESC;
+
+-- name: UpdateTask :execrows
+UPDATE tasks SET title = ?, goal = ?, status = ?, updated_at = ? WHERE id = ?;
+
+-- name: TouchTask :exec
+UPDATE tasks SET updated_at = ? WHERE id = ?;
+
+-- name: DeleteTask :execrows
+DELETE FROM tasks WHERE id = ?;
+
+-- name: ListTaskLinks :many
+SELECT * FROM task_links WHERE task_id = ? ORDER BY created_at;
+
+-- name: PutTaskLink :exec
+INSERT INTO task_links (task_id, kind, ref, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (task_id, kind, ref) DO NOTHING;
+
+-- name: DeleteTaskLink :execrows
+DELETE FROM task_links WHERE task_id = ? AND kind = ? AND ref = ?;
+
+-- name: CreateTaskNote :exec
+INSERT INTO task_notes (id, task_id, author, text, pinned, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetTaskNote :one
+SELECT * FROM task_notes WHERE id = ? AND task_id = ?;
+
+-- name: UpdateTaskNote :exec
+UPDATE task_notes SET text = ?, pinned = ?, updated_at = ?, deleted_at = NULL WHERE id = ?;
+
+-- name: ListTaskNotes :many
+SELECT * FROM task_notes WHERE task_id = ? ORDER BY created_at, id;
+
+-- name: CountTaskNotes :one
+SELECT COUNT(*) FROM task_notes WHERE task_id = ? AND deleted_at IS NULL;
+
+-- name: SoftDeleteTaskNote :execrows
+UPDATE task_notes SET deleted_at = ? WHERE id = ? AND task_id = ? AND deleted_at IS NULL;
+
+-- name: SoftDeleteTaskNotes :execrows
+UPDATE task_notes SET deleted_at = @now WHERE task_id = @task_id AND deleted_at IS NULL AND pinned = FALSE AND created_at < @before;
+
+-- name: PurgeTaskNotes :exec
+DELETE FROM task_notes WHERE deleted_at IS NOT NULL AND deleted_at < ?;
+
+-- name: CreateTaskObservation :exec
+INSERT INTO task_observations (id, task_id, label, device_id, action, author, text, image, image_mime, bytes, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetTaskObservation :one
+SELECT id, task_id, label, device_id, action, author, text, image_mime, bytes, created_at FROM task_observations WHERE id = ? AND task_id = ?;
+
+-- name: GetTaskObservationImage :one
+SELECT image, image_mime FROM task_observations WHERE id = ? AND task_id = ?;
+
+-- name: ListTaskObservations :many
+SELECT id, task_id, label, device_id, action, author, image_mime, bytes, created_at FROM task_observations
+WHERE task_id = ? ORDER BY created_at DESC, id DESC;
+
+-- name: LatestTaskObservation :one
+SELECT id FROM task_observations WHERE task_id = ? AND label = ? ORDER BY created_at DESC, id DESC LIMIT 1;
+
+-- name: CountTaskObservations :one
+SELECT COUNT(*) FROM task_observations WHERE task_id = ?;
+
+-- name: DeleteTaskObservation :execrows
+DELETE FROM task_observations WHERE id = ? AND task_id = ?;
+
+-- name: DeleteTaskObservations :execrows
+DELETE FROM task_observations WHERE task_id = ? AND created_at < ?;
+
+-- name: PruneTaskObservations :exec
+DELETE FROM task_observations WHERE created_at < ?;

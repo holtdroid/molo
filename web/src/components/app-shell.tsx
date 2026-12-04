@@ -5,6 +5,7 @@ import {
   DatabaseIcon,
   HeartIcon,
   InboxIcon,
+  ListTodoIcon,
   LogOutIcon,
   ServerIcon,
   SlidersHorizontalIcon,
@@ -20,7 +21,16 @@ import { useAchievements, useDevices, useInbox, useIntegrations, useServer, useS
 import { agentRunning, isAwake, stateView } from "@/lib/device"
 import { cn } from "@/lib/utils"
 
-type NavTo = "/devices" | "/skills" | "/activity" | "/inbox" | "/storage" | "/settings" | "/achievements" | "/support"
+type NavTo =
+  | "/devices"
+  | "/tasks"
+  | "/skills"
+  | "/activity"
+  | "/inbox"
+  | "/storage"
+  | "/settings"
+  | "/achievements"
+  | "/support"
 
 const item =
   "flex min-h-11 items-center gap-3 rounded-xl px-3 font-medium text-foreground no-underline hover:bg-surface-2 hover:text-foreground data-[status=active]:bg-primary-soft data-[status=active]:font-semibold data-[status=active]:text-primary"
@@ -118,6 +128,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <div className="flex flex-col gap-1">
             <NavItem to="/devices" label="Devices" Icon={SmartphoneIcon} />
             {onDevice && <DeviceLinks />}
+            <NavItem to="/tasks" label="Tasks" Icon={ListTodoIcon} />
             <NavItem to="/skills" label="Skills" Icon={CodeXmlIcon} />
             <NavItem
               to="/activity"

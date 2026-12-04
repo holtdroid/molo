@@ -40,7 +40,7 @@ internal/devices/       devices.Client over the provider's /v1/devices (holtdroi
 internal/apps/          apps on a device: list, launch, stop, uninstall over fixed shell commands; uploads and install over the agent's ADB tunnel
 internal/proxy/         /d/{id}/agent/*: holtdroid agentproxy to the device's run agent with the panel's route allowlist
 internal/tokens/        MCP tokens mo_…: hashed secrets with a capability preset (assistant, viewer)
-internal/mcp/           /mcp: molo_help, molo_look, molo_do over go-sdk (stateless), selectors, holtdroid mcpfmt and the Agent client
+internal/mcp/           /mcp: molo_help, molo_look, molo_do, molo_studio over go-sdk (stateless), selectors, holtdroid mcpfmt and the Agent client
 internal/codes/         molo_look codes and images: QR and barcodes off a screenshot (gozxing, CPU budget), image nodes of the UI tree
 internal/activity/      per-device activity ring and SSE subscribers, in memory
 internal/lease/         device lease (sqlite) and priority queue: one executor per device, cooperative preemption, owner pause/stop/takeover/release
@@ -48,6 +48,7 @@ internal/vars/          variables and secrets: AES-GCM from sessionKey, resolver
 internal/studio/        studio.git (go-git plumbing): script saves with esbuild bundle, lint of the working rules, lock.json, history
 internal/scripthost/    `molo script-host`: goja with limits, the script API table (bindings and molo.d.ts), JSON lines to the server
 internal/runs/          script runs: queue for the device lease, start in the host, device.* through internal/mcp, journal in sqlite
+internal/tasks/         agents' persistent tasks: notes, observations (masked molo_look answers), compare, retention
 internal/provider/      holtdroid provider/docker for `molo provider`, provider/fake in process for `molo dev`
 internal/doctor/        `molo doctor`: host preflight checks over an injectable Env
 internal/e2e/           smoke test against a running Molo (build tag e2e, scripts/e2e-lima.sh)

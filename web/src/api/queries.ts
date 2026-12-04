@@ -14,6 +14,9 @@ import type {
   NewDevice,
   PowerAction,
   ReminderAction,
+  TaskFilter,
+  TaskNotePatch,
+  TaskPatch,
   VariableInput,
 } from "./types"
 
@@ -39,6 +42,11 @@ export const keys = {
   agentControl: (id: string) => ["agent-control", id] as const,
   apps: (id: string) => ["apps", id] as const,
   snapshotCopy: (id: string) => ["snapshot-copy", id] as const,
+  tasks: ["tasks"] as const,
+  taskList: (filter: TaskFilter) => ["tasks", "list", filter] as const,
+  task: (id: string) => ["tasks", "detail", id] as const,
+  taskObservation: (id: string, observation: string) => ["tasks", "observation", id, observation] as const,
+  taskCompare: (id: string, a: string, b: string) => ["tasks", "compare", id, a, b] as const,
 }
 
 export const useAuth = () => useQuery({ queryKey: keys.auth, queryFn: () => api.auth() })
@@ -96,6 +104,78 @@ export function useInstallApp(id: string) {
     mutationFn: ({ file, onProgress }: { file: Blob; onProgress: (fraction: number) => void }) =>
       api.installApp(id, file, onProgress),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.apps(id) }),
+  })
+}
+
+export const useTasks = (filter: TaskFilter) =>
+  useQuery({ queryKey: keys.taskList(filter), queryFn: () => api.tasks(filter) })
+export const useTask = (id: string | undefined) =>
+  useQuery({ queryKey: keys.task(id ?? ""), queryFn: () => api.task(id ?? ""), enabled: Boolean(id) })
+export const useTaskObservation = (id: string, observation: string | undefined) =>
+  useQuery({
+    queryKey: keys.taskObservation(id, observation ?? ""),
+    queryFn: () => api.taskObservation(id, observation ?? ""),
+    enabled: Boolean(observation),
+  })
+export const useTaskCompare = (id: string, a: string | undefined, b: string | undefined) =>
+  useQuery({
+    queryKey: keys.taskCompare(id, a ?? "", b ?? ""),
+    queryFn: () => api.compareTaskObservations(id, a ?? "", b ?? ""),
+    enabled: Boolean(a && b),
+  })
+
+function useTasksChanged() {
+  const qc = useQueryClient()
+  return () => qc.invalidateQueries({ queryKey: keys.tasks })
+}
+
+export function useCreateTask() {
+  const changed = useTasksChanged()
+  return useMutation({
+    mutationFn: ({ title, goal }: { title: string; goal: string }) => api.createTask(title, goal),
+    onSuccess: changed,
+  })
+}
+
+export function useUpdateTask(id: string) {
+  const changed = useTasksChanged()
+  return useMutation({ mutationFn: (patch: TaskPatch) => api.updateTask(id, patch), onSuccess: changed })
+}
+
+export function useDeleteTask() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.deleteTask(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks", "list"] }),
+  })
+}
+
+export function useAddTaskNote(id: string) {
+  const changed = useTasksChanged()
+  return useMutation({
+    mutationFn: ({ text, pinned }: { text: string; pinned: boolean }) => api.addTaskNote(id, text, pinned),
+    onSuccess: changed,
+  })
+}
+
+export function useUpdateTaskNote(id: string) {
+  const changed = useTasksChanged()
+  return useMutation({
+    mutationFn: ({ note, ...patch }: TaskNotePatch & { note: string }) => api.updateTaskNote(id, note, patch),
+    onSuccess: changed,
+  })
+}
+
+export function useDeleteTaskNote(id: string) {
+  const changed = useTasksChanged()
+  return useMutation({ mutationFn: (note: string) => api.deleteTaskNote(id, note), onSuccess: changed })
+}
+
+export function useDeleteTaskObservation(id: string) {
+  const changed = useTasksChanged()
+  return useMutation({
+    mutationFn: (observation: string) => api.deleteTaskObservation(id, observation),
+    onSuccess: changed,
   })
 }
 

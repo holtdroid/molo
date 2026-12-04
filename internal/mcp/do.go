@@ -626,7 +626,7 @@ func (s *Server) do(ctx context.Context, c caller, in DoInput) *sdk.CallToolResu
 }
 
 func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInput, steps []step, observe string, start time.Time) (*sdk.CallToolResult, error) {
-	r := &run{s: s, c: c, dev: d, task: clip(in.Task, maxTask)}
+	r := &run{s: s, c: c, dev: d, task: s.banner(ctx, in.Task)}
 	budget := start.Add(s.opts.Budget)
 	stepsEnd := budget
 	if observe != "none" {

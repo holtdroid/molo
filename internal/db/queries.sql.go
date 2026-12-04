@@ -63,6 +63,28 @@ func (q *Queries) BumpOwnerEpoch(ctx context.Context) error {
 	return err
 }
 
+const countTaskNotes = `-- name: CountTaskNotes :one
+SELECT COUNT(*) FROM task_notes WHERE task_id = ? AND deleted_at IS NULL
+`
+
+func (q *Queries) CountTaskNotes(ctx context.Context, taskID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTaskNotes, taskID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countTaskObservations = `-- name: CountTaskObservations :one
+SELECT COUNT(*) FROM task_observations WHERE task_id = ?
+`
+
+func (q *Queries) CountTaskObservations(ctx context.Context, taskID string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countTaskObservations, taskID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const createMCPToken = `-- name: CreateMCPToken :exec
 INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at) VALUES (?, ?, ?, ?, ?, ?)
 `
@@ -162,6 +184,94 @@ func (q *Queries) CreateScriptRun(ctx context.Context, arg CreateScriptRunParams
 		arg.StartedBy,
 		arg.Status,
 		arg.StartedAt,
+	)
+	return err
+}
+
+const createTask = `-- name: CreateTask :exec
+INSERT INTO tasks (id, title, goal, status, created_by, created_at, updated_at) VALUES (?, ?, ?, 'open', ?, ?, ?)
+`
+
+type CreateTaskParams struct {
+	ID        string
+	Title     string
+	Goal      string
+	CreatedBy string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) CreateTask(ctx context.Context, arg CreateTaskParams) error {
+	_, err := q.db.ExecContext(ctx, createTask,
+		arg.ID,
+		arg.Title,
+		arg.Goal,
+		arg.CreatedBy,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const createTaskNote = `-- name: CreateTaskNote :exec
+INSERT INTO task_notes (id, task_id, author, text, pinned, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateTaskNoteParams struct {
+	ID        string
+	TaskID    string
+	Author    string
+	Text      string
+	Pinned    bool
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+func (q *Queries) CreateTaskNote(ctx context.Context, arg CreateTaskNoteParams) error {
+	_, err := q.db.ExecContext(ctx, createTaskNote,
+		arg.ID,
+		arg.TaskID,
+		arg.Author,
+		arg.Text,
+		arg.Pinned,
+		arg.CreatedAt,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
+const createTaskObservation = `-- name: CreateTaskObservation :exec
+INSERT INTO task_observations (id, task_id, label, device_id, action, author, text, image, image_mime, bytes, created_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateTaskObservationParams struct {
+	ID        string
+	TaskID    string
+	Label     string
+	DeviceID  string
+	Action    string
+	Author    string
+	Text      string
+	Image     []byte
+	ImageMime string
+	Bytes     int64
+	CreatedAt time.Time
+}
+
+func (q *Queries) CreateTaskObservation(ctx context.Context, arg CreateTaskObservationParams) error {
+	_, err := q.db.ExecContext(ctx, createTaskObservation,
+		arg.ID,
+		arg.TaskID,
+		arg.Label,
+		arg.DeviceID,
+		arg.Action,
+		arg.Author,
+		arg.Text,
+		arg.Image,
+		arg.ImageMime,
+		arg.Bytes,
+		arg.CreatedAt,
 	)
 	return err
 }
@@ -313,6 +423,70 @@ func (q *Queries) DeleteSpentCounter(ctx context.Context, arg DeleteSpentCounter
 	return err
 }
 
+const deleteTask = `-- name: DeleteTask :execrows
+DELETE FROM tasks WHERE id = ?
+`
+
+func (q *Queries) DeleteTask(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTask, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteTaskLink = `-- name: DeleteTaskLink :execrows
+DELETE FROM task_links WHERE task_id = ? AND kind = ? AND ref = ?
+`
+
+type DeleteTaskLinkParams struct {
+	TaskID string
+	Kind   string
+	Ref    string
+}
+
+func (q *Queries) DeleteTaskLink(ctx context.Context, arg DeleteTaskLinkParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTaskLink, arg.TaskID, arg.Kind, arg.Ref)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteTaskObservation = `-- name: DeleteTaskObservation :execrows
+DELETE FROM task_observations WHERE id = ? AND task_id = ?
+`
+
+type DeleteTaskObservationParams struct {
+	ID     string
+	TaskID string
+}
+
+func (q *Queries) DeleteTaskObservation(ctx context.Context, arg DeleteTaskObservationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTaskObservation, arg.ID, arg.TaskID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteTaskObservations = `-- name: DeleteTaskObservations :execrows
+DELETE FROM task_observations WHERE task_id = ? AND created_at < ?
+`
+
+type DeleteTaskObservationsParams struct {
+	TaskID    string
+	CreatedAt time.Time
+}
+
+func (q *Queries) DeleteTaskObservations(ctx context.Context, arg DeleteTaskObservationsParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteTaskObservations, arg.TaskID, arg.CreatedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const deleteVariable = `-- name: DeleteVariable :execrows
 DELETE FROM variables WHERE scope = ? AND name = ?
 `
@@ -455,6 +629,111 @@ func (q *Queries) GetSetting(ctx context.Context, key string) (string, error) {
 	return value, err
 }
 
+const getTask = `-- name: GetTask :one
+SELECT id, title, goal, status, created_by, created_at, updated_at FROM tasks WHERE id = ?
+`
+
+func (q *Queries) GetTask(ctx context.Context, id string) (Task, error) {
+	row := q.db.QueryRowContext(ctx, getTask, id)
+	var i Task
+	err := row.Scan(
+		&i.ID,
+		&i.Title,
+		&i.Goal,
+		&i.Status,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getTaskNote = `-- name: GetTaskNote :one
+SELECT id, task_id, author, text, pinned, created_at, updated_at, deleted_at FROM task_notes WHERE id = ? AND task_id = ?
+`
+
+type GetTaskNoteParams struct {
+	ID     string
+	TaskID string
+}
+
+func (q *Queries) GetTaskNote(ctx context.Context, arg GetTaskNoteParams) (TaskNote, error) {
+	row := q.db.QueryRowContext(ctx, getTaskNote, arg.ID, arg.TaskID)
+	var i TaskNote
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.Author,
+		&i.Text,
+		&i.Pinned,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.DeletedAt,
+	)
+	return i, err
+}
+
+const getTaskObservation = `-- name: GetTaskObservation :one
+SELECT id, task_id, label, device_id, action, author, text, image_mime, bytes, created_at FROM task_observations WHERE id = ? AND task_id = ?
+`
+
+type GetTaskObservationParams struct {
+	ID     string
+	TaskID string
+}
+
+type GetTaskObservationRow struct {
+	ID        string
+	TaskID    string
+	Label     string
+	DeviceID  string
+	Action    string
+	Author    string
+	Text      string
+	ImageMime string
+	Bytes     int64
+	CreatedAt time.Time
+}
+
+func (q *Queries) GetTaskObservation(ctx context.Context, arg GetTaskObservationParams) (GetTaskObservationRow, error) {
+	row := q.db.QueryRowContext(ctx, getTaskObservation, arg.ID, arg.TaskID)
+	var i GetTaskObservationRow
+	err := row.Scan(
+		&i.ID,
+		&i.TaskID,
+		&i.Label,
+		&i.DeviceID,
+		&i.Action,
+		&i.Author,
+		&i.Text,
+		&i.ImageMime,
+		&i.Bytes,
+		&i.CreatedAt,
+	)
+	return i, err
+}
+
+const getTaskObservationImage = `-- name: GetTaskObservationImage :one
+SELECT image, image_mime FROM task_observations WHERE id = ? AND task_id = ?
+`
+
+type GetTaskObservationImageParams struct {
+	ID     string
+	TaskID string
+}
+
+type GetTaskObservationImageRow struct {
+	Image     []byte
+	ImageMime string
+}
+
+func (q *Queries) GetTaskObservationImage(ctx context.Context, arg GetTaskObservationImageParams) (GetTaskObservationImageRow, error) {
+	row := q.db.QueryRowContext(ctx, getTaskObservationImage, arg.ID, arg.TaskID)
+	var i GetTaskObservationImageRow
+	err := row.Scan(&i.Image, &i.ImageMime)
+	return i, err
+}
+
 const getVariable = `-- name: GetVariable :one
 SELECT scope, name, kind, ciphertext, key_id, updated_at FROM variables WHERE scope = ? AND name = ?
 `
@@ -476,6 +755,22 @@ func (q *Queries) GetVariable(ctx context.Context, arg GetVariableParams) (Varia
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const latestTaskObservation = `-- name: LatestTaskObservation :one
+SELECT id FROM task_observations WHERE task_id = ? AND label = ? ORDER BY created_at DESC, id DESC LIMIT 1
+`
+
+type LatestTaskObservationParams struct {
+	TaskID string
+	Label  string
+}
+
+func (q *Queries) LatestTaskObservation(ctx context.Context, arg LatestTaskObservationParams) (string, error) {
+	row := q.db.QueryRowContext(ctx, latestTaskObservation, arg.TaskID, arg.Label)
+	var id string
+	err := row.Scan(&id)
+	return id, err
 }
 
 const listCounterDays = `-- name: ListCounterDays :many
@@ -765,6 +1060,159 @@ func (q *Queries) ListSleepingDevices(ctx context.Context) ([]string, error) {
 	return items, nil
 }
 
+const listTaskLinks = `-- name: ListTaskLinks :many
+SELECT task_id, kind, ref, created_at FROM task_links WHERE task_id = ? ORDER BY created_at
+`
+
+func (q *Queries) ListTaskLinks(ctx context.Context, taskID string) ([]TaskLink, error) {
+	rows, err := q.db.QueryContext(ctx, listTaskLinks, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskLink
+	for rows.Next() {
+		var i TaskLink
+		if err := rows.Scan(
+			&i.TaskID,
+			&i.Kind,
+			&i.Ref,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTaskNotes = `-- name: ListTaskNotes :many
+SELECT id, task_id, author, text, pinned, created_at, updated_at, deleted_at FROM task_notes WHERE task_id = ? ORDER BY created_at, id
+`
+
+func (q *Queries) ListTaskNotes(ctx context.Context, taskID string) ([]TaskNote, error) {
+	rows, err := q.db.QueryContext(ctx, listTaskNotes, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []TaskNote
+	for rows.Next() {
+		var i TaskNote
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.Author,
+			&i.Text,
+			&i.Pinned,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+			&i.DeletedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTaskObservations = `-- name: ListTaskObservations :many
+SELECT id, task_id, label, device_id, action, author, image_mime, bytes, created_at FROM task_observations
+WHERE task_id = ? ORDER BY created_at DESC, id DESC
+`
+
+type ListTaskObservationsRow struct {
+	ID        string
+	TaskID    string
+	Label     string
+	DeviceID  string
+	Action    string
+	Author    string
+	ImageMime string
+	Bytes     int64
+	CreatedAt time.Time
+}
+
+func (q *Queries) ListTaskObservations(ctx context.Context, taskID string) ([]ListTaskObservationsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listTaskObservations, taskID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListTaskObservationsRow
+	for rows.Next() {
+		var i ListTaskObservationsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.TaskID,
+			&i.Label,
+			&i.DeviceID,
+			&i.Action,
+			&i.Author,
+			&i.ImageMime,
+			&i.Bytes,
+			&i.CreatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listTasks = `-- name: ListTasks :many
+SELECT id, title, goal, status, created_by, created_at, updated_at FROM tasks ORDER BY updated_at DESC
+`
+
+func (q *Queries) ListTasks(ctx context.Context) ([]Task, error) {
+	rows, err := q.db.QueryContext(ctx, listTasks)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Task
+	for rows.Next() {
+		var i Task
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.Goal,
+			&i.Status,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.UpdatedAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listVariables = `-- name: ListVariables :many
 SELECT scope, name, kind, ciphertext, key_id, updated_at FROM variables ORDER BY scope, name
 `
@@ -814,6 +1262,24 @@ DELETE FROM script_runs WHERE started_at < ?
 
 func (q *Queries) PruneScriptRuns(ctx context.Context, startedAt time.Time) error {
 	_, err := q.db.ExecContext(ctx, pruneScriptRuns, startedAt)
+	return err
+}
+
+const pruneTaskObservations = `-- name: PruneTaskObservations :exec
+DELETE FROM task_observations WHERE created_at < ?
+`
+
+func (q *Queries) PruneTaskObservations(ctx context.Context, createdAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, pruneTaskObservations, createdAt)
+	return err
+}
+
+const purgeTaskNotes = `-- name: PurgeTaskNotes :exec
+DELETE FROM task_notes WHERE deleted_at IS NOT NULL AND deleted_at < ?
+`
+
+func (q *Queries) PurgeTaskNotes(ctx context.Context, deletedAt *time.Time) error {
+	_, err := q.db.ExecContext(ctx, purgeTaskNotes, deletedAt)
 	return err
 }
 
@@ -877,6 +1343,27 @@ func (q *Queries) PutSetting(ctx context.Context, arg PutSettingParams) error {
 	return err
 }
 
+const putTaskLink = `-- name: PutTaskLink :exec
+INSERT INTO task_links (task_id, kind, ref, created_at) VALUES (?, ?, ?, ?) ON CONFLICT (task_id, kind, ref) DO NOTHING
+`
+
+type PutTaskLinkParams struct {
+	TaskID    string
+	Kind      string
+	Ref       string
+	CreatedAt time.Time
+}
+
+func (q *Queries) PutTaskLink(ctx context.Context, arg PutTaskLinkParams) error {
+	_, err := q.db.ExecContext(ctx, putTaskLink,
+		arg.TaskID,
+		arg.Kind,
+		arg.Ref,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const putVariable = `-- name: PutVariable :exec
 INSERT INTO variables (scope, name, kind, ciphertext, key_id, updated_at) VALUES (?, ?, ?, ?, ?, ?)
 ON CONFLICT (scope, name) DO UPDATE SET kind = excluded.kind, ciphertext = excluded.ciphertext,
@@ -929,6 +1416,42 @@ func (q *Queries) SetOwnerPassword(ctx context.Context, passwordHash *string) er
 	return err
 }
 
+const softDeleteTaskNote = `-- name: SoftDeleteTaskNote :execrows
+UPDATE task_notes SET deleted_at = ? WHERE id = ? AND task_id = ? AND deleted_at IS NULL
+`
+
+type SoftDeleteTaskNoteParams struct {
+	DeletedAt *time.Time
+	ID        string
+	TaskID    string
+}
+
+func (q *Queries) SoftDeleteTaskNote(ctx context.Context, arg SoftDeleteTaskNoteParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, softDeleteTaskNote, arg.DeletedAt, arg.ID, arg.TaskID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const softDeleteTaskNotes = `-- name: SoftDeleteTaskNotes :execrows
+UPDATE task_notes SET deleted_at = ?1 WHERE task_id = ?2 AND deleted_at IS NULL AND pinned = FALSE AND created_at < ?3
+`
+
+type SoftDeleteTaskNotesParams struct {
+	Now    *time.Time
+	TaskID string
+	Before time.Time
+}
+
+func (q *Queries) SoftDeleteTaskNotes(ctx context.Context, arg SoftDeleteTaskNotesParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, softDeleteTaskNotes, arg.Now, arg.TaskID, arg.Before)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const startScriptRun = `-- name: StartScriptRun :exec
 UPDATE script_runs SET status = 'running' WHERE id = ? AND status = 'queued'
 `
@@ -950,6 +1473,67 @@ type SubtractCounterParams struct {
 
 func (q *Queries) SubtractCounter(ctx context.Context, arg SubtractCounterParams) error {
 	_, err := q.db.ExecContext(ctx, subtractCounter, arg.Value, arg.Date, arg.Key)
+	return err
+}
+
+const touchTask = `-- name: TouchTask :exec
+UPDATE tasks SET updated_at = ? WHERE id = ?
+`
+
+type TouchTaskParams struct {
+	UpdatedAt time.Time
+	ID        string
+}
+
+func (q *Queries) TouchTask(ctx context.Context, arg TouchTaskParams) error {
+	_, err := q.db.ExecContext(ctx, touchTask, arg.UpdatedAt, arg.ID)
+	return err
+}
+
+const updateTask = `-- name: UpdateTask :execrows
+UPDATE tasks SET title = ?, goal = ?, status = ?, updated_at = ? WHERE id = ?
+`
+
+type UpdateTaskParams struct {
+	Title     string
+	Goal      string
+	Status    string
+	UpdatedAt time.Time
+	ID        string
+}
+
+func (q *Queries) UpdateTask(ctx context.Context, arg UpdateTaskParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateTask,
+		arg.Title,
+		arg.Goal,
+		arg.Status,
+		arg.UpdatedAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateTaskNote = `-- name: UpdateTaskNote :exec
+UPDATE task_notes SET text = ?, pinned = ?, updated_at = ?, deleted_at = NULL WHERE id = ?
+`
+
+type UpdateTaskNoteParams struct {
+	Text      string
+	Pinned    bool
+	UpdatedAt time.Time
+	ID        string
+}
+
+func (q *Queries) UpdateTaskNote(ctx context.Context, arg UpdateTaskNoteParams) error {
+	_, err := q.db.ExecContext(ctx, updateTaskNote,
+		arg.Text,
+		arg.Pinned,
+		arg.UpdatedAt,
+		arg.ID,
+	)
 	return err
 }
 

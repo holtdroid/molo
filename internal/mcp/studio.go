@@ -14,6 +14,7 @@ import (
 	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/runs"
 	"github.com/holtdroid/molo/internal/studio"
+	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/tokens"
 )
 
@@ -39,13 +40,23 @@ type Runs interface {
 	List(ctx context.Context, slug string, limit int) ([]runs.Run, error)
 }
 
-// Attach turns on molo_studio; call it before serving.
+// Attach turns on molo_studio's scripts; call it before serving.
 func (s *Server) Attach(st Studio, r Runs) {
 	s.opts.Studio, s.opts.Runs = st, r
 }
 
+// AttachTasks turns on molo_studio's task.* and molo_look keep.
+func (s *Server) AttachTasks(t *tasks.Store) {
+	s.opts.Tasks = t
+}
+
+func (s *Server) scriptsOn() bool { return s.opts.Studio != nil && s.opts.Runs != nil }
+
+func (s *Server) studioOn() bool { return s.scriptsOn() || s.opts.Tasks != nil }
+
 type StudioInput struct {
-	Action string            `json:"action" jsonschema:"script.list | script.get | script.save | script.run | script.log | history | types"`
+	Action string `json:"action" jsonschema:"task.list | task.get | task.create | task.update | task.link | task.unlink | task.note | task.notes | task.clear | task.observations | task.compare | script.list | script.get | script.save | script.run | script.log | history | types"`
+	TaskInput
 	Slug   string            `json:"slug,omitempty" jsonschema:"the script: lowercase letters, digits and dashes"`
 	Rev    string            `json:"rev,omitempty" jsonschema:"script.get, script.run: a commit from history; empty is the latest"`
 	Files  map[string]string `json:"files,omitempty" jsonschema:"script.save: path → TypeScript source; main.ts is the entry; an empty source deletes a file"`
@@ -62,6 +73,10 @@ var studioActions = map[string]tokens.Capability{
 	"script.list": tokens.CapStudioRead, "script.get": tokens.CapStudioRead, "script.log": tokens.CapStudioRead,
 	"history": tokens.CapStudioRead, "types": tokens.CapStudioRead,
 	"script.save": tokens.CapStudioWrite, "script.run": tokens.CapSkillsRun,
+	"task.list": tokens.CapStudioRead, "task.get": tokens.CapStudioRead, "task.notes": tokens.CapStudioRead,
+	"task.observations": tokens.CapStudioRead, "task.compare": tokens.CapStudioRead,
+	"task.create": tokens.CapStudioWrite, "task.update": tokens.CapStudioWrite, "task.link": tokens.CapStudioWrite,
+	"task.unlink": tokens.CapStudioWrite, "task.note": tokens.CapStudioWrite, "task.clear": tokens.CapStudioWrite,
 }
 
 func canStudio(tok tokens.Token) bool {
@@ -69,15 +84,16 @@ func canStudio(tok tokens.Token) bool {
 }
 
 func (s *Server) addStudio(srv *sdk.Server, c caller) {
-	if s.opts.Studio == nil || s.opts.Runs == nil || !canStudio(c.token) {
+	if !s.studioOn() || !canStudio(c.token) {
 		return
 	}
 	falseHint := false
 	sdk.AddTool(srv, &sdk.Tool{
 		Name:  "molo_studio",
-		Title: "Molo studio: scripts",
-		Description: "Save, read, run and debug TypeScript scripts that the Molo server runs on a device without you. " +
-			"Every save is a git commit. Scripts without why/done/verify on their steps are not saved. Call molo_help studio first.",
+		Title: "Molo studio: tasks and scripts",
+		Description: "Persistent tasks for work over several days (goal, notes, observations saved with molo_look keep, compare) and " +
+			"TypeScript scripts that the Molo server runs on a device without you. Every script save is a git commit. " +
+			"Scripts without why/done/verify on their steps are not saved. Call molo_help tasks or molo_help studio first.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: new(true), OpenWorldHint: &falseHint},
 	}, func(ctx context.Context, _ *sdk.CallToolRequest, in StudioInput) (*sdk.CallToolResult, any, error) {
 		start := s.opts.Now()
@@ -106,6 +122,15 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 	}
 	if wait, ok := s.allow(s.limiter(c).calls, 1); !ok {
 		return s.rateLimited(wait), nil
+	}
+	if strings.HasPrefix(action, "task.") {
+		if s.opts.Tasks == nil {
+			return nil, errors.New("tasks are not available on this server")
+		}
+		return s.task(ctx, c, action, in.TaskInput)
+	}
+	if !s.scriptsOn() {
+		return nil, errors.New("scripts are not available on this server")
 	}
 	switch action {
 	case "types":

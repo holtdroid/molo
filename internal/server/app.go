@@ -32,6 +32,7 @@ import (
 	"github.com/holtdroid/molo/internal/runs"
 	"github.com/holtdroid/molo/internal/scripthost"
 	"github.com/holtdroid/molo/internal/studio"
+	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/vars"
 )
@@ -182,6 +183,8 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		return nil, err
 	}
 	agents.Attach(st, runner)
+	taskStore := tasks.New(d, opts.Now, vs.Mask)
+	agents.AttachTasks(taskStore)
 	uploads, err := apps.NewUploads(cfg.UploadDir(), cfg.MaxUpload())
 	if err != nil {
 		return nil, fmt.Errorf("apps.uploadDir: %w", err)
@@ -189,7 +192,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	srv = New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
-		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads,
+		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, Tasks: taskStore, Runs: runner,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {

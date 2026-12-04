@@ -28,6 +28,7 @@ import (
 	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
+	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/vars"
 	"github.com/holtdroid/molo/moloid"
@@ -55,6 +56,8 @@ type Options struct {
 	Leases       *lease.Manager
 	MCP          http.Handler
 	Uploads      *apps.Uploads
+	Tasks        *tasks.Store
+	Runs         TaskRuns
 	Logger       *slog.Logger
 	Now          func() time.Time
 }
@@ -109,6 +112,7 @@ func New(opts Options) *Server {
 	s.registerAgent(mux)
 	s.registerMCP(api, mux)
 	s.registerVariables(api)
+	s.registerTasks(api, mux)
 	s.registerUI(mux)
 	s.handler = s.withRequest(s.crossOrigin().Handler(mux))
 	return s

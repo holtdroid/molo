@@ -1,5 +1,6 @@
 import type { MoloApi, ReminderInputs } from "./api"
 import { ApiError } from "./api"
+import { createFixtureTasks } from "./fixture-tasks"
 import type {
   Achievement,
   AchievementsView,
@@ -783,6 +784,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
   }
 
   return {
+    ...createFixtureTasks(),
     async auth() {
       await delay(40)
       return auth

@@ -707,6 +707,113 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/tasks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Agents' tasks, newest change first */
+        get: operations["listTasks"];
+        put?: never;
+        /** Start a task */
+        post: operations["createTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A task with its notes, observations and the runs of its scripts */
+        get: operations["getTask"];
+        put?: never;
+        post?: never;
+        /** Delete a task with its notes and observations */
+        delete: operations["deleteTask"];
+        options?: never;
+        head?: never;
+        /** Rename a task, change its goal or status */
+        patch: operations["updateTask"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/compare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Diff two observations (ids, or labels for the newest with the label) */
+        get: operations["compareTaskObservations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/notes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Add a note as the owner */
+        post: operations["addTaskNote"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/notes/{note}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Clear a note; it is kept 7 days */
+        delete: operations["deleteTaskNote"];
+        options?: never;
+        head?: never;
+        /** Edit, pin or unpin a note; brings a cleared note back */
+        patch: operations["updateTaskNote"];
+        trace?: never;
+    };
+    "/api/v1/tasks/{id}/observations/{observation}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** An observation with the text molo_look returned; the image, if kept, is at …/image */
+        get: operations["getTaskObservation"];
+        put?: never;
+        post?: never;
+        /** Delete an observation */
+        delete: operations["deleteTaskObservation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/variables": {
         parameters: {
             query?: never;
@@ -888,6 +995,27 @@ export interface components {
             readonly $schema?: string;
             /** @description PublicKeyCredentialRequestOptions or ...CreationOptions in their JSON form */
             options: unknown;
+        };
+        Comparison: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Comparison.json
+             */
+            readonly $schema?: string;
+            a: components["schemas"]["Observation"];
+            b: components["schemas"]["Observation"];
+            diff: string;
+        };
+        CreateTaskInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/CreateTaskInput.json
+             */
+            readonly $schema?: string;
+            goal?: string;
+            title: string;
         };
         CreateTokenInput: {
             /**
@@ -1118,6 +1246,19 @@ export interface components {
             /** Format: date-time */
             sentAt?: string;
         };
+        Line: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            kind: "log" | "step";
+            status?: string;
+            text: string;
+        };
+        Link: {
+            /** @enum {string} */
+            kind: "script" | "widget" | "wallet" | "var";
+            ref: string;
+        };
         LoginRequest: {
             /**
              * Format: uri
@@ -1174,6 +1315,54 @@ export interface components {
             device?: string;
             /** Format: int64 */
             variant: number;
+        };
+        Note: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Note.json
+             */
+            readonly $schema?: string;
+            author: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            deletedAt?: string;
+            id: string;
+            pinned: boolean;
+            text: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        NoteInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/NoteInput.json
+             */
+            readonly $schema?: string;
+            pinned?: boolean;
+            /** @description empty keeps the text when editing */
+            text?: string;
+        };
+        Observation: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Observation.json
+             */
+            readonly $schema?: string;
+            action: string;
+            author: string;
+            /** Format: int64 */
+            bytes: number;
+            /** Format: date-time */
+            createdAt: string;
+            device?: string;
+            id: string;
+            image: boolean;
+            label: string;
+            text?: string;
         };
         Passkey: {
             /** Format: date-time */
@@ -1296,6 +1485,23 @@ export interface components {
             readonly $schema?: string;
             /** Format: int64 */
             revoked: number;
+        };
+        Run: {
+            device: string;
+            error?: string;
+            /** Format: date-time */
+            finishedAt?: string;
+            id: string;
+            log?: components["schemas"]["Line"][];
+            reason?: string;
+            result?: unknown;
+            rev: string;
+            slug: string;
+            /** Format: date-time */
+            startedAt: string;
+            startedBy: string;
+            /** @enum {string} */
+            status: "queued" | "running" | "ok" | "failed" | "skipped";
         };
         ServerInfo: {
             /**
@@ -1502,6 +1708,46 @@ export interface components {
             status?: components["schemas"]["SupportStatus"];
             tips: number[];
         };
+        Task: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Task.json
+             */
+            readonly $schema?: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            goal: string;
+            id: string;
+            links: components["schemas"]["Link"][];
+            /** Format: int64 */
+            notes: number;
+            /** Format: int64 */
+            observations: number;
+            pinned?: components["schemas"]["Note"];
+            /** @enum {string} */
+            status: "open" | "paused" | "done";
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TaskDetail: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TaskDetail.json
+             */
+            readonly $schema?: string;
+            /** @description notes cleared in the last 7 days; PATCH brings one back */
+            cleared: components["schemas"]["Note"][];
+            notes: components["schemas"]["Note"][];
+            /** @description newest first, without text */
+            observations: components["schemas"]["Observation"][];
+            /** @description the latest runs of the linked scripts, newest first, without logs */
+            runs: components["schemas"]["Run"][];
+            task: components["schemas"]["Task"];
+        };
         Token: {
             capabilities: string[];
             /** Format: date-time */
@@ -1528,6 +1774,18 @@ export interface components {
              */
             idleTimeout?: number;
             name?: string;
+        };
+        UpdateTaskInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/UpdateTaskInput.json
+             */
+            readonly $schema?: string;
+            goal?: string;
+            /** @enum {string} */
+            status?: "open" | "paused" | "done";
+            title?: string;
         };
         UseIdentityRequest: {
             /**
@@ -3148,6 +3406,363 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SupportView"];
                 };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listTasks: {
+        parameters: {
+            query?: {
+                /** @description empty: open and paused */
+                status?: "open" | "paused" | "done" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    createTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTaskInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaskDetail"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTaskInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Task"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    compareTaskObservations: {
+        parameters: {
+            query: {
+                a: string;
+                b: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Comparison"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    addTaskNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteTaskNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                note: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    updateTaskNote: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                note: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoteInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTaskObservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                observation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Observation"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteTaskObservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                observation: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Error */
             default: {

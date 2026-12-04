@@ -21,6 +21,7 @@ import { SettingsPage } from "@/pages/settings"
 import { SetupPage } from "@/pages/setup"
 import { SkillsPage } from "@/pages/skills"
 import { StoragePage } from "@/pages/storage"
+import { TasksPage } from "@/pages/tasks"
 import { SupportPage, validateSupportSearch } from "@/pages/support"
 
 const onUnauthorized = (error: Error) => {
@@ -96,6 +97,16 @@ const skillRoute = createRoute({
   },
 })
 
+const tasksRoute = createRoute({ getParentRoute: () => appRoute, path: "/tasks", component: () => <TasksPage /> })
+
+const taskRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/tasks/$taskId",
+  component: function Task() {
+    return <TasksPage taskId={taskRoute.useParams().taskId} />
+  },
+})
+
 const activityRoute = createRoute({ getParentRoute: () => appRoute, path: "/activity", component: ActivityPage })
 const inboxRoute = createRoute({ getParentRoute: () => appRoute, path: "/inbox", component: InboxPage })
 const storageRoute = createRoute({ getParentRoute: () => appRoute, path: "/storage", component: StoragePage })
@@ -128,6 +139,8 @@ const routeTree = rootRoute.addChildren([
     indexRoute,
     devicesRoute,
     deviceRoute,
+    tasksRoute,
+    taskRoute,
     skillsRoute,
     skillRoute,
     activityRoute,

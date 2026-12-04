@@ -53,12 +53,12 @@ molo/
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities
 │  ├─ tokens/                 MCP-токены mo_… с пресетом capabilities (есть); allowlist устройств (позже)
-│  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_studio: script.*, history, types (есть), остальное (позже)
+│  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_studio: task.*, script.*, history, types, molo_look keep (есть), остальное (позже)
 │  ├─ activity/               поток активности агентов, скриптов и владельца (SSE) в памяти (есть); оверлей (позже)
 │  ├─ studio/                 go-git studio.git: сохранение скриптов (esbuild, линт, lock.json), история (есть); виджеты, карты, remote, откат (позже)
 │  ├─ scripthost/             `molo script-host`: goja, таблица API → привязки и molo.d.ts, JSON-строки по stdin/stdout, лимиты (есть)
 │  ├─ runs/                   запуски скриптов и журнал в sqlite (есть); stage, needs_repair, дрейф (позже)
-│  ├─ tasks/                  задачи, заметки, наблюдения, ретенция
+│  ├─ tasks/                  задачи, заметки, наблюдения (маскированные ответы molo_look), сравнение, ретенция (есть)
 │  ├─ vars/                   переменные и секреты (AES-GCM от sessionKey), резолвер Get(script, name), маскирование ответов MCP и ленты (есть); привязка к пакетам и хостам (позже)
 │  ├─ lease/                  lease на устройство в sqlite, очередь с приоритетами в памяти, кооперативное вытеснение, пауза/стоп/перехват владельца (есть); глобальная пауза, присутствие владельца по кадрам scrcpy (позже)
 │  ├─ scheduler/              cron и refresh с одобрением по sha коммита
