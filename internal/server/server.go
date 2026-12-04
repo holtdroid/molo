@@ -25,6 +25,7 @@ import (
 	"github.com/holtdroid/molo/internal/apps"
 	"github.com/holtdroid/molo/internal/counters"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/home"
 	"github.com/holtdroid/molo/internal/hub"
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
@@ -72,6 +73,7 @@ type Options struct {
 	Tasks             *tasks.Store
 	Runs              ScriptRuns
 	Widgets           *widgets.Store
+	Home              *home.Store
 	Scheduler         *scheduler.Scheduler
 	Notifications     *notify.Store
 	Traffic           *traffic.Service
@@ -137,6 +139,7 @@ func New(opts Options) *Server {
 	s.registerSupport(api)
 	s.registerReminders(api)
 	s.registerApps(api, mux)
+	s.registerHome(api)
 	s.registerAgent(mux)
 	s.registerBuiltinAgent(api)
 	s.registerMCP(api, mux)

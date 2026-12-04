@@ -93,6 +93,7 @@ type Devices struct {
 	Screen      string        `koanf:"screen"`
 	IdleTimeout time.Duration `koanf:"idletimeout"`
 	MaxImportMB int64         `koanf:"maximportmb"`
+	MoloHome    bool          `koanf:"molohome"`
 }
 
 type Apps struct {
@@ -166,6 +167,7 @@ func Defaults() map[string]any {
 		"apps.maxuploadmb":        1024,
 		"devices.idletimeout":     "15m",
 		"devices.maximportmb":     16384,
+		"devices.molohome":        true,
 		"tls.listen":              ":8443",
 		"tls.autocert.cachedir":   "/var/lib/molo/autocert",
 		"agent.url":               "http://agent:8090",

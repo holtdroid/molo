@@ -68,7 +68,7 @@ func (u *Uploads) Save(r io.Reader) (Upload, error) {
 	}
 	if err == nil {
 		var perr error
-		up.Meta, up.Icon, perr = apk.Parse(up.Path)
+		up.Meta, up.Icon, perr = parseAPK(up.Path)
 		if perr != nil {
 			err = fmt.Errorf("%w: the file isn't an app build", ErrInvalid)
 		} else if verr := Valid(up.Meta.Package); verr != nil {

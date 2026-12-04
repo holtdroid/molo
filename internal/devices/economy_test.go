@@ -2,6 +2,7 @@ package devices_test
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 
@@ -106,5 +107,52 @@ func TestEconomyMode(t *testing.T) {
 	info, err := c.Info(ctx)
 	if err != nil || info.Constrained != want {
 		t.Fatalf("info constrained %v, want %v (%v)", info.Constrained, want, err)
+	}
+}
+
+func TestSweepPrepare(t *testing.T) {
+	ctx := t.Context()
+	var mu sync.Mutex
+	calls := map[string]int{}
+	fail := true
+	c := devices.New(fakeProvider(t, 2), devices.Options{Prepare: func(_ context.Context, id, agentURL string) error {
+		mu.Lock()
+		defer mu.Unlock()
+		calls[id]++
+		if agentURL == "" {
+			t.Errorf("no agent URL for %s", id)
+		}
+		if fail {
+			return errors.New("not yet")
+		}
+		return nil
+	}})
+	d, err := c.Create(ctx, devices.Spec{Name: "a"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, c, d.ID, devices.StateRunning)
+	for range 4 {
+		if err := c.SweepPrepare(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls[d.ID] != 3 {
+		t.Fatalf("a failing prepare ran %d times, want 3 tries", calls[d.ID])
+	}
+
+	fail = false
+	e, err := c.Create(ctx, devices.Spec{Name: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, c, e.ID, devices.StateRunning)
+	for range 3 {
+		if err := c.SweepPrepare(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls[e.ID] != 1 {
+		t.Fatalf("a successful prepare ran %d times in one run, want once", calls[e.ID])
 	}
 }

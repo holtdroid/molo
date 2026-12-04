@@ -294,11 +294,24 @@ ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data, updated_by = excluded
 DELETE FROM widget_data WHERE kind = ? AND id = ?;
 
 -- name: GetAppIcon :one
-SELECT png, fetched_at FROM app_icons WHERE package = ?;
+SELECT png, label, fetched_at FROM app_icons WHERE package = ?;
 
 -- name: PutAppIcon :exec
-INSERT INTO app_icons (package, png, fetched_at) VALUES (?, ?, ?)
-ON CONFLICT (package) DO UPDATE SET png = excluded.png, fetched_at = excluded.fetched_at;
+INSERT INTO app_icons (package, png, label, fetched_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (package) DO UPDATE SET png = excluded.png, label = excluded.label, fetched_at = excluded.fetched_at;
+
+-- name: ListAppLabels :many
+SELECT package, label FROM app_icons WHERE label != '';
+
+-- name: GetHomeLayout :one
+SELECT version, layout FROM home_layouts WHERE device_id = ?;
+
+-- name: PutHomeLayout :exec
+INSERT INTO home_layouts (device_id, version, layout, updated_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (device_id) DO UPDATE SET version = excluded.version, layout = excluded.layout, updated_at = excluded.updated_at;
+
+-- name: DeleteHomeLayout :exec
+DELETE FROM home_layouts WHERE device_id = ?;
 
 -- name: CreateSchedule :exec
 INSERT INTO schedules (id, slug, kind, expr, tz, params, device, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);

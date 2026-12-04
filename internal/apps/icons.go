@@ -70,7 +70,7 @@ func (i *Icons) AppIcon(ctx context.Context, pkg string) ([]byte, error) {
 	if err != nil && !db.IsNotFound(err) {
 		return nil, err
 	}
-	if cached && i.now().Sub(row.FetchedAt) < iconFresh {
+	if cached && row.Label != "" && i.now().Sub(row.FetchedAt) < iconFresh {
 		return row.Png, nil
 	}
 	i.mu.Lock()
@@ -97,7 +97,7 @@ func (i *Icons) AppIcon(ctx context.Context, pkg string) ([]byte, error) {
 		case <-fctx.Done():
 			return nil, fmt.Errorf("%w for %s: %w", ErrNoIcon, pkg, fctx.Err())
 		}
-		png, err := i.fetch(fctx, pkg)
+		png, label, err := i.fetch(fctx, pkg)
 		if err != nil {
 			i.mu.Lock()
 			if i.misses == nil {
@@ -107,7 +107,7 @@ func (i *Icons) AppIcon(ctx context.Context, pkg string) ([]byte, error) {
 			i.mu.Unlock()
 			return nil, err
 		}
-		if err := i.DB.PutAppIcon(context.WithoutCancel(ctx), db.PutAppIconParams{Package: pkg, Png: png, FetchedAt: i.now().UTC()}); err != nil {
+		if err := i.DB.PutAppIcon(context.WithoutCancel(ctx), db.PutAppIconParams{Package: pkg, Png: png, Label: label, FetchedAt: i.now().UTC()}); err != nil {
 			return nil, err
 		}
 		return png, nil
@@ -121,19 +121,32 @@ func (i *Icons) AppIcon(ctx context.Context, pkg string) ([]byte, error) {
 	return v.([]byte), nil
 }
 
-func (i *Icons) fetch(ctx context.Context, pkg string) ([]byte, error) {
-	list, err := i.Devices.List(ctx)
+// Labels are the app names read from the builds whose icons are cached.
+func (i *Icons) Labels(ctx context.Context) (map[string]string, error) {
+	rows, err := i.DB.ListAppLabels(ctx)
 	if err != nil {
 		return nil, err
+	}
+	out := make(map[string]string, len(rows))
+	for _, r := range rows {
+		out[r.Package] = r.Label
+	}
+	return out, nil
+}
+
+func (i *Icons) fetch(ctx context.Context, pkg string) ([]byte, string, error) {
+	list, err := i.Devices.List(ctx)
+	if err != nil {
+		return nil, "", err
 	}
 	var last error
 	for _, d := range list {
 		if d.State != devices.StateRunning || d.Asleep {
 			continue
 		}
-		png, err := i.fromDevice(ctx, d.ID, pkg)
+		png, label, err := i.fromDevice(ctx, d.ID, pkg)
 		if err == nil {
-			return png, nil
+			return png, label, nil
 		}
 		last = err
 	}
@@ -143,21 +156,21 @@ func (i *Icons) fetch(ctx context.Context, pkg string) ([]byte, error) {
 	if i.Logger != nil {
 		i.Logger.Debug("app icon", "package", pkg, "err", last)
 	}
-	return nil, fmt.Errorf("%w for %s: %w", ErrNoIcon, pkg, last)
+	return nil, "", fmt.Errorf("%w for %s: %w", ErrNoIcon, pkg, last)
 }
 
-func (i *Icons) fromDevice(ctx context.Context, id, pkg string) ([]byte, error) {
+func (i *Icons) fromDevice(ctx context.Context, id, pkg string) ([]byte, string, error) {
 	agentURL, err := i.Devices.AgentURL(ctx, id)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	path, err := PathOf(ctx, contract.NewAgentClient(agentURL, i.HTTP), pkg)
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	f, err := os.CreateTemp(i.TempDir, "molo-icon-*.apk")
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	defer func() {
 		_ = f.Close()
@@ -168,17 +181,26 @@ func (i *Icons) fromDevice(ctx context.Context, id, pkg string) ([]byte, error) 
 		limit = IconPullLimit
 	}
 	if _, err := Pull(ctx, agentURL, i.HTTP, path, limit, f); err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if err := f.Close(); err != nil {
-		return nil, err
+		return nil, "", err
 	}
-	meta, icon, err := apk.Parse(f.Name())
+	meta, icon, err := parseAPK(f.Name())
 	if err != nil {
-		return nil, err
+		return nil, "", err
 	}
 	if meta.Package != pkg || len(icon) == 0 {
-		return nil, fmt.Errorf("%w in %s's build", ErrNoIcon, pkg)
+		return nil, "", fmt.Errorf("%w in %s's build", ErrNoIcon, pkg)
 	}
-	return icon, nil
+	return icon, meta.Label, nil
+}
+
+func parseAPK(path string) (meta apk.Metadata, icon []byte, err error) {
+	defer func() {
+		if r := recover(); r != nil {
+			err = fmt.Errorf("reading the build: %v", r)
+		}
+	}()
+	return apk.Parse(path)
 }

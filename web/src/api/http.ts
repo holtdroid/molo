@@ -244,6 +244,14 @@ export function createHttpApi(baseUrl = ""): MoloApi {
       ),
 
     apps: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/apps", id(deviceId))) ?? [],
+    launcherState: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/home/state", id(deviceId))),
+    launcher: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/home", id(deviceId))),
+    putLauncherLayout: async (deviceId, layout) =>
+      data(await c.PUT("/api/v1/devices/{id}/home/layout", { ...id(deviceId), body: layout })),
+    openLauncherApp: async (deviceId, pkg) =>
+      done(await c.POST("/api/v1/devices/{id}/home/apps/{package}/open", app(deviceId, pkg))),
+    closeLauncherTask: async (deviceId, task) =>
+      done(await c.POST("/api/v1/devices/{id}/home/tasks/{task}/close", { params: { path: { id: deviceId, task } } })),
     appAction: async (deviceId, pkg, action) =>
       done(
         action === "launch"

@@ -35,10 +35,13 @@ import {
   Volume2Icon,
   VolumeOffIcon,
 } from "lucide-react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { toast } from "sonner"
 import type { Device } from "@/api/types"
+import { keys } from "@/api/queries"
 import { icon } from "@/components/kit"
+import { LauncherLayer } from "@/components/launcher-panel"
 import { Molo } from "@/components/molo"
 import { agentRunning } from "@/lib/device"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -223,11 +226,16 @@ export function DeviceStage({ device, control, stream, wakePending, wakeError, o
   const base = agentBase(device)
   const audio = useScreenAudio(device.id, base, live)
 
+  const qc = useQueryClient()
   const act = (fn: (s: DeviceScreenHandle) => void) => {
     const s = screen.current
     if (!s) return
     fn(s)
     s.focus()
+  }
+  const navigate = (fn: (s: DeviceScreenHandle) => void) => {
+    act(fn)
+    setTimeout(() => void qc.invalidateQueries({ queryKey: keys.launcherState(device.id) }), 400)
   }
 
   const rotate = (direction: RotateDirection) => {
@@ -289,11 +297,11 @@ export function DeviceStage({ device, control, stream, wakePending, wakeError, o
   const trigger = (id: ToolId) => {
     switch (id) {
       case "back":
-        return act((s) => s.back())
+        return navigate((s) => s.back())
       case "home":
-        return act((s) => s.home())
+        return navigate((s) => s.home())
       case "recents":
-        return act((s) => s.recents())
+        return navigate((s) => s.recents())
       case "audio":
         return audio.toggle()
       case "volume-down":
@@ -456,6 +464,7 @@ export function DeviceStage({ device, control, stream, wakePending, wakeError, o
           onStats={setRate}
           onVideoSize={setSize}
         />
+        {!agent && <LauncherLayer device={device} live={live} />}
         <StageOverlay view={view} onWake={onWake} />
       </div>
       <div

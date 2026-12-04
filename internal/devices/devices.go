@@ -145,6 +145,9 @@ type Options struct {
 	// UpdateDevice changes the settings of the agent at agentURL; nil calls
 	// the agent.
 	UpdateDevice func(ctx context.Context, agentURL string, in contract.DeviceSettings) (contract.DeviceState, error)
+	// Prepare runs once per device run after its agent is ready, up to
+	// three tries; nil prepares nothing.
+	Prepare func(ctx context.Context, id, agentURL string) error
 }
 
 // Client manages the owner's devices on a provider's /v1/devices.
@@ -159,6 +162,13 @@ type Client struct {
 	busy     map[string]Busy
 	screens  map[string]*screen
 	animated map[string]time.Time
+	prepared map[string]prepared
+}
+
+type prepared struct {
+	run   time.Time
+	tries int
+	done  bool
 }
 
 type intent struct {
@@ -212,7 +222,7 @@ func New(p *contract.ProviderClient, opts Options) *Client {
 	return &Client{
 		p: p, opts: opts, locks: map[string]*sync.Mutex{}, agents: map[string]agentEntry{},
 		retries: map[string]*retryState{}, uses: map[string]*use{}, busy: map[string]Busy{},
-		screens: map[string]*screen{}, animated: map[string]time.Time{},
+		screens: map[string]*screen{}, animated: map[string]time.Time{}, prepared: map[string]prepared{},
 	}
 }
 
@@ -571,6 +581,9 @@ func (c *Client) Run(ctx context.Context, onStarted func(int)) {
 			if err := c.SweepEconomy(ctx); err != nil {
 				c.opts.Logger.Warn("turning animations off on economy devices", "err", err)
 			}
+			if err := c.SweepPrepare(ctx); err != nil {
+				c.opts.Logger.Warn("preparing devices", "err", err)
+			}
 		}
 		wait := ReconcileEvery + time.Duration(mrand.Int64N(int64(ReconcileEvery/5))) - ReconcileEvery/10
 		switch {
@@ -641,6 +654,7 @@ func (c *Client) forget(id string) {
 	delete(c.agents, id)
 	delete(c.retries, id)
 	delete(c.animated, id)
+	delete(c.prepared, id)
 }
 
 // observe drops the cached agent URL once the device's run changed.

@@ -741,6 +741,106 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/{id}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The device's home screen: every launchable app in the owner's sections, and the running tasks
+         * @description Never wakes the device. Groups: New (apps installed since the owner last looked, when layout.newApps is `new`), the owner's sections in order, then everything else A–Z. Labels come from the icon cache and fall back to the package name.
+         */
+        get: operations["getHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/home/apps/{package}/open": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Open an app from the home screen
+         * @description Starts the app, or brings its task to the front, and takes it out of New.
+         */
+        post: operations["openHomeApp"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/home/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Arrange the device's home screen
+         * @description Named sections of packages in order, each package in one section. `version` is the one read; a stale one is 409. Apps in no section stay on the home screen, in New or A–Z.
+         */
+        put: operations["putHomeLayout"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/home/state": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * What is in front and which app tasks run
+         * @description Never wakes the device: 409 while it sleeps. `home` is true while Molo Home (or the stock launcher) is in front; the panel then draws its home screen over the stream.
+         */
+        get: operations["getHomeState"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/home/tasks/{task}/close": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Close a running task
+         * @description Removes the task like swiping it away in recents; the app's process ends when nothing else of it runs.
+         */
+        post: operations["closeHomeTask"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/{id}/sleep": {
         parameters: {
             query?: never;
@@ -2756,6 +2856,68 @@ export interface components {
             batch?: string;
             /** Format: date-time */
             sentAt?: string;
+        };
+        LauncherApp: {
+            label: string;
+            new?: boolean;
+            package: string;
+        };
+        LauncherGroup: {
+            apps: components["schemas"]["LauncherApp"][];
+            /** @enum {string} */
+            kind: "new" | "section" | "rest";
+            name: string;
+        };
+        LauncherLayout: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/LauncherLayout.json
+             */
+            readonly $schema?: string;
+            /**
+             * @description where apps in no section go: new (a New group until opened) or az (straight into A–Z); empty is new
+             * @enum {string}
+             */
+            newApps?: "new" | "az";
+            sections: components["schemas"]["LauncherSection"][];
+            /** Format: int64 */
+            version: number;
+        };
+        LauncherSection: {
+            name: string;
+            packages: string[];
+        };
+        LauncherState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/LauncherState.json
+             */
+            readonly $schema?: string;
+            /** @description package of the activity in front */
+            foreground?: string;
+            /** @description Molo Home or the stock launcher is in front: the panel shows its home screen */
+            home: boolean;
+            tasks: components["schemas"]["LauncherTask"][];
+        };
+        LauncherTask: {
+            /** Format: int64 */
+            id: number;
+            label: string;
+            package: string;
+            visible?: boolean;
+        };
+        LauncherView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/LauncherView.json
+             */
+            readonly $schema?: string;
+            groups: components["schemas"]["LauncherGroup"][];
+            layout: components["schemas"]["LauncherLayout"];
+            state: components["schemas"]["LauncherState"];
         };
         Limit: {
             /**
@@ -5863,6 +6025,164 @@ export interface operations {
             };
             /** @description The agent refused the file, or the device has no camera */
             422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHome: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LauncherView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    openHomeApp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                /** @description package name, like com.example.app */
+                package: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putHomeLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LauncherLayout"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LauncherLayout"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getHomeState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LauncherState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    closeHomeTask: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                task: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

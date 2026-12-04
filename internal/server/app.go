@@ -27,6 +27,7 @@ import (
 	"github.com/holtdroid/molo/internal/counters"
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/home"
 	"github.com/holtdroid/molo/internal/hub"
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
@@ -157,6 +158,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Android: cfg.Devices.Android, Screen: cfg.Devices.Screen, Logger: opts.Logger, Now: opts.Now,
 		Sleep: devices.DBSleep{DB: d, Now: opts.Now}, IdleTimeout: cfg.Devices.IdleTimeout, Idle: devices.DBIdle{DB: d}, Screens: devices.DBScreen{DB: d},
 		OnIdleSleep: func(ctx context.Context, before devices.Device) { srv.idleSlept(ctx, before) },
+		Prepare:     prepareDevice(cfg, opts.Logger),
 	})
 	integ := integrations.New(d, cfg.IntegrationsOff())
 	achievementsOn := func(ctx context.Context) (bool, error) {
@@ -254,7 +256,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	srv = New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
-		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, MaxSnapshotImport: cfg.MaxSnapshotImport(), Tasks: taskStore, Runs: runner, Widgets: board,
+		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, MaxSnapshotImport: cfg.MaxSnapshotImport(), Tasks: taskStore, Runs: runner, Widgets: board, Home: &home.Store{DB: d, Now: opts.Now},
 		Scheduler: sched, Notifications: notes, Traffic: appTraffic, Approvals: asks, AppBlocks: blocks, OAuth: auths, AI: models, Push: pusher, Agent: builtin,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
@@ -364,4 +366,19 @@ func (a *App) Close() error {
 	a.Runs.Close()
 	a.Push.Wait()
 	return a.DB.Close()
+}
+
+// prepareDevice installs Molo Home and makes it the HOME app on each run,
+// unless devices.moloHome is off.
+func prepareDevice(cfg config.Config, log *slog.Logger) func(ctx context.Context, id, agentURL string) error {
+	if !cfg.Devices.MoloHome {
+		return nil
+	}
+	return func(ctx context.Context, id, agentURL string) error {
+		changed, err := home.Ensure(ctx, contract.NewAgentClient(agentURL, nil), home.Install, agentURL)
+		if changed {
+			log.Info("molo home set up", "device", id)
+		}
+		return err
+	}
 }

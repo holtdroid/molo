@@ -149,6 +149,9 @@ func (s *Server) registerDevices(api huma.API) {
 			if s.opts.Traffic != nil {
 				s.opts.Traffic.Forget(ctx, in.ID)
 			}
+			if err := s.opts.Home.Delete(ctx, in.ID); err != nil {
+				s.opts.Logger.Warn("home screen layout not deleted", "device", in.ID, "err", err)
+			}
 			if s.opts.AppBlocks != nil {
 				if err := s.opts.AppBlocks.Forget(ctx, in.ID); err != nil {
 					s.opts.Logger.Warn("app block list not deleted", "device", in.ID, "err", err)

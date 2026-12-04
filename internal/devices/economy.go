@@ -137,3 +137,49 @@ func (c *Client) applyAnimations(ctx context.Context, d contract.Device, force b
 	c.animated[d.ID] = d.Run.CreatedAt
 	c.mu.Unlock()
 }
+
+const prepareTries = 3
+
+// SweepPrepare runs Options.Prepare on running devices whose agent is ready,
+// once per run; a failure is retried on the next passes, up to three tries.
+func (c *Client) SweepPrepare(ctx context.Context) error {
+	if c.opts.Prepare == nil {
+		return nil
+	}
+	list, err := c.p.ListDevices(ctx)
+	if err != nil {
+		return providerError(err)
+	}
+	for _, d := range list {
+		if d.Owner != Owner || d.State != contract.DeviceRunning || d.Run == nil || d.Run.State != contract.StateReady {
+			continue
+		}
+		c.mu.Lock()
+		p := c.prepared[d.ID]
+		if !p.run.Equal(d.Run.CreatedAt) {
+			p = prepared{run: d.Run.CreatedAt}
+		}
+		skip := p.done || p.tries >= prepareTries
+		if !skip {
+			p.tries++
+		}
+		c.prepared[d.ID] = p
+		c.mu.Unlock()
+		if skip {
+			continue
+		}
+		url, err := c.AgentURL(ctx, d.ID)
+		if err == nil {
+			err = c.opts.Prepare(ctx, d.ID, url)
+		}
+		if err != nil {
+			c.opts.Logger.Warn("preparing the device", "device", d.ID, "try", p.tries, "err", err)
+			continue
+		}
+		c.mu.Lock()
+		p.done = true
+		c.prepared[d.ID] = p
+		c.mu.Unlock()
+	}
+	return nil
+}

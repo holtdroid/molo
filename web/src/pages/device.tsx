@@ -17,6 +17,7 @@ import { AgentFeed } from "@/components/agent-feed"
 import { AppBlocksPanel } from "@/components/app-blocks"
 import { OwnerApprovals } from "@/components/approvals"
 import { AppsTab } from "@/components/apps-tab"
+import { HomeScreenTab } from "@/components/launcher-panel"
 import { DeviceStage, type ControlMode } from "@/components/device-screen"
 import { SnapshotsTab } from "@/components/snapshots-tab"
 import { TrafficTab } from "@/components/traffic-tab"
@@ -358,6 +359,7 @@ function DeviceView({ device }: { device: Device }) {
                 ? [
                     "Agent",
                     "Apps",
+                    "Home screen",
                     "Snapshots",
                     "Traffic",
                     "Camera",
@@ -367,9 +369,9 @@ function DeviceView({ device }: { device: Device }) {
                     "DevTools",
                     "Frida",
                   ]
-                : ["Agent", "Apps", "Snapshots", "Traffic", "Camera"]
+                : ["Agent", "Apps", "Home screen", "Snapshots", "Traffic", "Camera"]
               ).map((t) => (
-                <TabsTrigger key={t} value={t.toLowerCase()} className="min-h-9 flex-none px-3">
+                <TabsTrigger key={t} value={t.toLowerCase().replace(" ", "-")} className="min-h-9 flex-none px-3">
                   {t}
                 </TabsTrigger>
               ))}
@@ -379,6 +381,9 @@ function DeviceView({ device }: { device: Device }) {
             </TabsContent>
             <TabsContent value="apps" className="pt-4">
               <AppsTab device={device} />
+            </TabsContent>
+            <TabsContent value="home-screen" className="pt-4">
+              <HomeScreenTab device={device} />
             </TabsContent>
             <TabsContent value="snapshots" className="pt-4">
               <SnapshotsTab device={device} />

@@ -22,6 +22,9 @@ import type {
   AgentInbox,
   AgentNote,
   AppAction,
+  LauncherLayout,
+  LauncherState,
+  LauncherView,
   AppBlocks,
   Approval,
   CameraSource,
@@ -138,6 +141,11 @@ export interface MoloApi {
   ): Promise<DeviceSnapshot>
 
   apps(deviceId: string): Promise<DeviceApp[]>
+  launcherState(deviceId: string): Promise<LauncherState>
+  launcher(deviceId: string): Promise<LauncherView>
+  putLauncherLayout(deviceId: string, layout: LauncherLayout): Promise<LauncherLayout>
+  openLauncherApp(deviceId: string, pkg: string): Promise<void>
+  closeLauncherTask(deviceId: string, task: number): Promise<void>
   appAction(deviceId: string, pkg: string, action: AppAction): Promise<void>
   installApp(deviceId: string, file: Blob, onProgress?: (fraction: number) => void): Promise<InstalledApp>
   camera(deviceId: string): Promise<DeviceCamera>

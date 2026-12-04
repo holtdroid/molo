@@ -1087,6 +1087,15 @@ func (q *Queries) DeleteExpiredOAuthTokens(ctx context.Context, expiresAt time.T
 	return err
 }
 
+const deleteHomeLayout = `-- name: DeleteHomeLayout :exec
+DELETE FROM home_layouts WHERE device_id = ?
+`
+
+func (q *Queries) DeleteHomeLayout(ctx context.Context, deviceID string) error {
+	_, err := q.db.ExecContext(ctx, deleteHomeLayout, deviceID)
+	return err
+}
+
 const deleteIdleOAuthClients = `-- name: DeleteIdleOAuthClients :execrows
 DELETE FROM oauth_clients WHERE used_at < ? AND NOT EXISTS (
     SELECT 1 FROM mcp_tokens WHERE mcp_tokens.client_id = oauth_clients.id
@@ -1544,18 +1553,35 @@ func (q *Queries) GetAppBlocks(ctx context.Context, deviceID string) (AppBlock, 
 }
 
 const getAppIcon = `-- name: GetAppIcon :one
-SELECT png, fetched_at FROM app_icons WHERE package = ?
+SELECT png, label, fetched_at FROM app_icons WHERE package = ?
 `
 
 type GetAppIconRow struct {
 	Png       []byte
+	Label     string
 	FetchedAt time.Time
 }
 
 func (q *Queries) GetAppIcon(ctx context.Context, package_ string) (GetAppIconRow, error) {
 	row := q.db.QueryRowContext(ctx, getAppIcon, package_)
 	var i GetAppIconRow
-	err := row.Scan(&i.Png, &i.FetchedAt)
+	err := row.Scan(&i.Png, &i.Label, &i.FetchedAt)
+	return i, err
+}
+
+const getHomeLayout = `-- name: GetHomeLayout :one
+SELECT version, layout FROM home_layouts WHERE device_id = ?
+`
+
+type GetHomeLayoutRow struct {
+	Version int64
+	Layout  string
+}
+
+func (q *Queries) GetHomeLayout(ctx context.Context, deviceID string) (GetHomeLayoutRow, error) {
+	row := q.db.QueryRowContext(ctx, getHomeLayout, deviceID)
+	var i GetHomeLayoutRow
+	err := row.Scan(&i.Version, &i.Layout)
 	return i, err
 }
 
@@ -2169,6 +2195,38 @@ func (q *Queries) ListAgentTasks(ctx context.Context, arg ListAgentTasksParams) 
 			&i.StartedAt,
 			&i.FinishedAt,
 		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAppLabels = `-- name: ListAppLabels :many
+SELECT package, label FROM app_icons WHERE label != ''
+`
+
+type ListAppLabelsRow struct {
+	Package string
+	Label   string
+}
+
+func (q *Queries) ListAppLabels(ctx context.Context) ([]ListAppLabelsRow, error) {
+	rows, err := q.db.QueryContext(ctx, listAppLabels)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListAppLabelsRow
+	for rows.Next() {
+		var i ListAppLabelsRow
+		if err := rows.Scan(&i.Package, &i.Label); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -3039,18 +3097,24 @@ func (q *Queries) PutAppBlocks(ctx context.Context, arg PutAppBlocksParams) erro
 }
 
 const putAppIcon = `-- name: PutAppIcon :exec
-INSERT INTO app_icons (package, png, fetched_at) VALUES (?, ?, ?)
-ON CONFLICT (package) DO UPDATE SET png = excluded.png, fetched_at = excluded.fetched_at
+INSERT INTO app_icons (package, png, label, fetched_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (package) DO UPDATE SET png = excluded.png, label = excluded.label, fetched_at = excluded.fetched_at
 `
 
 type PutAppIconParams struct {
 	Package   string
 	Png       []byte
+	Label     string
 	FetchedAt time.Time
 }
 
 func (q *Queries) PutAppIcon(ctx context.Context, arg PutAppIconParams) error {
-	_, err := q.db.ExecContext(ctx, putAppIcon, arg.Package, arg.Png, arg.FetchedAt)
+	_, err := q.db.ExecContext(ctx, putAppIcon,
+		arg.Package,
+		arg.Png,
+		arg.Label,
+		arg.FetchedAt,
+	)
 	return err
 }
 
@@ -3110,6 +3174,28 @@ type PutDeviceTrafficParams struct {
 
 func (q *Queries) PutDeviceTraffic(ctx context.Context, arg PutDeviceTrafficParams) error {
 	_, err := q.db.ExecContext(ctx, putDeviceTraffic, arg.DeviceID, arg.Mode)
+	return err
+}
+
+const putHomeLayout = `-- name: PutHomeLayout :exec
+INSERT INTO home_layouts (device_id, version, layout, updated_at) VALUES (?, ?, ?, ?)
+ON CONFLICT (device_id) DO UPDATE SET version = excluded.version, layout = excluded.layout, updated_at = excluded.updated_at
+`
+
+type PutHomeLayoutParams struct {
+	DeviceID  string
+	Version   int64
+	Layout    string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) PutHomeLayout(ctx context.Context, arg PutHomeLayoutParams) error {
+	_, err := q.db.ExecContext(ctx, putHomeLayout,
+		arg.DeviceID,
+		arg.Version,
+		arg.Layout,
+		arg.UpdatedAt,
+	)
 	return err
 }
 

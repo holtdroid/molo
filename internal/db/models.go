@@ -100,6 +100,7 @@ type AppIcon struct {
 	Package   string
 	Png       []byte
 	FetchedAt time.Time
+	Label     string
 }
 
 type CounterDay struct {
@@ -140,6 +141,13 @@ type DeviceSleep struct {
 type DeviceTraffic struct {
 	DeviceID string
 	Mode     string
+}
+
+type HomeLayout struct {
+	DeviceID  string
+	Version   int64
+	Layout    string
+	UpdatedAt time.Time
 }
 
 type McpToken struct {

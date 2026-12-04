@@ -35,6 +35,7 @@ import type {
   TrafficState,
   VariableInput,
   LoginInput,
+  LauncherLayout,
   PromptAnswer,
   RunCardInput,
   WidgetKind,
@@ -65,6 +66,8 @@ export const keys = {
   variableRequests: ["variables", "requests"] as const,
   agentControl: (id: string) => ["agent-control", id] as const,
   apps: (id: string) => ["apps", id] as const,
+  launcher: (id: string) => ["launcher", id] as const,
+  launcherState: (id: string) => ["launcher", id, "state"] as const,
   snapshotCopy: (id: string) => ["snapshot-copy", id] as const,
   widgets: ["widgets"] as const,
   widgetList: (kind?: WidgetKind) => ["widgets", kind ?? "all"] as const,
@@ -210,7 +213,51 @@ export function useInstallApp(id: string) {
   return useMutation({
     mutationFn: ({ file, onProgress }: { file: Blob; onProgress: (fraction: number) => void }) =>
       api.installApp(id, file, onProgress),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.apps(id) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.apps(id) })
+      void qc.invalidateQueries({ queryKey: keys.launcher(id) })
+    },
+  })
+}
+
+export const useLauncherState = (id: string, enabled: boolean) =>
+  useQuery({
+    queryKey: keys.launcherState(id),
+    queryFn: () => api.launcherState(id),
+    enabled,
+    refetchInterval: 2_000,
+    retry: false,
+  })
+
+export const useLauncher = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: [...keys.launcher(id), "view"], queryFn: () => api.launcher(id), enabled, retry: false })
+
+export function usePutLauncherLayout(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (layout: LauncherLayout) => api.putLauncherLayout(id, layout),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.launcher(id) }),
+  })
+}
+
+export type LauncherAction =
+  | { kind: "open"; pkg: string }
+  | { kind: "close"; task: number }
+  | { kind: "uninstall"; pkg: string }
+
+export function useLauncherAction(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (a: LauncherAction) =>
+      a.kind === "open"
+        ? api.openLauncherApp(id, a.pkg)
+        : a.kind === "close"
+          ? api.closeLauncherTask(id, a.task)
+          : api.appAction(id, a.pkg, "uninstall"),
+    onSettled: () => {
+      void qc.invalidateQueries({ queryKey: keys.launcher(id) })
+      void qc.invalidateQueries({ queryKey: keys.apps(id) })
+    },
   })
 }
 

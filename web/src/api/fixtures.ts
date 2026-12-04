@@ -2,6 +2,7 @@ import type { MoloApi, ReminderInputs } from "./api"
 import { ApiError } from "./api"
 import { createFixtureAgents } from "./fixture-agents"
 import { createFixtureBuiltinAgent } from "./fixture-builtin-agent"
+import { createFixtureLauncher } from "./fixture-launcher"
 import { createFixturePush } from "./fixture-push"
 import { createFixtureSafety, tokenOptions } from "./fixture-safety"
 import { createFixtureTasks } from "./fixture-tasks"
@@ -909,6 +910,10 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     ...createFixtureBuiltinAgent(),
     ...createFixtureSafety(),
     ...createFixturePush(scenario !== "memory"),
+    ...createFixtureLauncher(
+      (id) => find(id).state === "running",
+      (id) => appsOf(id).map((a) => a.package),
+    ),
     async auth() {
       await delay(40)
       return auth

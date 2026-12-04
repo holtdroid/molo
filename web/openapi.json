@@ -2677,6 +2677,199 @@
         },
         "type": "object"
       },
+      "LauncherApp": {
+        "additionalProperties": false,
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "new": {
+            "type": "boolean"
+          },
+          "package": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "package",
+          "label"
+        ],
+        "type": "object"
+      },
+      "LauncherGroup": {
+        "additionalProperties": false,
+        "properties": {
+          "apps": {
+            "items": {
+              "$ref": "#/components/schemas/LauncherApp"
+            },
+            "type": "array"
+          },
+          "kind": {
+            "enum": [
+              "new",
+              "section",
+              "rest"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "kind",
+          "apps"
+        ],
+        "type": "object"
+      },
+      "LauncherLayout": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/LauncherLayout.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "newApps": {
+            "description": "where apps in no section go: new (a New group until opened) or az (straight into A–Z); empty is new",
+            "enum": [
+              "new",
+              "az"
+            ],
+            "type": "string"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/LauncherSection"
+            },
+            "type": "array"
+          },
+          "version": {
+            "format": "int64",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "version",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "LauncherSection": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "packages": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "name",
+          "packages"
+        ],
+        "type": "object"
+      },
+      "LauncherState": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/LauncherState.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "foreground": {
+            "description": "package of the activity in front",
+            "type": "string"
+          },
+          "home": {
+            "description": "Molo Home or the stock launcher is in front: the panel shows its home screen",
+            "type": "boolean"
+          },
+          "tasks": {
+            "items": {
+              "$ref": "#/components/schemas/LauncherTask"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "home",
+          "tasks"
+        ],
+        "type": "object"
+      },
+      "LauncherTask": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "label": {
+            "type": "string"
+          },
+          "package": {
+            "type": "string"
+          },
+          "visible": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "package",
+          "label"
+        ],
+        "type": "object"
+      },
+      "LauncherView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/LauncherView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "groups": {
+            "items": {
+              "$ref": "#/components/schemas/LauncherGroup"
+            },
+            "type": "array"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/LauncherLayout"
+          },
+          "state": {
+            "$ref": "#/components/schemas/LauncherState"
+          }
+        },
+        "required": [
+          "state",
+          "groups",
+          "layout"
+        ],
+        "type": "object"
+      },
       "Limit": {
         "additionalProperties": false,
         "properties": {
@@ -8739,6 +8932,257 @@
         "summary": "Show an image or a video on the device's camera",
         "tags": [
           "camera"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/home": {
+      "get": {
+        "description": "Never wakes the device. Groups: New (apps installed since the owner last looked, when layout.newApps is `new`), the owner's sections in order, then everything else A–Z. Labels come from the icon cache and fall back to the package name.",
+        "operationId": "getHome",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LauncherView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "The device's home screen: every launchable app in the owner's sections, and the running tasks",
+        "tags": [
+          "home"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/home/apps/{package}/open": {
+      "post": {
+        "description": "Starts the app, or brings its task to the front, and takes it out of New.",
+        "operationId": "openHomeApp",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "package name, like com.example.app",
+            "in": "path",
+            "name": "package",
+            "required": true,
+            "schema": {
+              "description": "package name, like com.example.app",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Open an app from the home screen",
+        "tags": [
+          "home"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/home/layout": {
+      "put": {
+        "description": "Named sections of packages in order, each package in one section. `version` is the one read; a stale one is 409. Apps in no section stay on the home screen, in New or A–Z.",
+        "operationId": "putHomeLayout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LauncherLayout"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LauncherLayout"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Arrange the device's home screen",
+        "tags": [
+          "home"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/home/state": {
+      "get": {
+        "description": "Never wakes the device: 409 while it sleeps. `home` is true while Molo Home (or the stock launcher) is in front; the panel then draws its home screen over the stream.",
+        "operationId": "getHomeState",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LauncherState"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "What is in front and which app tasks run",
+        "tags": [
+          "home"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/home/tasks/{task}/close": {
+      "post": {
+        "description": "Removes the task like swiping it away in recents; the app's process ends when nothing else of it runs.",
+        "operationId": "closeHomeTask",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "task",
+            "required": true,
+            "schema": {
+              "format": "int64",
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Close a running task",
+        "tags": [
+          "home"
         ]
       }
     },
