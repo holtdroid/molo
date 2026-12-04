@@ -28,6 +28,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { CameraTab } from "@/components/camera-tab"
 import { currentTask, feedNotes } from "@/lib/activity"
 import { actionLabel, queueView } from "@/lib/lease"
 import {
@@ -354,8 +355,19 @@ function DeviceView({ device }: { device: Device }) {
           <Tabs defaultValue="agent" className="rounded-2xl border border-border bg-card p-5">
             <TabsList aria-label="Device panel" className="flex h-auto w-full flex-wrap justify-start">
               {(mode === "fixtures"
-                ? ["Agent", "Apps", "Snapshots", "Traffic", "Location", "Sensors", "Files", "DevTools", "Frida"]
-                : ["Agent", "Apps", "Snapshots", "Traffic"]
+                ? [
+                    "Agent",
+                    "Apps",
+                    "Snapshots",
+                    "Traffic",
+                    "Camera",
+                    "Location",
+                    "Sensors",
+                    "Files",
+                    "DevTools",
+                    "Frida",
+                  ]
+                : ["Agent", "Apps", "Snapshots", "Traffic", "Camera"]
               ).map((t) => (
                 <TabsTrigger key={t} value={t.toLowerCase()} className="min-h-9 flex-none px-3">
                   {t}
@@ -373,6 +385,9 @@ function DeviceView({ device }: { device: Device }) {
             </TabsContent>
             <TabsContent value="traffic" className="pt-4">
               <TrafficTab device={device} />
+            </TabsContent>
+            <TabsContent value="camera" className="pt-4">
+              <CameraTab device={device} />
             </TabsContent>
             <TabsContent value="location" className="pt-4">
               <LocationTab />

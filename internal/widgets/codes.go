@@ -1,9 +1,12 @@
 package widgets
 
 import (
+	"bytes"
 	"cmp"
 	"errors"
 	"fmt"
+	"image"
+	"image/png"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -167,4 +170,50 @@ func cleanZXingError(err error) string {
 		s = s[i+len("Exception: "):]
 	}
 	return s
+}
+
+// CodePNG draws the code black on white with a quiet zone, about 720 pixels
+// wide, for a device's camera to read.
+func CodePNG(format Format, text, ecLevel string) ([]byte, error) {
+	m, err := Encode(format, text, ecLevel, 0)
+	if err != nil {
+		return nil, err
+	}
+	quiet := 4
+	if m.Linear {
+		quiet = 10
+	}
+	scale := max(1, 720/(m.W+2*quiet))
+	w := (m.W + 2*quiet) * scale
+	h := (m.H + 2*quiet) * scale
+	if m.Linear {
+		h = max(w/3, 160)
+	}
+	img := image.NewGray(image.Rect(0, 0, w, h))
+	for i := range img.Pix {
+		img.Pix[i] = 0xff
+	}
+	for y := range h {
+		my := y/scale - quiet
+		if m.Linear {
+			my = 0
+			if y < quiet*scale/2 || y >= h-quiet*scale/2 {
+				continue
+			}
+		}
+		if my < 0 || my >= m.H {
+			continue
+		}
+		for x := range w {
+			mx := x/scale - quiet
+			if mx >= 0 && mx < m.W && m.At(mx, my) {
+				img.Pix[y*img.Stride+x] = 0
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }

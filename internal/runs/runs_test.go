@@ -132,6 +132,10 @@ func setup(t *testing.T, scripts map[string]string) *env {
 }
 
 func setupWith(t *testing.T, scripts map[string]string, vs runs.Vars) *env {
+	return setupOpts(t, scripts, vs, nil)
+}
+
+func setupOpts(t *testing.T, scripts map[string]string, vs runs.Vars, onPrompt func(runs.Prompt)) *env {
 	t.Helper()
 	ctx := context.Background()
 	d, err := db.OpenMemory(ctx)
@@ -149,7 +153,7 @@ func setupWith(t *testing.T, scripts map[string]string, vs runs.Vars) *env {
 		}
 	}
 	e := &env{db: d, studio: st, device: &fakeDevice{}, act: activity.New(0, nil), leases: lease.New(lease.Options{Poll: 5 * time.Millisecond})}
-	e.runner, err = runs.New(ctx, runs.Options{DB: d, Studio: st, Device: e.device, Activity: e.act, Leases: e.leases, Vars: vs, Command: self, Logger: slog.New(slog.DiscardHandler)})
+	e.runner, err = runs.New(ctx, runs.Options{DB: d, Studio: st, Device: e.device, Activity: e.act, Leases: e.leases, Vars: vs, Command: self, Logger: slog.New(slog.DiscardHandler), OnPrompt: onPrompt})
 	if err != nil {
 		t.Fatal(err)
 	}

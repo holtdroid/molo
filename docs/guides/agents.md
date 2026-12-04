@@ -19,7 +19,7 @@ The tools:
 - **`molo_look`** (read-only): `devices`, `ui` (the element tree with `e12`-style refs), `screen` (a screenshot), `state` (screen size, battery, wifi, dark mode, whether agents are paused), `apps` (apps you installed), `activity` (what agents and you did recently), `codes` (QR codes and barcodes on the screen, decoded: format, text, QR version, position), `images` (image elements of the screen with their bounds).
 - **App traffic** (tokens with **Read traffic**, which Assistant has, and only on devices where you turned it on and no blocked app is installed): `molo_look traffic` lists the HTTP(S) requests apps on the device made, `molo_look traffic.get` shows one with its headers and body. See [App traffic](traffic.md).
 - **Web pages** (tokens with **Web pages**, which Assistant has): `molo_look web` lists the open Chrome tabs and WebView pages of debuggable apps and reads their DOM, visible text, console and network; `molo_do` steps like `{"web": "click", "sel": "text=Buy"}` or `{"web": "fill", …}` act inside the page. Release builds of most apps keep WebView debugging off, so their pages don't show up; agents read them through `molo_look ui` instead. Running the page's own JavaScript needs **Run page JavaScript**, which no preset has. Pages of apps agents can't use stay hidden.
-- **`molo_do`** (Assistant only): a batch of up to 25 steps on one device: `tap`, `long_press`, `swipe`, `type`, `key`, `back`, `home`, `recents`, `launch` (an app by package name), `open_url` (links and deep links), `wait_for`, `confirm` (asks you before a risky step, see [Approvals](#approvals)). It returns what changed on the screen.
+- **`molo_do`** (Assistant only): a batch of up to 25 steps on one device: `tap`, `long_press`, `swipe`, `type`, `key`, `back`, `home`, `recents`, `launch` (an app by package name), `open_url` (links and deep links), `wait_for`, `confirm` (asks you before a risky step, see [Approvals](#approvals)), `camera` (a QR code or barcode the server draws, or a picture from the chat, on the device camera for an app's scanner; devices with Molo's camera only). It returns what changed on the screen.
 - **`molo_studio`** (Assistant saves and runs, Viewer reads): TypeScript scripts the Molo server runs on a device without an LLM. Every save is a git commit and has to pass the working rules (each step says why, checks whether it is already done, and verifies the result). Actions: `script.list`, `script.get`, `script.save`, `script.run`, `script.log`, `history`, `types`. Ask the agent to call `molo_help studio` first.
 
 A sleeping device wakes up by itself when an agent needs its screen (up to about 45 seconds). Every call carries a short `note` that shows up live on the device's **Agent** tab.
@@ -30,8 +30,7 @@ These are planned and do **not** work yet. Don't configure clients for them.
 
 - The rest of **`molo_studio`**: tasks with notes that span several days, variables in scripts, Molo's own schedules, agent notifications in the panel.
 - **Wallet** cards and widgets that agents fill in (loyalty balances, codes).
-- Feeding a code to the device camera.
-- A Developer preset, push notifications for approvals, a stdio bridge `molo mcp`.
+- A Developer preset, a stdio bridge `molo mcp`.
 - Turning on WebView debugging in release builds of apps (Frida).
 - Installing apps from MCP: today you install builds in the web panel (device page → **Apps**), agents can only launch them.
 
@@ -92,6 +91,7 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://molo.example.dev/mcp
 Ask your agent to put a `confirm` step before anything you want to approve yourself: a payment, a purchase, a transfer, sending a message, deleting an account. A prompt like "before you pay, add a confirm step with the amount" is enough; Molo's catalog tells agents the same.
 
 - The request appears on the device's **Agent** tab and on the **Devices** page: who asks, what ("Pay 4.99 €"), the agent's note. Press **Allow** or **Deny**.
+- Turn on **Settings → Notifications** in each browser where you want to hear about it with the panel closed: approvals, agents' notifications and scripts' questions arrive as push notifications, and a click opens the right page. **Send a test** checks the whole path. On iPhone and iPad, add Molo to the home screen first.
 - The agent waits about 20 seconds, then is told to call again; the batch continues from the confirm step once you allow it. A script waits up to 10 minutes.
 - **Deny**, or no answer within 10 minutes, ends the step, and the agent is told not to try another way.
 - At most 5 requests per token in 10 minutes. Requests live in the server's memory: after a restart the agent asks again.

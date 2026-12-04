@@ -1,0 +1,10 @@
+{
+  "name": "Molo",
+  "short_name": "Molo",
+  "start_url": "/devices",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#F6F4EF",
+  "theme_color": "#F6F4EF",
+  "icons": [{ "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" }]
+}

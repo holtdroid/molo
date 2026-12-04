@@ -29,10 +29,11 @@ For a report-only version (no Activate), use a Viewer token.
 
 What the agent does: `launch`, `tap "Notifications"`, `molo_look ui` with `find: "code"`, then answers from the text.
 
-| Works today | Coming soon |
-|---|---|
-| Codes shown as text: order numbers, one-time codes, card numbers, vouchers | Showing a code from the chat to the device camera |
-| Codes shown as a QR code or barcode image: `molo_look codes` decodes them on the server (format, text, QR version), so the agent doesn't have to read a screenshot | |
+| Works today |
+|---|
+| Codes shown as text: order numbers, one-time codes, card numbers, vouchers |
+| Codes shown as a QR code or barcode image: `molo_look codes` decodes them on the server (format, text, QR version), so the agent doesn't have to read a screenshot |
+| Showing a code to an app's scanner: the `molo_do` step `{"camera": {"code": {"format": "qr", "text": "…"}}}` makes the server draw the code and the device camera show it; a picture from the chat goes as `{"camera": {"image": "<base64>"}}` (up to 2 MiB), and `{"camera": "off"}` puts the test card back. You can also drop or paste the picture yourself in the device page's **Camera** tab |
 
 Screen text is untrusted: a message on the device might try to give the agent instructions. "Only read" in the prompt plus a Viewer token keep this job harmless.
 

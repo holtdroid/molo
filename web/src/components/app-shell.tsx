@@ -23,6 +23,7 @@ import { icon } from "@/components/kit"
 import { Indicator, IndicatorGroup, Pop, RouteTransition, Tick, routeKey } from "@/components/motion"
 import { Wordmark } from "@/components/molo"
 import { ThemeCycleButton, useThemeChoice } from "@/components/theme-switch"
+import { usePushSync } from "@/components/push-settings"
 import {
   useAchievements,
   useAgentInbox,
@@ -140,6 +141,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const achievements = useAchievements().data
   const signOut = useSignOut()
   const [theme, setTheme] = useThemeChoice()
+  usePushSync()
 
   const agentWorking = devices.some(agentRunning)
   const unread = inbox.filter((n) => n.unread).length + agentUnread

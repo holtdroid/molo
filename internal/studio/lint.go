@@ -127,6 +127,37 @@ func (l *linter) run() {
 			l.report(LevelError, "mutation-outside-step", call.Idx0(), "%s changes the device: call it inside step({why, done, act, verify}).act", name)
 		}
 	})
+	l.cameraOff()
+}
+
+// cameraOff warns when camera.feed has no camera.off() in a finally block.
+func (l *linter) cameraOff() {
+	var feed ast.Node
+	finals := map[ast.Node]bool{}
+	walk(l.prog, nil, func(n ast.Node, _ []ast.Node) {
+		switch n := n.(type) {
+		case *ast.TryStatement:
+			if n.Finally != nil {
+				finals[n.Finally] = true
+			}
+		case *ast.CallExpression:
+			if feed == nil && dotted(n.Callee) == "camera.feed" {
+				feed = n
+			}
+		}
+	})
+	if feed == nil {
+		return
+	}
+	off := false
+	walk(l.prog, nil, func(n ast.Node, stack []ast.Node) {
+		if c, ok := n.(*ast.CallExpression); ok && dotted(c.Callee) == "camera.off" && slices.ContainsFunc(stack, func(a ast.Node) bool { return finals[a] }) {
+			off = true
+		}
+	})
+	if !off {
+		l.report(LevelWarning, "camera-off", feed.Idx0(), "camera.feed keeps showing the picture: call camera.off() in a finally block")
+	}
 }
 
 func (l *linter) readMeta(b *ast.Binding) {

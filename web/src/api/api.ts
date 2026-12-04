@@ -13,6 +13,12 @@ import type {
   AppAction,
   AppBlocks,
   Approval,
+  CameraSource,
+  DeviceCamera,
+  PushDelivery,
+  PushBrowser,
+  PushState,
+  PushSubscribeInput,
   CreatedMcpToken,
   CreateMcpTokenInput,
   AuthenticationResponseJSON,
@@ -123,6 +129,14 @@ export interface MoloApi {
   apps(deviceId: string): Promise<DeviceApp[]>
   appAction(deviceId: string, pkg: string, action: AppAction): Promise<void>
   installApp(deviceId: string, file: Blob, onProgress?: (fraction: number) => void): Promise<InstalledApp>
+  camera(deviceId: string): Promise<DeviceCamera>
+  setCamera(deviceId: string, source: CameraSource): Promise<DeviceCamera>
+  uploadCamera(deviceId: string, file: File): Promise<DeviceCamera>
+
+  push(): Promise<PushState>
+  subscribePush(input: PushSubscribeInput): Promise<PushBrowser>
+  unsubscribePush(id: string): Promise<void>
+  testPush(): Promise<PushDelivery>
 
   mcpTokens(): Promise<McpToken[]>
   mcpTokenOptions(): Promise<McpTokenOptions>

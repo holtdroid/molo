@@ -76,6 +76,19 @@ var API = []Binding{
 		JS: `async (steps, opts) => call("device.do", Object.assign({}, opts, {steps}))`,
 	},
 	{
+		Name: "camera.feed", TS: "(src: CameraFeed): Promise<void>",
+		Doc: "Shows a code the server draws ({code: {format, text}}) or a picture ({image: base64 PNG or JPEG, up to about 600 KB}) on the run's device camera, for an app's scanner; needs \"input\". Call camera.off() in finally.", Remote: true, Mutates: true,
+		JS: `async (src) => {
+  const s = src && typeof src === "object" ? src : {};
+  if (typeof s.image === "string" && s.image.length > 800000) throw new Error("camera.feed: the image is too large for a script; send a code or a picture up to about 600 KB");
+  call("device.do", {steps: [{camera: s}], observe: "none"});
+}`,
+	},
+	{
+		Name: "camera.off", TS: "(): Promise<void>", Doc: "Puts the camera back on the test card.", Remote: true,
+		JS: `async () => { call("device.do", {steps: [{camera: "off"}], observe: "none"}) }`,
+	},
+	{
 		Name: "vars.get", TS: "(name: string): Promise<string | undefined>",
 		Doc: "A plain variable listed in meta.vars, the script's own value first; undefined when the owner has not set it.", Remote: true,
 		JS: `async (name) => call("vars.get", {name: String(name)})`,
@@ -306,6 +319,7 @@ interface StepResult { status: "ok" | "skipped" }
 interface Secret { readonly $secret?: string; readonly $totp?: string }
 interface LoginInfo { title: string; username?: string; apps: string[]; sites: string[]; hasTotp: boolean }
 interface OwnerInput { kind: "code" | "text" | "number"; prompt: string }
+type CameraFeed = { code: { format?: string; text: string; ecLevel?: "L" | "M" | "Q" | "H" } } | { image: string; name?: string }
 interface LoginFields { username?: Target; password?: Target; submit?: boolean; note?: string }
 type NotifyLevel = "info" | "success" | "warning" | "action"
 interface NotifyAction { kind: "open-card" | "run-script" | "open-device" | "open-task"; ref: string; label?: string }

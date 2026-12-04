@@ -484,3 +484,36 @@ SELECT * FROM ai_usage WHERE month = ? ORDER BY id DESC LIMIT ?;
 
 -- name: PruneAIUsage :exec
 DELETE FROM ai_usage WHERE at < ?;
+
+-- name: GetPushKey :one
+SELECT * FROM push_keys WHERE id = 1;
+
+-- name: PutPushKey :exec
+INSERT INTO push_keys (id, private_key_enc, created_at) VALUES (1, ?, ?)
+ON CONFLICT (id) DO UPDATE SET private_key_enc = excluded.private_key_enc, created_at = excluded.created_at;
+
+-- name: UpsertPushSubscription :one
+INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, label, created_at) VALUES (?, ?, ?, ?, ?, ?)
+ON CONFLICT (endpoint) DO UPDATE SET p256dh = excluded.p256dh, auth = excluded.auth, label = excluded.label, failures = 0
+RETURNING *;
+
+-- name: ListPushSubscriptions :many
+SELECT * FROM push_subscriptions ORDER BY created_at, id;
+
+-- name: CountPushSubscriptions :one
+SELECT COUNT(*) FROM push_subscriptions;
+
+-- name: DeletePushSubscription :execrows
+DELETE FROM push_subscriptions WHERE id = ?;
+
+-- name: DeletePushSubscriptionByEndpoint :execrows
+DELETE FROM push_subscriptions WHERE endpoint = ?;
+
+-- name: DeleteAllPushSubscriptions :exec
+DELETE FROM push_subscriptions;
+
+-- name: MarkPushSent :exec
+UPDATE push_subscriptions SET sent_at = ?, failures = 0 WHERE id = ?;
+
+-- name: MarkPushFailed :exec
+UPDATE push_subscriptions SET failures = failures + 1 WHERE id = ?;

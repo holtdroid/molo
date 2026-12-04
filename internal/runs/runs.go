@@ -92,6 +92,8 @@ type Options struct {
 	Now      func() time.Time
 	Logger   *slog.Logger
 	MaxCalls int
+	// OnPrompt is called when a script asks the owner a question.
+	OnPrompt func(Prompt)
 }
 
 type Line struct {

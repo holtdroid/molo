@@ -129,3 +129,29 @@ test("fixture tasks: filter, notes and compare", async () => {
   const diff = await api.compareTaskObservations(active[0]?.id ?? "", before.id, after.id)
   expect(diff.diff).toContain('+ [e2] txt "1 promotion left"')
 })
+
+test("fixture push browsers and the camera", async () => {
+  const api = createFixtureApi()
+  const before = await api.push()
+  expect(before.persistent).toBe(true)
+  const added = await api.subscribePush({
+    endpoint: "https://push.example.dev/x",
+    keys: { p256dh: "p", auth: "a" },
+    label: "Firefox on Linux",
+  })
+  expect((await api.push()).subscriptions).toHaveLength(before.subscriptions.length + 1)
+  expect((await api.testPush()).sent).toBe(before.subscriptions.length + 1)
+  await api.unsubscribePush(added.id)
+  expect(await api.unsubscribePush(added.id).catch((e: unknown) => e)).toBeInstanceOf(ApiError)
+  expect((await createFixtureApi("memory").push()).persistent).toBe(false)
+
+  const id = (await api.devices())[0]?.id ?? ""
+  expect((await api.camera(id)).source).toBe("bars")
+  expect((await api.setCamera(id, "black")).source).toBe("black")
+  expect(await api.uploadCamera(id, new File(["x"], "qr.png", { type: "image/png" }))).toMatchObject({
+    source: "file",
+    file: "qr.png",
+  })
+  const bad = await api.uploadCamera(id, new File(["x"], "a.txt", { type: "text/plain" })).catch((e: unknown) => e)
+  expect(bad).toBeInstanceOf(ApiError)
+})

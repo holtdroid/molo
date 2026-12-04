@@ -37,7 +37,7 @@ const (
 	defaultSwipeMS = 300
 )
 
-var verbs = []string{"tap", "long_press", "swipe", "type", "key", "back", "home", "recents", "launch", "open_url", "wait_for", "confirm", "web"}
+var verbs = []string{"tap", "long_press", "swipe", "type", "key", "back", "home", "recents", "launch", "open_url", "wait_for", "confirm", "web", "camera"}
 
 var aliases = map[string]string{"open": "open", "wait": "wait_for"}
 
@@ -86,6 +86,7 @@ type step struct {
 	optional bool
 	timeout  time.Duration
 	web      *webStep
+	camera   *cameraFeed
 }
 
 var commonKeys = []string{"note", "optional", "timeoutMs"}
@@ -223,6 +224,10 @@ func parseStep(m map[string]any) (step, error) {
 	case "back", "home", "recents":
 	case "web":
 		if st.web, err = parseWebStep(m); err != nil {
+			return st, err
+		}
+	case "camera":
+		if st.camera, err = parseCamera(v); err != nil {
 			return st, err
 		}
 	case "confirm":
@@ -454,14 +459,16 @@ func (r *run) resolve(ctx context.Context, t target, timeout time.Duration) (Tar
 	}
 }
 
-// guard refuses a step while a blocked app is in the foreground; going home
-// and confirming stay possible, and launching a blocked app is refused.
+// guard refuses a step while a blocked app is in the foreground; going home,
+// confirming and turning the camera's picture off stay possible, and
+// launching a blocked app is refused.
 func (r *run) guard(ctx context.Context, st step) error {
 	if r.blocks.Empty() {
 		return nil
 	}
 	switch {
-	case st.verb == "home", st.verb == "confirm", st.verb == "wait_for" && len(st.target.sels) == 0:
+	case st.verb == "home", st.verb == "confirm", st.verb == "wait_for" && len(st.target.sels) == 0,
+		st.camera != nil && st.camera.source != "":
 		return nil
 	case st.verb == "launch":
 		if why := r.blocks.Match(st.text); why != "" {
@@ -520,6 +527,8 @@ func (r *run) exec(ctx context.Context, st step, ev *activity.Step) error {
 		return r.confirm(ctx, ev.Index, st, ev)
 	case "web":
 		return r.webStep(ctx, st, ev)
+	case "camera":
+		return r.camera(ctx, st.camera)
 	case "tap", "long_press":
 		t, err := r.resolve(ctx, st.target, timeout)
 		if err != nil {
@@ -927,6 +936,8 @@ func selectorOf(st step) string {
 		return st.from.String() + " -> " + st.to.String()
 	case st.target.point != nil || len(st.target.sels) > 0:
 		return st.target.String()
+	case st.camera != nil:
+		return st.camera.label
 	case st.verb == "launch", st.verb == "open_url", st.verb == "key", st.verb == "confirm":
 		return st.text
 	case st.dir != "":

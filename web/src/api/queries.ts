@@ -6,6 +6,7 @@ import { api } from "./index"
 import type {
   AIConfig,
   AIKeyInput,
+  CameraSource,
   DevicePatch,
   ActivityEvent,
   AgentControlAction,
@@ -68,6 +69,9 @@ export const keys = {
   schedules: ["schedules"] as const,
   agentInbox: ["agent-inbox"] as const,
   traffic: (id: string) => ["traffic", id] as const,
+  push: ["push"] as const,
+  pushLocal: ["push", "local"] as const,
+  camera: (id: string) => ["camera", id] as const,
   trafficFlows: (id: string, query: TrafficQuery) => ["traffic", id, "flows", query] as const,
   trafficFlow: (id: string, flow: string) => ["traffic", id, "flow", flow] as const,
   ai: ["ai"] as const,
@@ -594,5 +598,18 @@ export function useTestAIProvider() {
   return useMutation({
     mutationFn: (name: string) => api.testAIProvider(name),
     onSettled: () => qc.invalidateQueries({ queryKey: ["ai", "usage"] }),
+  })
+}
+
+export const usePush = () => useQuery({ queryKey: keys.push, queryFn: () => api.push() })
+export const useCamera = (id: string, enabled: boolean) =>
+  useQuery({ queryKey: keys.camera(id), queryFn: () => api.camera(id), enabled, retry: false })
+
+export function useSetCamera(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: { source: CameraSource } | { file: File }) =>
+      "file" in input ? api.uploadCamera(id, input.file) : api.setCamera(id, input.source),
+    onSuccess: (camera) => qc.setQueryData(keys.camera(id), camera),
   })
 }

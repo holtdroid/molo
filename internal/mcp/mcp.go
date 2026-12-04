@@ -43,7 +43,7 @@ const (
 const instructions = `Molo MCP drives the owner's Android devices.
 - molo_help: catalog, exact action and step schemas, selector syntax. Call it when unsure.
 - molo_look: read-only: devices, ui (element tree with eN refs), screen (screenshot), codes (QR and barcodes decoded), images, state, apps, activity, with the web capability the DOM, text, console and network of debuggable WebViews and Chrome (web; molo_help web), and with the traffic capability the apps' HTTP(S) flows (traffic, traffic.get; molo_help traffic).
-- molo_do: a batch of steps on one device (tap, type, swipe, keys, launch, wait_for, and web steps in a WebView's DOM) with observe=diff.
+- molo_do: a batch of steps on one device (tap, type, swipe, keys, launch, wait_for, camera, and web steps in a WebView's DOM) with observe=diff.
 - molo_studio: persistent tasks for work over days (notes, observations, compare; molo_help tasks), TypeScript scripts the server runs without you, saved as git commits, their schedules, and notify for the owner's inbox (molo_help studio), and widgets and wallet cards whose data scripts fill in (molo_help widgets).
 
 Rules:
@@ -248,7 +248,7 @@ func (s *Server) server(c caller) *sdk.Server {
 		sdk.AddTool(srv, &sdk.Tool{
 			Name:        "molo_do",
 			Title:       "Act on a Molo device",
-			Description: "Run a batch of steps on one device: tap, long_press, swipe, type, key, back, home, recents, launch, open_url, wait_for, confirm, and web (click, fill, type … in a WebView's DOM; web capability). Steps take Playwright-style selectors (molo_help selectors). A sleeping device is woken first." + untrustedNote,
+			Description: "Run a batch of steps on one device: tap, long_press, swipe, type, key, back, home, recents, launch, open_url, wait_for, confirm, camera (a code or picture on the device's camera), and web (click, fill, type … in a WebView's DOM; web capability). Steps take Playwright-style selectors (molo_help selectors). A sleeping device is woken first." + untrustedNote,
 			Annotations: &sdk.ToolAnnotations{DestructiveHint: new(true), OpenWorldHint: &falseHint},
 		}, func(ctx context.Context, _ *sdk.CallToolRequest, in DoInput) (*sdk.CallToolResult, any, error) {
 			return s.masked(s.do(ctx, c, in)), nil, nil

@@ -65,6 +65,10 @@ Each step has one verb key plus options; every step takes note?, optional? (a fa
   {"wait_for": T, "gone"?: false, "timeoutMs"?: 10000}   or {"wait_for": {"ms": 500}} (≤10000)
   {"confirm": "Pay 4.99 €"}                      asks the owner before the next step (≤120 chars): put it before a payment,
                                                  purchase, transfer, sending a message, deleting an account or data, a password change
+  {"camera": {"code": {"format": "qr", "text": "…"}}}   the server draws the code and the device's camera shows it,
+                                                 for an app's scanner; formats as in widgets (qr, ean13, code128, …)
+  {"camera": {"image": "<base64 PNG/JPEG/GIF/WebP>", "name"?: "qr.png"}}   at most 2 MiB; a data: URL works too
+  {"camera": "off"}                              back to the test card ("black": no picture); turn it off when done
 T is a target: a selector string, a list of fallback selectors, [x, y] or {"x", "y"} in device pixels.
 Selectors wait up to 5 s for their element (timeoutMs per step changes it).
 Result: {ok, completed, failedStep?, error?, hint?, status?, device, activityId} and the observed screen
@@ -77,7 +81,7 @@ confirm: the owner approves or denies it in the panel. The batch waits up to 20 
 status awaiting_owner {approval: "ap_…", completed}: call molo_do again with the same device and steps plus
 approval, and it continues from the confirm step (approved) or ends with denied_by_owner (denied, or no answer
 within 10 minutes). Never retry a denied step another way. At most 5 requests in 10 minutes.
-status app_blocked {app, reason}: a blocked app is in the foreground (molo_help look); only home and confirm run.
+status app_blocked {app, reason}: a blocked app is in the foreground (molo_help look); only home, confirm and camera "off" run.
 With the web capability, {"web": "click" | "fill" | …} steps act in a WebView's DOM (molo_help web).`},
 	{"selectors", tokens.CapInput, `Selectors (native UI tree):
   e12                 a ref from the last molo_look ui (positions in the current tree: look again after the screen changes)

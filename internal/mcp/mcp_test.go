@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -46,6 +47,7 @@ type recorder struct {
 	mu     sync.Mutex
 	posts  []string
 	bodies []string
+	puts   []string
 }
 
 func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -58,6 +60,18 @@ func (r *recorder) RoundTrip(req *http.Request) (*http.Response, error) {
 		r.mu.Lock()
 		r.posts = append(r.posts, path)
 		r.bodies = append(r.bodies, string(body))
+		r.mu.Unlock()
+	}
+	if strings.Contains(req.URL.Path, "/v1/camera") && req.Method == http.MethodPut {
+		var n int64
+		if req.Body != nil {
+			body, _ := io.ReadAll(req.Body)
+			n = int64(len(body))
+			req.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		r.mu.Lock()
+		_, path, _ := strings.Cut(req.URL.Path, "/v1/")
+		r.puts = append(r.puts, fmt.Sprintf("/v1/%s %s %s %d", path, req.URL.Query().Get("file"), req.Header.Get("Content-Type"), n))
 		r.mu.Unlock()
 	}
 	return http.DefaultTransport.RoundTrip(req)
