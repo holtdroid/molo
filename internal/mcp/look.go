@@ -115,9 +115,11 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 		return nil, d.ID, err
 	}
 	if slices.Contains(screenLookActions, action) {
-		if err := s.wakeScreen(ctx, a, d.ID); err != nil {
+		release, err := s.wakeScreen(ctx, a, d.ID)
+		if err != nil {
 			return nil, d.ID, err
 		}
+		defer release()
 	}
 	switch action {
 	case "ui":

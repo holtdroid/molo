@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/holtdroid/holtdroid/contract"
@@ -114,14 +115,18 @@ func (s *Server) importSnapshot(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	id := r.PathValue("id")
+	id, label := r.PathValue("id"), strings.TrimSpace(r.URL.Query().Get("label"))
+	if utf8.RuneCountInString(label) > devices.MaxSnapshotLabelLen {
+		writeError(w, huma.Error422UnprocessableEntity(fmt.Sprintf("A label has at most %d characters.", devices.MaxSnapshotLabelLen)))
+		return
+	}
 	max := s.maxSnapshotImport()
 	if r.ContentLength > max {
 		writeError(w, huma.Error413RequestEntityTooLarge(errImportTooLarge.Error()))
 		return
 	}
 	body := &limitedBody{r: r.Body, left: max}
-	snap, err := s.opts.Devices.ImportSnapshot(ctx, id, r.URL.Query().Get("label"), body)
+	snap, err := s.opts.Devices.ImportSnapshot(ctx, id, label, body)
 	if body.over {
 		writeError(w, huma.Error413RequestEntityTooLarge(errImportTooLarge.Error()))
 		return

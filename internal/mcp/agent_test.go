@@ -51,7 +51,7 @@ func (f *scripted) Start(context.Context, string) (devices.Device, error) {
 	return devices.Device{ID: "d1", State: devices.StateStarting}, nil
 }
 
-func (f *scripted) ScreenUsed(string) {}
+func (f *scripted) UseScreen(string) func() { return func() {} }
 
 func (f *scripted) AgentURL(context.Context, string) (string, error) {
 	if f.state() != devices.StateRunning {

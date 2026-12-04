@@ -118,17 +118,25 @@ func TestScreenOffWhenNobodyWatches(t *testing.T) {
 	tm.fire()
 	tm.expectOff(t, true)
 
-	c.ScreenUsed(d.ID)
-	c.ScreenUsed(d.ID)
+	c.UseScreen(d.ID)()
+	c.UseScreen(d.ID)()
 	tm.fire()
 	tm.expectOff(t, true)
 	tm.expectOff(t, false)
+
+	call := c.UseScreen(d.ID)
+	c.Watch(d.ID)()
+	tm.fire()
+	tm.expectOff(t, false)
+	call()
+	tm.fire()
+	tm.expectOff(t, true)
 
 	got, err := c.SetScreenOff(ctx, d.ID, false)
 	if err != nil || got.ScreenOff {
 		t.Fatalf("turn off: %+v, %v", got, err)
 	}
-	c.ScreenUsed(d.ID)
+	c.UseScreen(d.ID)()
 	tm.fire()
 	tm.expectOff(t, false)
 	if err := c.SweepScreens(ctx); err != nil || tm.armed() != 0 {

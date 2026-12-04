@@ -59,7 +59,7 @@ type Devices interface {
 	Get(ctx context.Context, id string) (devices.Device, error)
 	Start(ctx context.Context, id string) (devices.Device, error)
 	AgentURL(ctx context.Context, id string) (string, error)
-	ScreenUsed(id string)
+	UseScreen(id string) (release func())
 }
 
 type Options struct {
@@ -356,14 +356,16 @@ func (s *Server) agent(ctx context.Context, d devices.Device, deadline time.Time
 	return a, err
 }
 
-// wakeScreen turns the screen on for an agent call that needs it; with
-// nobody watching it goes off again ScreenOffDelay after the call.
-func (s *Server) wakeScreen(ctx context.Context, a *contract.AgentClient, id string) error {
-	defer s.opts.Devices.ScreenUsed(id)
+// wakeScreen turns the screen on for an agent call that needs it and keeps
+// it on until release; with nobody watching it goes off again
+// ScreenOffDelay after release.
+func (s *Server) wakeScreen(ctx context.Context, a *contract.AgentClient, id string) (release func(), err error) {
+	release = s.opts.Devices.UseScreen(id)
 	if err := a.DeviceAction(ctx, contract.DeviceUnlock); err != nil {
-		return fmt.Errorf("waking the screen: %w", err)
+		release()
+		return nil, fmt.Errorf("waking the screen: %w", err)
 	}
-	return nil
+	return release, nil
 }
 
 func clip(s string, n int) string {

@@ -160,6 +160,9 @@ func TestSnapshotExportImport(t *testing.T) {
 		t.Fatalf("list = %+v", list)
 	}
 	b.expect(b.raw(http.MethodPost, path+"/import", strings.NewReader("junk")), http.StatusUnprocessableEntity)
+	if rec := b.raw(http.MethodPost, path+"/import?label="+strings.Repeat("x", devices.MaxSnapshotLabelLen+1), bytes.NewReader(archive)); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "label") {
+		t.Fatalf("long label: %d %s", rec.Code, rec.Body)
+	}
 	b.expect(b.raw(http.MethodPost, path+"/import", bytes.NewReader(make([]byte, 2<<20))), http.StatusRequestEntityTooLarge)
 	b.expect(b.raw(http.MethodPost, "/api/v1/devices/nope/snapshots/import", bytes.NewReader(archive)), http.StatusNotFound)
 

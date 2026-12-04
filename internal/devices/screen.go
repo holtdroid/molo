@@ -77,6 +77,7 @@ func (m *memoryScreen) DeleteScreenOff(_ context.Context, id string) error {
 }
 
 type screen struct {
+	op      sync.Mutex
 	viewers int
 	gen     uint64
 	pending bool
@@ -93,38 +94,40 @@ func screenOffOn(settings map[string]bool, id string) bool {
 // the screen goes off after ScreenOffDelay.
 func (c *Client) Watch(id string) (release func()) {
 	unhold := c.Hold(id)
+	unuse := c.UseScreen(id)
+	return func() {
+		unuse()
+		unhold()
+	}
+}
+
+// UseScreen keeps the screen on for a call that needs it until release is
+// called; call it before waking the screen, since it waits for a screen-off
+// already on its way. With nobody else using the screen it goes off
+// ScreenOffDelay after release.
+func (c *Client) UseScreen(id string) (release func()) {
 	c.mu.Lock()
 	s := c.screen(id)
+	c.mu.Unlock()
+	s.op.Lock()
+	c.mu.Lock()
 	s.viewers++
 	s.gen++
 	s.pending = false
 	s.offRun = time.Time{}
 	c.mu.Unlock()
+	s.op.Unlock()
 	var once sync.Once
 	return func() {
 		once.Do(func() {
-			unhold()
 			c.mu.Lock()
 			s.viewers = max(s.viewers-1, 0)
-			arm := s.viewers == 0
+			arm := s.viewers == 0 && c.screens[id] == s
 			c.mu.Unlock()
 			if arm {
 				c.armScreen(id)
 			}
 		})
-	}
-}
-
-// ScreenUsed tells that an agent call just woke the screen: with nobody
-// watching it goes off again after ScreenOffDelay.
-func (c *Client) ScreenUsed(id string) {
-	c.mu.Lock()
-	s := c.screen(id)
-	s.offRun = time.Time{}
-	arm := s.viewers == 0
-	c.mu.Unlock()
-	if arm {
-		c.armScreen(id)
 	}
 }
 
@@ -155,7 +158,14 @@ func (c *Client) armScreen(id string) {
 func (c *Client) screenIdle(id string, gen uint64) {
 	c.mu.Lock()
 	s := c.screens[id]
-	due := s != nil && s.gen == gen && s.viewers == 0
+	c.mu.Unlock()
+	if s == nil {
+		return
+	}
+	s.op.Lock()
+	defer s.op.Unlock()
+	c.mu.Lock()
+	due := s.gen == gen && s.viewers == 0
 	if due {
 		s.pending = false
 	}
@@ -178,9 +188,7 @@ func (c *Client) screenIdle(id string, gen uint64) {
 		return
 	}
 	c.mu.Lock()
-	if s.gen == gen && s.viewers == 0 {
-		s.offRun = d.Run.CreatedAt
-	}
+	s.offRun = d.Run.CreatedAt
 	c.mu.Unlock()
 	c.opts.Logger.Debug("screen off: nobody watches", "device", id)
 }

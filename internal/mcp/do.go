@@ -695,11 +695,12 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 	r.deadline = earliest(s.opts.Now().Add(timeout), stepsEnd)
 	ctx, cancelSteps := context.WithDeadline(ctx, r.deadline.Add(2*time.Second))
 	defer cancelSteps()
-	if err := s.wakeScreen(ctx, a, d.ID); err != nil {
+	releaseScreen, err := s.wakeScreen(ctx, a, d.ID)
+	if err != nil {
 		out["error"] = err.Error()
 		return finish(activity.StatusFailed, "waking the screen failed", "")
 	}
-	defer s.opts.Devices.ScreenUsed(d.ID)
+	defer releaseScreen()
 
 	var before contract.UIHierarchy
 	if observe == "diff" {
