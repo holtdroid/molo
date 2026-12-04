@@ -656,8 +656,8 @@ type webEval struct {
 	Result string `json:"result"`
 }
 
-// webTarget waits for the step's target, or the batch's last one, to be
-// open and allowed.
+// webTarget waits for the step's target, or the batch's last one (or another
+// page of its app once it closed), to be open and allowed.
 func (r *run) webTarget(ctx context.Context, ref string, timeout time.Duration) (webTarget, error) {
 	sticky := ref == "" && r.web != nil
 	if sticky {
@@ -670,8 +670,8 @@ func (r *run) webTarget(ctx context.Context, ref string, timeout time.Duration) 
 			return webTarget{}, err
 		}
 		t, err := pickWebTarget(allowed, hidden, ref)
-		if err != nil && sticky && !isHalt(err) {
-			t, err = pickWebTarget(allowed, hidden, "")
+		if err != nil && sticky && !isHalt(err) && r.web.App != "" {
+			t, err = pickWebTarget(sameApp(allowed, r.web.App), hidden, "")
 		}
 		if err == nil {
 			r.web = &t
@@ -684,6 +684,16 @@ func (r *run) webTarget(ctx context.Context, ref string, timeout time.Duration) 
 			return webTarget{}, err
 		}
 	}
+}
+
+func sameApp(list []webTarget, app string) []webTarget {
+	var out []webTarget
+	for _, t := range list {
+		if t.App == app {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 func (r *run) webStep(ctx context.Context, st step, ev *activity.Step) error {

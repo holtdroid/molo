@@ -111,7 +111,8 @@ molo_do web steps, mixed freely with native steps in one batch:
   {"web": "navigate", "url": "https://…"}
   {"web": "wait", "sel"?: "css=…" | "text=…", "text"?: "…", "gone"?: "css or text", "timeoutMs"?: 10000}
   {"web": "eval", "js": "document.title"}      needs the web.eval capability; also "js" in wait
-Every web step takes target?; S is w12, css=…, text=… (or bare text: the element whose name matches, exact first) or
+Every web step takes target? (without it: the page the batch last used, another page of the same app once that one closed,
+or the first page); S is w12, css=…, text=… (or bare text: the element whose name matches, exact first) or
 role=button[name=Buy]. A step waits up to 5 s for a page to open (timeoutMs changes it). observe=diff adds the DOM diff of the
 page the batch used, observe=tree its tree; eval results come back in the same <untrusted source="web"> block.
 Only pages with WebView debugging on are visible: Chrome and apps built debuggable. Release builds of apps keep it off and Molo

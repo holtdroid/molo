@@ -435,8 +435,7 @@ func clip(s string, n int) string {
 }
 
 func untrusted(text string) string {
-	text = strings.ReplaceAll(text, "</untrusted>", "<\\/untrusted>")
-	return "<untrusted source=\"screen\">\n" + text + "\n</untrusted>"
+	return untrustedFrom("screen", text)
 }
 
 func (s *Server) capOutput(text string) string {
