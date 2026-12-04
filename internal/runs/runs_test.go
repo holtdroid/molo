@@ -40,10 +40,17 @@ func self(ctx context.Context) *exec.Cmd {
 }
 
 type fakeDevice struct {
-	mu    sync.Mutex
-	does  []string
-	gate  chan struct{}
-	fails bool
+	mu      sync.Mutex
+	does    []string
+	gate    chan struct{}
+	blocked int
+	fails   bool
+}
+
+func (f *fakeDevice) blockedNow() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.blocked
 }
 
 func (f *fakeDevice) ScriptDevice(_ context.Context, ref string) (devices.Device, error) {
@@ -67,6 +74,9 @@ func (f *fakeDevice) ScriptLook(_ context.Context, actor activity.Actor, device 
 
 func (f *fakeDevice) ScriptDo(_ context.Context, _ activity.Actor, _ string, params json.RawMessage) (any, error) {
 	if f.gate != nil {
+		f.mu.Lock()
+		f.blocked++
+		f.mu.Unlock()
 		<-f.gate
 	}
 	if f.fails {
@@ -324,11 +334,7 @@ func TestQueueAndPreemption(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			waitFor(t, func() bool {
-				st := e.leases.State("d1")
-				mid, _ := e.runner.Get(ctx, run.ID)
-				return st.Holder != nil && st.Holder.ID == run.ID && len(mid.Log) >= 2
-			})
+			waitFor(t, func() bool { return e.device.blockedNow() == 1 })
 			tt.owner(e)
 			run, _ = e.runner.Wait(ctx, run.ID, 30*time.Second)
 			last := run.Log[len(run.Log)-1]
