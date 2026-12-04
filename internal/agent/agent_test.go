@@ -252,6 +252,19 @@ func TestOff(t *testing.T) {
 	}
 }
 
+func TestStatusHasNoNullLists(t *testing.T) {
+	h := newHarness(t)
+	h.enable(t, func(s *agent.AgentSettings) { s.Backend = agentd.BackendFake })
+	st, err := h.s.Status(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := json.Marshal(st)
+	if strings.Contains(string(raw), "null") {
+		t.Fatalf("status has a null: %s", raw)
+	}
+}
+
 func TestAskAndHistory(t *testing.T) {
 	h := newHarness(t)
 	h.enable(t, nil)
@@ -459,7 +472,7 @@ func TestEgress(t *testing.T) {
 			t.Errorf("POST %s through the proxy port: %d, want %d", path, resp.StatusCode, want)
 		}
 	}
-	pass := agentd.ProxyPassword(h.c.secrets[0])
+	pass := agentd.ProxyPassword(h.c.secrets[len(h.c.secrets)-1])
 	connect := func(target, password string) (int, string) {
 		c, err := net.Dial("tcp", strings.TrimPrefix(srv.URL, "http://"))
 		if err != nil {

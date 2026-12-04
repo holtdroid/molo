@@ -284,7 +284,10 @@ func (s *Service) Run(ctx context.Context) {
 		<-ctx.Done()
 		s.stop()
 	}()
-	if st, err := s.Settings(ctx); err == nil && st.Enabled && s.opts.Container != nil {
+	s.mu.Lock()
+	started := s.secret != ""
+	s.mu.Unlock()
+	if st, err := s.Settings(ctx); err == nil && st.Enabled && s.opts.Container != nil && !started {
 		if err := s.start(ctx); err != nil {
 			s.opts.Logger.Warn("agent container not started", "err", err)
 		}

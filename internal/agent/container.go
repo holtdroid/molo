@@ -79,7 +79,7 @@ func (s *Service) Status(ctx context.Context) (AgentStatus, error) {
 		}
 	}
 	s.mu.Lock()
-	out.Hosts = slices.Clone(s.hosts)
+	out.Hosts = append([]AgentHost{}, s.hosts...)
 	out.Installing = s.installingNow()
 	out.Queue = len(s.queue)
 	if s.running != nil {
