@@ -211,10 +211,10 @@ func TestMCP(t *testing.T) {
 
 	assistant := c.mcpSession(ctx, c.mcpToken(ctx, "assistant").Secret)
 	viewer := c.mcpSession(ctx, c.mcpToken(ctx, "viewer").Secret)
-	if got := toolNames(t, assistant); !slices.Equal(got, []string{"molo_do", "molo_help", "molo_look"}) {
+	if got := toolNames(t, assistant); !slices.Equal(got, []string{"molo_do", "molo_help", "molo_look", "molo_studio"}) {
 		t.Fatalf("assistant tools = %v", got)
 	}
-	if got := toolNames(t, viewer); !slices.Equal(got, []string{"molo_help", "molo_look"}) {
+	if got := toolNames(t, viewer); !slices.Equal(got, []string{"molo_help", "molo_look", "molo_studio"}) {
 		t.Fatalf("viewer tools = %v", got)
 	}
 
