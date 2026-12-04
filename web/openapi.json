@@ -2802,6 +2802,10 @@
               "skipped"
             ],
             "type": "string"
+          },
+          "traffic": {
+            "description": "the run could read the device's traffic, so its result, log and error are shown only to callers with the traffic capability",
+            "type": "boolean"
           }
         },
         "required": [

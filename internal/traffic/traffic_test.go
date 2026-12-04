@@ -13,6 +13,7 @@ import (
 
 	"github.com/holtdroid/holtdroid/contract"
 
+	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/traffic"
@@ -311,6 +312,81 @@ func TestReads(t *testing.T) {
 	f.running = false
 	if st := s.State(ctx, "d1"); st.Running || st.Error != "" {
 		t.Fatalf("state of a sleeping device %+v", st)
+	}
+}
+
+func TestAgentGuard(t *testing.T) {
+	ctx := context.Background()
+	_, a, f, c, _ := setup(t)
+	var mu sync.Mutex
+	shut := true
+	s, err := traffic.New(ctx, traffic.Options{DB: mustDB(t, nil), Agents: f, Now: c.Now, Hide: func(context.Context, string, *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if shut {
+			return nil, &appblock.TrafficClosed{App: "com.revolut.revolut", Reason: "banking"}
+		}
+		return nil, nil
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	setShut := func(v bool) { mu.Lock(); shut = v; mu.Unlock() }
+	if _, err := s.SetMode(ctx, "d1", traffic.ModeOnDemand); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.AgentOpen(ctx, "d1", "agent · Claude", 30*time.Minute); !errors.As(err, new(*appblock.TrafficClosed)) {
+		t.Fatalf("agent window while closed: %v", err)
+	}
+	if st := s.State(ctx, "d1"); st.Inspecting || len(st.Windows) != 0 {
+		t.Fatalf("closed traffic opened a window: %+v", st)
+	}
+	if got := a.setsNow(); len(got) != 0 {
+		t.Fatalf("closed traffic turned decryption on: %v", got)
+	}
+	if _, err := s.AgentLast(ctx, "d1"); err == nil {
+		t.Fatal("last seq while closed")
+	}
+
+	setShut(false)
+	if _, err := s.AgentOpen(ctx, "d1", "agent · Claude", 30*time.Minute); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Open(ctx, "d1", "owner", 0); err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.AgentFlows(ctx, "d1", contract.MITMQuery{})
+	if err != nil || len(got.Flows) != 0 {
+		t.Fatalf("flows from before traffic opened: %+v, %v", got.Flows, err)
+	}
+	if _, err := s.AgentFlow(ctx, "d1", "f1"); !errors.Is(err, contract.ErrNotFound) {
+		t.Fatalf("a flow from before traffic opened: %v", err)
+	}
+	a.mu.Lock()
+	a.flows = append(a.flows, contract.DevToolsRequest{ID: "f3", Seq: 3, URL: "https://api.example.com/v2"})
+	a.mu.Unlock()
+	if got, err := s.AgentFlows(ctx, "d1", contract.MITMQuery{}); err != nil || len(got.Flows) != 1 || got.Flows[0].ID != "f3" {
+		t.Fatalf("new flows: %+v, %v", got.Flows, err)
+	}
+
+	setShut(true)
+	if _, err := s.AgentFlows(ctx, "d1", contract.MITMQuery{}); err == nil {
+		t.Fatal("flows while closed")
+	}
+	st := s.State(ctx, "d1")
+	if len(st.Windows) != 1 || st.Windows[0].By != "owner" {
+		t.Fatalf("closing traffic kept the agent's window or ended the owner's: %+v", st.Windows)
+	}
+
+	setShut(false)
+	if got, err := s.AgentFlows(ctx, "d1", contract.MITMQuery{}); err != nil || len(got.Flows) != 0 {
+		t.Fatalf("flows before reopening: %+v, %v", got.Flows, err)
+	}
+	a.mu.Lock()
+	a.flows = []contract.DevToolsRequest{{ID: "r1", Seq: 1, URL: "https://api.example.com/v1"}}
+	a.mu.Unlock()
+	if got, err := s.AgentFlows(ctx, "d1", contract.MITMQuery{}); err != nil || len(got.Flows) != 1 {
+		t.Fatalf("flows after the agent's ring restarted: %+v, %v", got.Flows, err)
 	}
 }
 

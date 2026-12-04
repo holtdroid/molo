@@ -19,6 +19,7 @@ import (
 
 	"github.com/holtdroid/holtdroid/contract"
 
+	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/devices"
 )
@@ -54,6 +55,7 @@ type Window struct {
 	By     string    `json:"by" doc:"who opened it: owner, an MCP token's name or a script run"`
 	Opened time.Time `json:"opened"`
 	Until  time.Time `json:"until"`
+	agent  bool
 }
 
 type State struct {
@@ -77,7 +79,9 @@ type Options struct {
 	// Hide decides, on every read by an agent or a script, what of the
 	// device's traffic they may see: an error closes it, a filter drops the
 	// flows it reports true for, nil and nil show everything. The owner's
-	// reads skip it.
+	// reads skip it. An *appblock.TrafficClosed also ends the agents' and
+	// scripts' capture windows, and once traffic opens again they don't see
+	// the flows from before.
 	Hide func(ctx context.Context, device string, a *contract.AgentClient) (func(contract.DevToolsRequest) bool, error)
 }
 
@@ -91,6 +95,15 @@ type Service struct {
 	windows map[string][]Window
 	applied map[string]time.Time
 	locks   map[string]*sync.Mutex
+	guards  map[string]*guard
+}
+
+// guard is what the service saw of a device's traffic being closed to
+// agents: closed now, and the seq up to which flows stay hidden from them
+// after it opened again.
+type guard struct {
+	closed bool
+	floor  int64
 }
 
 func New(ctx context.Context, opts Options) (*Service, error) {
@@ -100,7 +113,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
-	s := &Service{opts: opts, modes: map[string]Mode{}, windows: map[string][]Window{}, applied: map[string]time.Time{}, locks: map[string]*sync.Mutex{}}
+	s := &Service{opts: opts, modes: map[string]Mode{}, windows: map[string][]Window{}, applied: map[string]time.Time{}, locks: map[string]*sync.Mutex{}, guards: map[string]*guard{}}
 	rows, err := opts.DB.ListDeviceTraffic(ctx)
 	if err != nil {
 		return nil, err
@@ -130,6 +143,14 @@ func (s *Service) SetMode(ctx context.Context, id string, m Mode) (State, error)
 	if _, err := ParseMode(string(m)); err != nil {
 		return State{}, err
 	}
+	if err := s.store(ctx, id, m); err != nil {
+		return State{}, err
+	}
+	return s.State(ctx, id), nil
+}
+
+func (s *Service) store(ctx context.Context, id string, m Mode) error {
+	defer s.lock(id)()
 	var err error
 	if m == ModeOff {
 		err = s.opts.DB.DeleteDeviceTraffic(ctx, id)
@@ -137,17 +158,17 @@ func (s *Service) SetMode(ctx context.Context, id string, m Mode) (State, error)
 		err = s.opts.DB.PutDeviceTraffic(ctx, db.PutDeviceTrafficParams{DeviceID: id, Mode: string(m)})
 	}
 	if err != nil {
-		return State{}, err
+		return err
 	}
 	s.mu.Lock()
+	defer s.mu.Unlock()
 	if m == ModeOff {
 		delete(s.modes, id)
 		delete(s.windows, id)
 	} else {
 		s.modes[id] = m
 	}
-	s.mu.Unlock()
-	return s.State(ctx, id), nil
+	return nil
 }
 
 // State is the stored mode with what the device's agent says now; applying
@@ -170,6 +191,30 @@ func (s *Service) State(ctx context.Context, id string) State {
 // MaxWindow after it first opened, and turns decryption on in on-demand
 // mode; on a sleeping device it comes on when the device runs again.
 func (s *Service) Open(ctx context.Context, id, by string, d time.Duration) (Window, error) {
+	return s.openWindow(ctx, id, by, d, false)
+}
+
+// AgentOpen is Open for agents and scripts: it checks Hide first and opens
+// nothing while the device's traffic is closed to them, so a blocked app's
+// HTTPS is not decrypted on their behalf.
+func (s *Service) AgentOpen(ctx context.Context, id, by string, d time.Duration) (Window, error) {
+	if s.Mode(id) == ModeOff {
+		return Window{}, ErrOff
+	}
+	a, _, err := s.ready(ctx, id)
+	switch {
+	case errors.Is(err, devices.ErrNotRunning):
+	case err != nil:
+		return Window{}, err
+	default:
+		if _, err := s.guard(ctx, id, a); err != nil {
+			return Window{}, err
+		}
+	}
+	return s.openWindow(ctx, id, by, d, true)
+}
+
+func (s *Service) openWindow(ctx context.Context, id, by string, d time.Duration, agent bool) (Window, error) {
 	if s.Mode(id) == ModeOff {
 		return Window{}, ErrOff
 	}
@@ -188,7 +233,7 @@ func (s *Service) Open(ctx context.Context, id, by string, d time.Duration) (Win
 		w.Until = maxTime(w.Until, minTime(now.Add(d), w.Opened.Add(MaxWindow)))
 		list[i] = w
 	} else {
-		w = Window{ID: "w_" + randomHex(6), By: by, Opened: now, Until: now.Add(d)}
+		w = Window{ID: "w_" + randomHex(6), By: by, Opened: now, Until: now.Add(d), agent: agent}
 		s.windows[id] = append(list, w)
 	}
 	s.mu.Unlock()
@@ -256,7 +301,7 @@ func (s *Service) AgentFlows(ctx context.Context, id string, q contract.MITMQuer
 	if err != nil {
 		return contract.MITMFlows{}, err
 	}
-	hide, err := s.hider(ctx, id, a)
+	hide, err := s.guard(ctx, id, a)
 	if err != nil {
 		return contract.MITMFlows{}, err
 	}
@@ -267,7 +312,7 @@ func (s *Service) AgentFlows(ctx context.Context, id string, q contract.MITMQuer
 	if err != nil || q.Wait == 0 {
 		return f, err
 	}
-	if _, err := s.hider(ctx, id, a); err != nil {
+	if _, err := s.guard(ctx, id, a); err != nil {
 		return contract.MITMFlows{}, err
 	}
 	return f, nil
@@ -279,7 +324,7 @@ func (s *Service) AgentFlow(ctx context.Context, id, flow string) (contract.DevT
 	if err != nil {
 		return contract.DevToolsRequest{}, err
 	}
-	hide, err := s.hider(ctx, id, a)
+	hide, err := s.guard(ctx, id, a)
 	if err != nil {
 		return contract.DevToolsRequest{}, err
 	}
@@ -293,11 +338,95 @@ func (s *Service) AgentFlow(ctx context.Context, id, flow string) (contract.DevT
 	return f, nil
 }
 
-func (s *Service) hider(ctx context.Context, id string, a *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
+// AgentLast is Last for agents and scripts: an error while the device's
+// traffic is closed to them.
+func (s *Service) AgentLast(ctx context.Context, id string) (int64, error) {
+	a, _, err := s.ready(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	if _, err := s.guard(ctx, id, a); err != nil {
+		return 0, err
+	}
+	f, err := a.MITMFlows(ctx, contract.MITMQuery{Limit: 1})
+	return f.Last, err
+}
+
+// Check puts a running device into the state its mode asks for and asks
+// Hide, so that a blocked app an agent is about to uninstall is seen while
+// it is still there.
+func (s *Service) Check(ctx context.Context, id string) {
+	if s.Mode(id) == ModeOff {
+		return
+	}
+	a, _, err := s.ready(ctx, id)
+	if err != nil {
+		if !errors.Is(err, devices.ErrNotRunning) && !errors.Is(err, ErrUnavailable) {
+			s.opts.Logger.Warn("traffic mode not applied", "device", id, "err", err)
+		}
+		return
+	}
+	_, _ = s.guard(ctx, id, a)
+}
+
+// guard asks Hide and remembers what it said: closed traffic ends the
+// agents' windows, and when it opens again the flows up to then stay hidden.
+func (s *Service) guard(ctx context.Context, id string, a *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
 	if s.opts.Hide == nil {
 		return nil, nil
 	}
-	return s.opts.Hide(ctx, id, a)
+	hide, err := s.opts.Hide(ctx, id, a)
+	if _, closed := errors.AsType[*appblock.TrafficClosed](err); closed {
+		s.mu.Lock()
+		s.guardOf(id).closed = true
+		s.mu.Unlock()
+		s.closeAgents(ctx, id)
+		return nil, err
+	}
+	if err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	g := s.guardOf(id)
+	reopened, floor := g.closed, g.floor
+	s.mu.Unlock()
+	if reopened || floor > 0 {
+		f, err := a.MITMFlows(ctx, contract.MITMQuery{Limit: 1})
+		if err != nil {
+			return nil, err
+		}
+		switch {
+		case reopened:
+			floor = f.Last
+		case f.Last < floor:
+			floor = 0
+		}
+		s.mu.Lock()
+		g.closed, g.floor = false, floor
+		s.mu.Unlock()
+	}
+	if floor == 0 {
+		return hide, nil
+	}
+	return func(f contract.DevToolsRequest) bool { return f.Seq <= floor || (hide != nil && hide(f)) }, nil
+}
+
+// guardOf is the device's guard; s.mu is held.
+func (s *Service) guardOf(id string) *guard {
+	g, ok := s.guards[id]
+	if !ok {
+		g = &guard{}
+		s.guards[id] = g
+	}
+	return g
+}
+
+func (s *Service) closeAgents(ctx context.Context, id string) {
+	for _, w := range s.open(id) {
+		if w.agent {
+			s.Close(ctx, id, w.ID)
+		}
+	}
 }
 
 type reader func(ctx context.Context, q contract.MITMQuery) (contract.MITMFlows, error)
@@ -370,6 +499,7 @@ func (s *Service) Last(ctx context.Context, id string) (int64, error) {
 
 // Forget drops a deleted device's mode and windows.
 func (s *Service) Forget(ctx context.Context, id string) {
+	defer s.lock(id)()
 	if err := s.opts.DB.DeleteDeviceTraffic(ctx, id); err != nil {
 		s.opts.Logger.Warn("traffic mode not deleted", "device", id, "err", err)
 	}
@@ -377,7 +507,7 @@ func (s *Service) Forget(ctx context.Context, id string) {
 	delete(s.modes, id)
 	delete(s.windows, id)
 	delete(s.applied, id)
-	delete(s.locks, id)
+	delete(s.guards, id)
 	s.mu.Unlock()
 }
 

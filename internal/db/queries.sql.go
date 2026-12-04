@@ -977,7 +977,7 @@ func (q *Queries) DeleteWidgetData(ctx context.Context, arg DeleteWidgetDataPara
 }
 
 const finishScriptRun = `-- name: FinishScriptRun :exec
-UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, stages = ?, finished_at = ? WHERE id = ?
+UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, stages = ?, traffic = ?, finished_at = ? WHERE id = ?
 `
 
 type FinishScriptRunParams struct {
@@ -987,6 +987,7 @@ type FinishScriptRunParams struct {
 	Result     string
 	Log        string
 	Stages     string
+	Traffic    bool
 	FinishedAt *time.Time
 	ID         string
 }
@@ -999,6 +1000,7 @@ func (q *Queries) FinishScriptRun(ctx context.Context, arg FinishScriptRunParams
 		arg.Result,
 		arg.Log,
 		arg.Stages,
+		arg.Traffic,
 		arg.FinishedAt,
 		arg.ID,
 	)
@@ -1132,7 +1134,7 @@ func (q *Queries) GetOAuthClient(ctx context.Context, id string) (OauthClient, e
 }
 
 const getOAuthCode = `-- name: GetOAuthCode :one
-SELECT hash, client_id, redirect_uri, challenge, resource, preset, capabilities, devices, expires_at, grant_id FROM oauth_codes WHERE hash = ?
+SELECT hash, client_id, redirect_uri, challenge, resource, preset, capabilities, devices, expires_at, grant_id, reused FROM oauth_codes WHERE hash = ?
 `
 
 func (q *Queries) GetOAuthCode(ctx context.Context, hash []byte) (OauthCode, error) {
@@ -1149,6 +1151,7 @@ func (q *Queries) GetOAuthCode(ctx context.Context, hash []byte) (OauthCode, err
 		&i.Devices,
 		&i.ExpiresAt,
 		&i.GrantID,
+		&i.Reused,
 	)
 	return i, err
 }
@@ -1228,7 +1231,7 @@ func (q *Queries) GetSchedule(ctx context.Context, id string) (Schedule, error) 
 }
 
 const getScriptRun = `-- name: GetScriptRun :one
-SELECT id, slug, rev, device_id, started_by, status, reason, error, result, log, started_at, finished_at, stages, schedule FROM script_runs WHERE id = ?
+SELECT id, slug, rev, device_id, started_by, status, reason, error, result, log, started_at, finished_at, stages, schedule, traffic FROM script_runs WHERE id = ?
 `
 
 func (q *Queries) GetScriptRun(ctx context.Context, id string) (ScriptRun, error) {
@@ -1249,6 +1252,7 @@ func (q *Queries) GetScriptRun(ctx context.Context, id string) (ScriptRun, error
 		&i.FinishedAt,
 		&i.Stages,
 		&i.Schedule,
+		&i.Traffic,
 	)
 	return i, err
 }
@@ -1814,7 +1818,7 @@ func (q *Queries) ListSchedules(ctx context.Context) ([]Schedule, error) {
 }
 
 const listScriptRuns = `-- name: ListScriptRuns :many
-SELECT id, slug, rev, device_id, started_by, status, reason, error, result, log, started_at, finished_at, stages, schedule FROM script_runs WHERE slug = ? ORDER BY started_at DESC LIMIT ?
+SELECT id, slug, rev, device_id, started_by, status, reason, error, result, log, started_at, finished_at, stages, schedule, traffic FROM script_runs WHERE slug = ? ORDER BY started_at DESC LIMIT ?
 `
 
 type ListScriptRunsParams struct {
@@ -1846,6 +1850,7 @@ func (q *Queries) ListScriptRuns(ctx context.Context, arg ListScriptRunsParams) 
 			&i.FinishedAt,
 			&i.Stages,
 			&i.Schedule,
+			&i.Traffic,
 		); err != nil {
 			return nil, err
 		}
@@ -2109,6 +2114,15 @@ func (q *Queries) ListVariables(ctx context.Context) ([]Variable, error) {
 		return nil, err
 	}
 	return items, nil
+}
+
+const markOAuthCodeReused = `-- name: MarkOAuthCodeReused :exec
+UPDATE oauth_codes SET reused = TRUE WHERE hash = ?
+`
+
+func (q *Queries) MarkOAuthCodeReused(ctx context.Context, hash []byte) error {
+	_, err := q.db.ExecContext(ctx, markOAuthCodeReused, hash)
+	return err
 }
 
 const markOnline = `-- name: MarkOnline :exec

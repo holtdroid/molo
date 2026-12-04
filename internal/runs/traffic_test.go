@@ -31,7 +31,7 @@ func (f *fakeTraffic) Mode(string) traffic.Mode {
 	return f.mode
 }
 
-func (f *fakeTraffic) Open(_ context.Context, _, by string, d time.Duration) (traffic.Window, error) {
+func (f *fakeTraffic) AgentOpen(_ context.Context, _, by string, d time.Duration) (traffic.Window, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.opened = append(f.opened, fmt.Sprintf("%s %s", by[:strings.LastIndex(by, " · ")], d))
@@ -84,7 +84,7 @@ func (f *fakeTraffic) AgentFlow(_ context.Context, _, id string) (contract.DevTo
 	return contract.DevToolsRequest{}, contract.ErrNotFound
 }
 
-func (f *fakeTraffic) Last(context.Context, string) (int64, error) {
+func (f *fakeTraffic) AgentLast(context.Context, string) (int64, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return int64(len(f.flows)), nil
@@ -166,6 +166,12 @@ func TestScriptTraffic(t *testing.T) {
 	if strings.Join(tr.opened, ",") != "script · cart 5m0s" || strings.Join(tr.closed, ",") != "w_1" {
 		t.Fatalf("windows opened %v, closed %v", tr.opened, tr.closed)
 	}
+	if row, err := e.db.GetScriptRun(ctx, run.ID); err != nil || !run.Traffic || !row.Traffic {
+		t.Fatalf("a run with traffic is not marked: %v, stored %v, %v", run.Traffic, row.Traffic, err)
+	}
+	if hidden := run.Redacted(); hidden.Result != nil || hidden.Log != nil {
+		t.Fatalf("redacted run %+v", hidden)
+	}
 
 	denied, err := r.Start(ctx, runs.StartInput{Slug: "cart", Caps: []string{"screen", "input"}})
 	if err != nil {
@@ -174,5 +180,8 @@ func TestScriptTraffic(t *testing.T) {
 	denied, _ = r.Wait(ctx, denied.ID, 30*time.Second)
 	if denied.Status != runs.StatusError || !strings.Contains(denied.Error, `needs "traffic" in meta.needs`) {
 		t.Fatalf("run without traffic %+v", denied)
+	}
+	if denied.Traffic || denied.Redacted().Error != denied.Error {
+		t.Fatalf("a run without traffic is marked: %+v", denied)
 	}
 }

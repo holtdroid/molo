@@ -221,7 +221,7 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 			if err != nil {
 				return nil, err
 			}
-			return s.runResult(r), nil
+			return s.runResult(c, r), nil
 		}
 		if in.Slug == "" {
 			return nil, errors.New("script.log takes slug or run")
@@ -231,6 +231,9 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 			return nil, err
 		}
 		list = slices.DeleteFunc(list, func(r runs.Run) bool { return !c.mayUse(r.Device) })
+		for i := range list {
+			list[i] = c.run(list[i])
+		}
 		return s.jsonResult(false, map[string]any{"runs": list}), nil
 	}
 	return nil, fmt.Errorf("unknown molo_studio action %q", action)
@@ -301,10 +304,20 @@ func (s *Server) runScript(ctx context.Context, c caller, in StudioInput) (*sdk.
 	if err != nil {
 		return nil, err
 	}
-	return s.runResult(r), nil
+	return s.runResult(c, r), nil
 }
 
-func (s *Server) runResult(r runs.Run) *sdk.CallToolResult {
+// run hides what a run that could read traffic may have copied from it
+// from a caller without the traffic capability.
+func (c caller) run(r runs.Run) runs.Run {
+	if c.token.Can(tokens.CapTraffic) {
+		return r
+	}
+	return r.Redacted()
+}
+
+func (s *Server) runResult(c caller, r runs.Run) *sdk.CallToolResult {
+	r = c.run(r)
 	if len(r.Log) > runLogTail {
 		r.Log = r.Log[len(r.Log)-runLogTail:]
 	}

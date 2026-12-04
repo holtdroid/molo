@@ -123,6 +123,7 @@ type Run struct {
 	Result     json.RawMessage `json:"result,omitempty"`
 	Log        []Line          `json:"log,omitempty"`
 	Stages     []Stage         `json:"stages,omitempty" doc:"stage() calls in the order they started"`
+	Traffic    bool            `json:"traffic,omitempty" doc:"the run could read the device's traffic, so its result, log and error are shown only to callers with the traffic capability"`
 	StartedAt  time.Time       `json:"startedAt"`
 	FinishedAt *time.Time      `json:"finishedAt,omitempty"`
 }
@@ -338,6 +339,11 @@ func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.
 	name := meta.Name
 	actor := activity.Actor{Kind: activity.ActorScript, Name: run.Slug + " · " + run.StartedBy}
 	r.publish(activity.Event{Device: run.Device, Actor: actor, Type: activity.TypeCall, Tool: "script", Action: run.Slug, Task: name, Status: activity.StatusRunning})
+	if slices.Contains(caps, "traffic") {
+		l.mu.Lock()
+		l.run.Traffic = true
+		l.mu.Unlock()
+	}
 	tr, closeTraffic := r.openTraffic(r.root, run.Device, "script · "+run.Slug+" · "+run.ID, caps, timeout)
 	b := &backend{r: r, l: l, lease: held, slug: run.Slug, actor: actor, caps: caps, wallet: wallet, meta: meta, whys: map[float64]string{}, masker: vars.NewMasker(nil), tr: tr}
 	res := scripthost.Run(r.root, scripthost.Options{
@@ -361,7 +367,7 @@ func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.
 	ctx := context.WithoutCancel(r.root)
 	if err := r.opts.DB.FinishScriptRun(ctx, db.FinishScriptRunParams{
 		Status: run.Status, Reason: run.Reason, Error: run.Error, Result: string(run.Result), Log: string(logJSON), Stages: string(stagesJSON),
-		FinishedAt: &finished, ID: run.ID,
+		Traffic: run.Traffic, FinishedAt: &finished, ID: run.ID,
 	}); err != nil {
 		r.opts.Logger.Error("script run not saved", "run", run.ID, "err", err)
 	}
@@ -372,9 +378,13 @@ func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.
 	if run.Status == StatusError {
 		status = activity.StatusFailed
 	}
+	shown := run.Error
+	if run.Traffic && shown != "" {
+		shown = HiddenError
+	}
 	r.publish(activity.Event{
 		Device: run.Device, Actor: actor, Type: activity.TypeCall, Tool: "script", Action: run.Slug, Task: name, Status: status,
-		Error: run.Error, MS: finished.Sub(run.StartedAt).Milliseconds(),
+		Error: shown, MS: finished.Sub(run.StartedAt).Milliseconds(),
 	})
 	r.opts.Logger.Info("script.run", "run", run.ID, "slug", run.Slug, "rev", run.Rev, "device", run.Device, "status", run.Status, "reason", run.Reason)
 	r.release(run)
@@ -440,6 +450,23 @@ func (r *Runner) List(ctx context.Context, slug string, limit int) ([]Run, error
 	return out, nil
 }
 
+// HiddenError stands for the error of a run that could read traffic where
+// callers without the traffic capability see it.
+const HiddenError = "the run failed; its error may quote the device's traffic, so it is in the run's log for the owner and tokens with the traffic capability"
+
+// Redacted is the run without what it may have copied from the device's
+// traffic, for callers without the traffic capability.
+func (run Run) Redacted() Run {
+	if !run.Traffic {
+		return run
+	}
+	run.Result, run.Log = nil, nil
+	if run.Error != "" {
+		run.Error = HiddenError
+	}
+	return run
+}
+
 func (l *live) snapshot() Run {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -462,7 +489,7 @@ func (l *live) line(at time.Time, kind, text, status string) {
 func fromRow(row db.ScriptRun) Run {
 	run := Run{
 		ID: row.ID, Slug: row.Slug, Rev: row.Rev, Device: row.DeviceID, StartedBy: row.StartedBy, Schedule: row.Schedule, Status: row.Status,
-		Reason: row.Reason, Error: row.Error, StartedAt: row.StartedAt.UTC(), FinishedAt: row.FinishedAt,
+		Reason: row.Reason, Error: row.Error, StartedAt: row.StartedAt.UTC(), FinishedAt: row.FinishedAt, Traffic: row.Traffic,
 	}
 	_ = json.Unmarshal([]byte(row.Stages), &run.Stages)
 	if row.Result != "" {

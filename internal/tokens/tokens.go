@@ -401,6 +401,12 @@ func sorted(caps []Capability) []Capability {
 	return out
 }
 
+// CheckDevices says whether ids fit a token's device allowlist.
+func CheckDevices(ids []string) error {
+	_, err := encodeDevices(ids)
+	return err
+}
+
 func encodeDevices(ids []string) (string, error) {
 	out := []string{}
 	for _, id := range ids {

@@ -93,6 +93,9 @@ func (s *Server) Approve(ctx context.Context, req Request, c Consent) (string, e
 	if err := tokens.CheckGrant(c.Preset, c.Capabilities); err != nil {
 		return "", err
 	}
+	if err := tokens.CheckDevices(c.Devices); err != nil {
+		return "", err
+	}
 	code := randomString()
 	caps := make([]string, len(c.Capabilities))
 	for i, cp := range c.Capabilities {

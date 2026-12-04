@@ -19,11 +19,11 @@ import (
 // Traffic is what traffic.* in scripts reads: internal/traffic.
 type Traffic interface {
 	Mode(id string) traffic.Mode
-	Open(ctx context.Context, id, by string, d time.Duration) (traffic.Window, error)
+	AgentOpen(ctx context.Context, id, by string, d time.Duration) (traffic.Window, error)
 	Close(ctx context.Context, id, window string)
 	AgentFlows(ctx context.Context, id string, q contract.MITMQuery) (contract.MITMFlows, error)
 	AgentFlow(ctx context.Context, id, flow string) (contract.DevToolsRequest, error)
-	Last(ctx context.Context, id string) (int64, error)
+	AgentLast(ctx context.Context, id string) (int64, error)
 }
 
 const (
@@ -48,12 +48,12 @@ func (r *Runner) openTraffic(ctx context.Context, device, by string, caps []stri
 	}
 	closeFn := func() {}
 	if r.opts.Traffic.Mode(device) == traffic.ModeOnDemand {
-		w, err := r.opts.Traffic.Open(ctx, device, by, min(timeout, traffic.MaxWindow))
+		w, err := r.opts.Traffic.AgentOpen(ctx, device, by, min(timeout, traffic.MaxWindow))
 		if err == nil {
 			closeFn = func() { r.opts.Traffic.Close(context.WithoutCancel(ctx), device, w.ID) }
 		}
 	}
-	if last, err := r.opts.Traffic.Last(ctx, device); err == nil {
+	if last, err := r.opts.Traffic.AgentLast(ctx, device); err == nil {
 		tr.start, tr.mark = last, last
 	}
 	return tr, closeFn
@@ -63,7 +63,7 @@ func (b *backend) markTraffic(ctx context.Context, device string) {
 	if b.tr == nil || b.r.opts.Traffic == nil || !slices.Contains(b.caps, "traffic") || b.r.opts.Traffic.Mode(device) == traffic.ModeOff {
 		return
 	}
-	if last, err := b.r.opts.Traffic.Last(ctx, device); err == nil {
+	if last, err := b.r.opts.Traffic.AgentLast(ctx, device); err == nil {
 		b.tr.mu.Lock()
 		b.tr.mark = last
 		b.tr.mu.Unlock()
@@ -91,7 +91,7 @@ func (b *backend) traffic(ctx context.Context, method string, raw json.RawMessag
 	device := b.l.run.Device
 	switch method {
 	case "traffic.mark":
-		last, err := b.r.opts.Traffic.Last(ctx, device)
+		last, err := b.r.opts.Traffic.AgentLast(ctx, device)
 		switch {
 		case errors.Is(err, devices.ErrNotRunning):
 			return 0, nil

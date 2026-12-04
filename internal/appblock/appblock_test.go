@@ -129,6 +129,10 @@ func TestTraffic(t *testing.T) {
 		t.Fatal("filter")
 	}
 
+	if _, err := s.Traffic(ctx, "dev1", installed("com.android.settings", "dev.molo.bridge")); err != nil {
+		t.Fatalf("Molo's own app closes traffic: %v", err)
+	}
+
 	_, err = s.Traffic(ctx, "dev1", installed("com.android.settings", "com.x8bit.bitwarden"))
 	closed, ok := errors.AsType[*appblock.TrafficClosed](err)
 	if !ok || closed.App != "com.x8bit.bitwarden" || closed.Reason != "passwords" {

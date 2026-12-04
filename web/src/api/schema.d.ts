@@ -2486,6 +2486,8 @@ export interface components {
             startedBy: string;
             /** @enum {string} */
             status: "queued" | "running" | "ok" | "failed" | "skipped";
+            /** @description the run could read the device's traffic, so its result, log and error are shown only to callers with the traffic capability */
+            traffic?: boolean;
         };
         RunCardInput: {
             /**

@@ -203,4 +203,14 @@ func TestLookTrafficGuarded(t *testing.T) {
 	if text, isErr, _ := call(t, automation, "molo_look", map[string]any{"action": "traffic", "device": d1.ID}); !isErr || !strings.Contains(text, "traffic capability") {
 		t.Fatalf("automation traffic: %s", text)
 	}
+
+	if _, err := tr.SetMode(ctx, d1.ID, traffic.ModeOnDemand); err != nil {
+		t.Fatal(err)
+	}
+	if text, _, _ := call(t, cs, "molo_look", map[string]any{"action": "traffic", "device": d1.ID, "captureMinutes": 30}); !strings.Contains(text, `"status":"app_blocked"`) {
+		t.Fatalf("closed traffic on demand: %s", text)
+	}
+	if st := tr.State(ctx, d1.ID); st.Inspecting || len(st.Windows) != 0 {
+		t.Fatalf("closed traffic opened a capture window: %+v", st)
+	}
 }

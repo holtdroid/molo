@@ -31,9 +31,12 @@ export function oauthParams(search: string): OAuthParams {
   }
 }
 
+export const optInCapabilities: readonly string[] = ["traffic"]
+
 export function defaultCapabilities(preset: string[], requested: string[]): string[] {
-  const asked = preset.filter((c) => requested.includes(c))
-  return asked.length > 0 ? asked : preset
+  const base = preset.filter((c) => !optInCapabilities.includes(c))
+  const asked = base.filter((c) => requested.includes(c))
+  return asked.length > 0 ? asked : base
 }
 
 export const capabilityLabel = (c: string) => (c in capabilityInfo ? capabilityInfo[c as McpCapability].label : c)

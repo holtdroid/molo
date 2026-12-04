@@ -44,11 +44,15 @@ An agent needs a token or connector with the **Read traffic** capability: Assist
 
 In **On demand** mode each `molo_look traffic` call starts or extends the agent's capture (10 minutes, `captureMinutes` up to 30). Requests from before it show as encrypted, so the agent reads traffic once before it acts.
 
+Tokens and connectors made before Molo had traffic don't get **Read traffic** on upgrade: old Assistant tokens become custom tokens with their old capabilities. When a connector asks for traffic, the consent page leaves it unticked. Tick it yourself if you want to allow it.
+
 Molo masks the secrets you stored in **Settings → Variables** in everything it returns, and agents can't save traffic answers into task observations. Headers and bodies are otherwise returned as the app sent them, including the app's own sign-in tokens.
 
 ## Apps agents can't use
 
-The device's **Apps agents can't use** list (Agent tab) covers traffic too. Requests don't say which app sent them, so while any app on that list is installed on the device, agents and scripts can't read the device's traffic at all: they get "app blocked" with the app's name. Let the app through (**Let agents use anyway**) or uninstall it to open traffic again. You still see everything in the Traffic tab.
+The device's **Apps agents can't use** list (Agent tab) covers traffic too. Requests don't say which app sent them, so while any app on that list is installed on the device, agents and scripts can't read the device's traffic at all: they get "app blocked" with the app's name. Let the app through (**Let agents use anyway**) or uninstall it to open traffic again. Requests from before that point stay hidden from agents. While traffic is closed, agents and scripts can't start an On demand capture, and any capture they already had ends. Molo's own apps (`dev.molo.*`) don't close traffic. Banking or password apps built into the device image do. You still see everything in the Traffic tab.
+
+A script that can read traffic may return or log what it read. Its result, log and error are shown only to you and to tokens with **Read traffic**.
 
 ## Scripts
 

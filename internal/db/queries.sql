@@ -175,7 +175,7 @@ INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_a
 UPDATE script_runs SET status = 'running' WHERE id = ? AND status = 'queued';
 
 -- name: FinishScriptRun :exec
-UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, stages = ?, finished_at = ? WHERE id = ?;
+UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, stages = ?, traffic = ?, finished_at = ? WHERE id = ?;
 
 -- name: GetScriptRun :one
 SELECT * FROM script_runs WHERE id = ?;
@@ -441,6 +441,9 @@ SELECT * FROM oauth_codes WHERE hash = ?;
 
 -- name: ClaimOAuthCode :execrows
 UPDATE oauth_codes SET grant_id = ? WHERE hash = ? AND grant_id IS NULL;
+
+-- name: MarkOAuthCodeReused :exec
+UPDATE oauth_codes SET reused = TRUE WHERE hash = ?;
 
 -- name: DeleteExpiredOAuthCodes :exec
 DELETE FROM oauth_codes WHERE expires_at <= ?;

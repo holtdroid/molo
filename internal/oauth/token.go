@@ -1,6 +1,7 @@
 package oauth
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
@@ -102,12 +103,7 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request, clientID strin
 		return
 	}
 	if code.GrantID != nil {
-		s.opts.Logger.Warn("oauth code reused: grant revoked", "client", code.ClientID, "token", *code.GrantID)
-		if err := s.opts.Tokens.Revoke(ctx, *code.GrantID); err != nil && !errors.Is(err, tokens.ErrNotFound) {
-			s.serverError(w, "oauth revoke", err)
-			return
-		}
-		invalidGrant(w, "the code was already used")
+		s.reused(ctx, w, code.Hash)
 		return
 	}
 	switch {
@@ -131,27 +127,72 @@ func (s *Server) exchange(w http.ResponseWriter, r *http.Request, clientID strin
 		return
 	}
 	if n == 0 {
+		s.reused(ctx, w, code.Hash)
+		return
+	}
+	tok, pair, err := s.grant(ctx, code, grant)
+	if errors.Is(err, errReused) {
 		invalidGrant(w, "the code was already used")
 		return
 	}
-	cl, err := s.client(ctx, clientID)
-	if err != nil {
-		s.serverError(w, "oauth client", err)
-		return
-	}
-	var caps []tokens.Capability
-	for c := range strings.FieldsSeq(code.Capabilities) {
-		caps = append(caps, tokens.Capability(c))
-	}
-	tok, pair, err := s.opts.Tokens.CreateGrant(ctx, tokens.GrantInput{
-		ID: grant, Name: cl.Name, Client: clientID, Preset: tokens.Preset(code.Preset), Capabilities: caps, Devices: strings.Fields(code.Devices),
-	})
 	if err != nil {
 		s.serverError(w, "oauth grant", err)
 		return
 	}
 	s.opts.Logger.Info("oauth grant", "client", clientID, "token", tok.ID, "preset", tok.Preset)
 	writeTokens(w, tok, pair)
+}
+
+var errReused = errors.New("oauth: the code was used twice")
+
+// grant creates the grant of a claimed code, and revokes it again when a
+// second exchange of the code came in meanwhile and found nothing to revoke.
+func (s *Server) grant(ctx context.Context, code db.OauthCode, id string) (tokens.Token, tokens.Pair, error) {
+	cl, err := s.client(ctx, code.ClientID)
+	if err != nil {
+		return tokens.Token{}, tokens.Pair{}, err
+	}
+	var caps []tokens.Capability
+	for c := range strings.FieldsSeq(code.Capabilities) {
+		caps = append(caps, tokens.Capability(c))
+	}
+	tok, pair, err := s.opts.Tokens.CreateGrant(ctx, tokens.GrantInput{
+		ID: id, Name: cl.Name, Client: code.ClientID, Preset: tokens.Preset(code.Preset), Capabilities: caps, Devices: strings.Fields(code.Devices),
+	})
+	if err != nil {
+		return tokens.Token{}, tokens.Pair{}, err
+	}
+	again, err := s.opts.DB.GetOAuthCode(ctx, code.Hash)
+	if err == nil && !again.Reused {
+		return tok, pair, nil
+	}
+	if rerr := s.opts.Tokens.Revoke(ctx, id); rerr != nil && !errors.Is(rerr, tokens.ErrNotFound) {
+		return tokens.Token{}, tokens.Pair{}, rerr
+	}
+	if err != nil {
+		return tokens.Token{}, tokens.Pair{}, err
+	}
+	s.opts.Logger.Warn("oauth code reused: grant revoked", "client", code.ClientID, "token", id)
+	return tokens.Token{}, tokens.Pair{}, errReused
+}
+
+// reused answers a second exchange of a code: it marks the code, so an
+// exchange still creating the grant revokes it, and revokes a grant that
+// exists already.
+func (s *Server) reused(ctx context.Context, w http.ResponseWriter, h []byte) {
+	if err := s.opts.DB.MarkOAuthCodeReused(ctx, h); err != nil {
+		s.serverError(w, "oauth code", err)
+		return
+	}
+	code, err := s.opts.DB.GetOAuthCode(ctx, h)
+	if err == nil && code.GrantID != nil {
+		s.opts.Logger.Warn("oauth code reused: grant revoked", "client", code.ClientID, "token", *code.GrantID)
+		if err := s.opts.Tokens.Revoke(ctx, *code.GrantID); err != nil && !errors.Is(err, tokens.ErrNotFound) {
+			s.serverError(w, "oauth revoke", err)
+			return
+		}
+	}
+	invalidGrant(w, "the code was already used")
 }
 
 func writeTokens(w http.ResponseWriter, tok tokens.Token, p tokens.Pair) {

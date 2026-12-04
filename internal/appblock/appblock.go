@@ -242,13 +242,19 @@ func (e *TrafficClosed) Error() string {
 
 // Traffic decides what agents and scripts may see of a device's traffic.
 // Flows carry no package or uid, so a blocked app among the installed
-// packages closes all of it; otherwise only flows a WebView marked with a
+// packages closes all of it; the molo category doesn't count here, since
+// Molo's own apps ship in the guest image and hold none of the owner's
+// secrets; otherwise only flows a WebView marked with a
 // blocked package in X-Requested-With are dropped, such as those an app
 // uninstalled since left in the agent's ring.
 func (s *Store) Traffic(ctx context.Context, device string, installed func(context.Context) ([]string, error)) (func(contract.DevToolsRequest) bool, error) {
 	l, err := s.Get(ctx, device)
-	if err != nil || l.Empty() {
+	if err != nil {
 		return nil, err
+	}
+	l.Categories = slices.DeleteFunc(l.Categories, func(c Category) bool { return c == Molo })
+	if l.Empty() {
+		return nil, nil
 	}
 	pkgs, err := installed(ctx)
 	if err != nil {

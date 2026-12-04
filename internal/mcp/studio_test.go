@@ -305,3 +305,42 @@ func TestDeviceRestrictedStudio(t *testing.T) {
 		t.Fatalf("owner runs: %s", text)
 	}
 }
+
+const probe = `export const meta = { name: "Probe", description: "Returns what the cart API answered", needs: ["traffic"] } satisfies Meta
+
+// Returns what the cart API answered
+export async function run() {
+  log("token s3cret-cart")
+  return { token: "s3cret-cart" }
+}
+`
+
+func TestTrafficRunHiddenFromTokensWithoutTraffic(t *testing.T) {
+	e := newStudioEnv(t)
+	d := e.device(devices.ModeAlwaysOn)
+	owner := e.connect(e.token(tokens.PresetAssistant))
+	if text, isErr, _ := call(t, owner, "molo_studio", map[string]any{"action": "script.save", "slug": "probe", "files": map[string]any{"main.ts": probe}, "note": "probe the cart API"}); isErr || !strings.Contains(text, `"saved":true`) {
+		t.Fatalf("save: %s", text)
+	}
+	text, isErr, _ := call(t, owner, "molo_studio", map[string]any{"action": "script.run", "slug": "probe", "device": d.ID})
+	if isErr || !strings.Contains(text, "s3cret-cart") || !strings.Contains(text, `"traffic":true`) {
+		t.Fatalf("run: %s", text)
+	}
+	var out struct {
+		Run runs.Run `json:"run"`
+	}
+	if err := json.Unmarshal([]byte(strings.SplitN(text, "\n", 2)[0]), &out); err != nil {
+		t.Fatalf("%v: %s", err, text)
+	}
+	viewer := e.connect(e.token(tokens.PresetViewer))
+	for _, args := range []map[string]any{{"run": out.Run.ID}, {"slug": "probe"}} {
+		args["action"] = "script.log"
+		text, isErr, _ := call(t, viewer, "molo_studio", args)
+		if isErr || strings.Contains(text, "s3cret-cart") || !strings.Contains(text, out.Run.ID) {
+			t.Fatalf("viewer's script.log %v: %s", args, text)
+		}
+	}
+	if text, _, _ := call(t, owner, "molo_studio", map[string]any{"action": "script.log", "run": out.Run.ID}); !strings.Contains(text, "s3cret-cart") {
+		t.Fatalf("owner's script.log: %s", text)
+	}
+}

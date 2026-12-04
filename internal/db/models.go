@@ -120,6 +120,7 @@ type OauthCode struct {
 	Devices      string
 	ExpiresAt    time.Time
 	GrantID      *string
+	Reused       bool
 }
 
 type OauthToken struct {
@@ -197,6 +198,7 @@ type ScriptRun struct {
 	FinishedAt *time.Time
 	Stages     string
 	Schedule   string
+	Traffic    bool
 }
 
 type Setting struct {

@@ -50,10 +50,10 @@ func (s *Server) markTraffic(ctx context.Context, c caller, device string) {
 		return
 	}
 	if c.script || !c.token.Can(tokens.CapTraffic) {
-		s.opts.Traffic.Sync(ctx, device)
+		s.opts.Traffic.Check(ctx, device)
 		return
 	}
-	last, err := s.opts.Traffic.Last(ctx, device)
+	last, err := s.opts.Traffic.AgentLast(ctx, device)
 	if err != nil {
 		return
 	}
@@ -81,7 +81,10 @@ func (s *Server) lookTraffic(ctx context.Context, c caller, device string, in Lo
 	out := map[string]any{"device": device, "mode": mode}
 	var hints []string
 	if mode == traffic.ModeOnDemand {
-		w, err := s.opts.Traffic.Open(ctx, device, s.trafficBy(c), time.Duration(in.Capture)*time.Minute)
+		w, err := s.opts.Traffic.AgentOpen(ctx, device, s.trafficBy(c), time.Duration(in.Capture)*time.Minute)
+		if closed := trafficClosed(err); closed != nil {
+			return s.trafficClosedResult(device, closed), nil
+		}
 		if err != nil {
 			return nil, err
 		}
