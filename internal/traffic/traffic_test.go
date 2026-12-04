@@ -262,8 +262,13 @@ func TestReads(t *testing.T) {
 		t.Fatalf("missing flow: %v", err)
 	}
 
-	hidden, err := traffic.New(ctx, traffic.Options{DB: mustDB(t, s), Agents: f, Hide: func(_ string, r contract.DevToolsRequest) bool {
-		return strings.Contains(r.URL, "captive")
+	closed := errors.New("closed")
+	var shut bool
+	hidden, err := traffic.New(ctx, traffic.Options{DB: mustDB(t, s), Agents: f, Hide: func(context.Context, string, *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
+		if shut {
+			return nil, closed
+		}
+		return func(r contract.DevToolsRequest) bool { return strings.Contains(r.URL, "captive") }, nil
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -271,8 +276,27 @@ func TestReads(t *testing.T) {
 	if _, err := hidden.SetMode(ctx, "d1", traffic.ModeAlways); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := hidden.Flows(ctx, "d1", contract.MITMQuery{}); len(got.Flows) != 1 {
+	if got, _ := hidden.AgentFlows(ctx, "d1", contract.MITMQuery{}); len(got.Flows) != 1 || got.Flows[0].ID != "f1" {
 		t.Fatalf("hidden flows %+v", got.Flows)
+	}
+	if got, _ := hidden.AgentFlows(ctx, "d1", contract.MITMQuery{Limit: 1}); len(got.Flows) != 1 || got.Flows[0].ID != "f1" {
+		t.Fatalf("newest visible flow %+v", got.Flows)
+	}
+	if got, _ := hidden.Flows(ctx, "d1", contract.MITMQuery{}); len(got.Flows) != 2 {
+		t.Fatalf("the owner sees every flow: %+v", got.Flows)
+	}
+	if _, err := hidden.AgentFlow(ctx, "d1", "f2"); !errors.Is(err, contract.ErrNotFound) {
+		t.Fatalf("hidden flow: %v", err)
+	}
+	if _, err := hidden.Flow(ctx, "d1", "f2"); err != nil {
+		t.Fatalf("owner's flow: %v", err)
+	}
+	shut = true
+	if _, err := hidden.AgentFlows(ctx, "d1", contract.MITMQuery{}); !errors.Is(err, closed) {
+		t.Fatalf("closed traffic: %v", err)
+	}
+	if _, err := hidden.AgentFlow(ctx, "d1", "f1"); !errors.Is(err, closed) {
+		t.Fatalf("closed flow: %v", err)
 	}
 
 	a.mu.Lock()

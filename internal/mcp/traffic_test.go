@@ -12,6 +12,7 @@ import (
 	"github.com/holtdroid/holtdroid/contract"
 
 	"github.com/holtdroid/molo/internal/activity"
+	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/lease"
@@ -21,7 +22,7 @@ import (
 	"github.com/holtdroid/molo/internal/traffic"
 )
 
-func newTrafficEnv(t *testing.T) (*env, *traffic.Service) {
+func newTrafficEnv(t *testing.T, hide ...func(context.Context, string, *contract.AgentClient) (func(contract.DevToolsRequest) bool, error)) (*env, *traffic.Service) {
 	t.Helper()
 	ctx := context.Background()
 	d, err := db.OpenMemory(ctx)
@@ -35,7 +36,11 @@ func newTrafficEnv(t *testing.T) (*env, *traffic.Service) {
 	}
 	e := &env{t: t, tokens: tokens.New(d, nil, nil), hub: activity.New(0, nil), leases: lease.New(lease.Options{DB: d, Poll: 5 * time.Millisecond}), agent: &recorder{}}
 	e.devices = devices.New(contract.NewProviderClient(base, nil), devices.Options{})
-	tr, err := traffic.New(ctx, traffic.Options{DB: d, Agents: e.devices})
+	opts := traffic.Options{DB: d, Agents: e.devices}
+	if len(hide) > 0 {
+		opts.Hide = hide[0]
+	}
+	tr, err := traffic.New(ctx, opts)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -156,5 +161,46 @@ func TestLookTraffic(t *testing.T) {
 	text, isErr, _ = call(t, cs, "molo_look", map[string]any{"action": "traffic", "since": "task", "filter": map[string]any{"host": "api.example.com"}, "waitMs": 8000})
 	if isErr || !strings.Contains(text, "api.example.com") || strings.Contains(text, flow.ID+`"`) {
 		t.Fatalf("since task: %s", text)
+	}
+}
+
+func TestLookTrafficGuarded(t *testing.T) {
+	ctx := context.Background()
+	e, tr := newTrafficEnv(t, func(context.Context, string, *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
+		return nil, &appblock.TrafficClosed{App: "com.revolut.revolut", Reason: "banking"}
+	})
+	d1, d2 := e.device(devices.ModeAlwaysOn), e.device(devices.ModeAlwaysOn)
+	for _, id := range []string{d1.ID, d2.ID} {
+		if _, err := tr.SetMode(ctx, id, traffic.ModeAlways); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_, secret, err := e.tokens.CreateWith(ctx, tokens.CreateInput{Name: "narrow", Preset: tokens.PresetAssistant, Devices: []string{d1.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := e.connect(secret)
+	for _, action := range []string{"traffic", "traffic.get"} {
+		if text, isErr, _ := call(t, cs, "molo_look", map[string]any{"action": action, "device": d2.ID, "id": "f1"}); !isErr || !strings.Contains(text, "no such device") {
+			t.Fatalf("%s on another device: %s", action, text)
+		}
+	}
+	var text string
+	for range 100 {
+		text, _, _ = call(t, cs, "molo_look", map[string]any{"action": "traffic", "device": d1.ID})
+		if !strings.Contains(text, `"starting"`) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if !strings.Contains(text, `"status":"app_blocked"`) || !strings.Contains(text, "com.revolut.revolut") || strings.Contains(text, "untrusted") {
+		t.Fatalf("closed traffic: %s", text)
+	}
+	if text, _, _ := call(t, cs, "molo_look", map[string]any{"action": "traffic.get", "device": d1.ID, "id": "f1"}); !strings.Contains(text, `"status":"app_blocked"`) {
+		t.Fatalf("closed flow: %s", text)
+	}
+	automation := e.connect(e.token(tokens.PresetAutomation))
+	if text, isErr, _ := call(t, automation, "molo_look", map[string]any{"action": "traffic", "device": d1.ID}); !isErr || !strings.Contains(text, "traffic capability") {
+		t.Fatalf("automation traffic: %s", text)
 	}
 }

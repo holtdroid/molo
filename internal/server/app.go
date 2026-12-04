@@ -169,7 +169,8 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	if err := leases.Load(ctx); err != nil {
 		return nil, err
 	}
-	appTraffic, err := traffic.New(ctx, traffic.Options{DB: d, Agents: dev, Now: opts.Now, Logger: opts.Logger})
+	blocks := appblock.New(d, opts.Now)
+	appTraffic, err := traffic.New(ctx, traffic.Options{DB: d, Agents: dev, Now: opts.Now, Logger: opts.Logger, Hide: trafficHide(blocks)})
 	if err != nil {
 		return nil, err
 	}
@@ -207,7 +208,6 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	agents.AttachTasks(taskStore)
 	agents.AttachWidgets(board)
 	asks := approvals.New(opts.Now, mcp.ApprovalEvents(act))
-	blocks := appblock.New(d, opts.Now)
 	agents.AttachSafety(asks, blocks)
 	uploads, err := apps.NewUploads(cfg.UploadDir(), cfg.MaxUpload())
 	if err != nil {
@@ -224,6 +224,12 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		return nil, err
 	}
 	return &App{Server: srv, DB: d, Owner: own, Runs: runner, Studio: st}, nil
+}
+
+func trafficHide(blocks *appblock.Store) func(context.Context, string, *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
+	return func(ctx context.Context, device string, a *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
+		return blocks.Traffic(ctx, device, func(ctx context.Context) ([]string, error) { return apps.Packages(ctx, a) })
+	}
 }
 
 func originOf(publicURL string) string {

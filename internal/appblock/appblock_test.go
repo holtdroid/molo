@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/holtdroid/holtdroid/contract"
+
 	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/db"
 )
@@ -101,5 +103,51 @@ func TestStore(t *testing.T) {
 	}
 	if why, _ := appblock.New(d, nil).Blocked(ctx, "dev1", "com.a.app"); why != "" {
 		t.Fatalf("forgotten list still blocks: %q", why)
+	}
+}
+
+func TestTraffic(t *testing.T) {
+	ctx := context.Background()
+	d, err := db.OpenMemory(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	s := appblock.New(d, nil)
+	installed := func(pkgs ...string) func(context.Context) ([]string, error) {
+		return func(context.Context) ([]string, error) { return pkgs, nil }
+	}
+	webview := func(pkg string) contract.DevToolsRequest {
+		return contract.DevToolsRequest{URL: "https://example.dev/", RequestHeaders: map[string]string{"x-requested-with": pkg}}
+	}
+
+	hide, err := s.Traffic(ctx, "dev1", installed("com.android.settings", "dev.example.shop"))
+	if err != nil || hide == nil {
+		t.Fatalf("open traffic: %v", err)
+	}
+	if hide(contract.DevToolsRequest{URL: "https://example.dev/"}) || hide(webview("dev.example.shop")) || !hide(webview("com.revolut.revolut")) {
+		t.Fatal("filter")
+	}
+
+	_, err = s.Traffic(ctx, "dev1", installed("com.android.settings", "com.x8bit.bitwarden"))
+	closed, ok := errors.AsType[*appblock.TrafficClosed](err)
+	if !ok || closed.App != "com.x8bit.bitwarden" || closed.Reason != "passwords" {
+		t.Fatalf("installed password manager: %v", err)
+	}
+
+	if _, err := s.Put(ctx, "dev1", appblock.Blocklist{Categories: []appblock.Category{"passwords"}, Allowed: []string{"com.x8bit.bitwarden"}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Traffic(ctx, "dev1", installed("com.x8bit.bitwarden")); err != nil {
+		t.Fatalf("allowed app: %v", err)
+	}
+
+	if _, err := s.Put(ctx, "dev1", appblock.Blocklist{}); err != nil {
+		t.Fatal(err)
+	}
+	asked := false
+	hide, err = s.Traffic(ctx, "dev1", func(context.Context) ([]string, error) { asked = true; return nil, errors.New("offline") })
+	if err != nil || hide != nil || asked {
+		t.Fatalf("empty list: %v, asked %v", err, asked)
 	}
 }

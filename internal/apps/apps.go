@@ -61,6 +61,25 @@ func List(ctx context.Context, r Runner) ([]App, error) {
 	return ParseList(res.Output), nil
 }
 
+const packagesCmd = "pm list packages"
+
+// Packages lists every installed package, system ones included.
+func Packages(ctx context.Context, r Runner) ([]string, error) {
+	res, err := r.ADBRun(ctx, contract.ADBRunRequest{Cmd: packagesCmd, TimeoutMS: 15000})
+	if err != nil {
+		return nil, err
+	}
+	if res.ExitCode != 0 {
+		return nil, failed("listing packages (exit %d): %s", res.ExitCode, lastLine(res.Output))
+	}
+	list := ParseList(res.Output)
+	out := make([]string, len(list))
+	for i, a := range list {
+		out[i] = a.Package
+	}
+	return out, nil
+}
+
 // ParseList reads `pm list packages [--show-versioncode]` output.
 func ParseList(out string) []App {
 	apps := []App{}

@@ -53,7 +53,7 @@ func (f *fakeTraffic) add(url, body string) {
 	})
 }
 
-func (f *fakeTraffic) Flows(_ context.Context, _ string, q contract.MITMQuery) (contract.MITMFlows, error) {
+func (f *fakeTraffic) AgentFlows(_ context.Context, _ string, q contract.MITMQuery) (contract.MITMFlows, error) {
 	match, err := q.Matcher()
 	if err != nil {
 		return contract.MITMFlows{}, err
@@ -73,7 +73,7 @@ func (f *fakeTraffic) Flows(_ context.Context, _ string, q contract.MITMQuery) (
 	return out, nil
 }
 
-func (f *fakeTraffic) Flow(_ context.Context, _, id string) (contract.DevToolsRequest, error) {
+func (f *fakeTraffic) AgentFlow(_ context.Context, _, id string) (contract.DevToolsRequest, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	for _, r := range f.flows {

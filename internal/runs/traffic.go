@@ -21,8 +21,8 @@ type Traffic interface {
 	Mode(id string) traffic.Mode
 	Open(ctx context.Context, id, by string, d time.Duration) (traffic.Window, error)
 	Close(ctx context.Context, id, window string)
-	Flows(ctx context.Context, id string, q contract.MITMQuery) (contract.MITMFlows, error)
-	Flow(ctx context.Context, id, flow string) (contract.DevToolsRequest, error)
+	AgentFlows(ctx context.Context, id string, q contract.MITMQuery) (contract.MITMFlows, error)
+	AgentFlow(ctx context.Context, id, flow string) (contract.DevToolsRequest, error)
 	Last(ctx context.Context, id string) (int64, error)
 }
 
@@ -105,7 +105,7 @@ func (b *backend) traffic(ctx context.Context, method string, raw json.RawMessag
 		if err := b.since(p.Since, &q); err != nil {
 			return nil, b.trafficErr(method, err)
 		}
-		f, err := b.r.opts.Traffic.Flows(ctx, device, q)
+		f, err := b.r.opts.Traffic.AgentFlows(ctx, device, q)
 		if err != nil {
 			return nil, b.trafficErr(method, err)
 		}
@@ -123,7 +123,7 @@ func (b *backend) traffic(ctx context.Context, method string, raw json.RawMessag
 		}
 		wait := cmp.Or(time.Duration(p.TimeoutMS)*time.Millisecond, defaultTrafficWait)
 		q.Wait = int(min(wait, contract.MaxMITMWait*time.Millisecond).Milliseconds())
-		f, err := b.r.opts.Traffic.Flows(ctx, device, q)
+		f, err := b.r.opts.Traffic.AgentFlows(ctx, device, q)
 		if err != nil {
 			return nil, b.trafficErr("traffic.waitFor", err)
 		}
@@ -135,7 +135,7 @@ func (b *backend) traffic(ctx context.Context, method string, raw json.RawMessag
 		if p.ID == "" {
 			return nil, errors.New("traffic.json needs a flow from traffic.capture or traffic.waitFor")
 		}
-		f, err := b.r.opts.Traffic.Flow(ctx, device, p.ID)
+		f, err := b.r.opts.Traffic.AgentFlow(ctx, device, p.ID)
 		if err != nil {
 			return nil, b.trafficErr("traffic.json", err)
 		}

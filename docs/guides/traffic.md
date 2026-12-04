@@ -36,7 +36,7 @@ Restart Molo, then put the device to sleep and wake it: devices pick the sidecar
 
 ## Agents
 
-An agent needs an **Assistant** token (Viewer tokens can't read traffic). Ask it to call `molo_help traffic` first. The usual pattern:
+An agent needs a token or connector with the **Read traffic** capability: Assistant has it, Viewer and Automation don't (tick it for a custom token). Ask it to call `molo_help traffic` first. The usual pattern:
 
 1. `molo_do` the action in the app.
 2. `molo_look traffic` with `since: "task"` (requests since that `molo_do`), a filter such as `{"host": "api.example.dev", "path": "/v1/cart"}` and `waitMs: 5000` to wait for the answer.
@@ -45,6 +45,10 @@ An agent needs an **Assistant** token (Viewer tokens can't read traffic). Ask it
 In **On demand** mode each `molo_look traffic` call starts or extends the agent's capture (10 minutes, `captureMinutes` up to 30). Requests from before it show as encrypted, so the agent reads traffic once before it acts.
 
 Molo masks the secrets you stored in **Settings → Variables** in everything it returns, and agents can't save traffic answers into task observations. Headers and bodies are otherwise returned as the app sent them, including the app's own sign-in tokens.
+
+## Apps agents can't use
+
+The device's **Apps agents can't use** list (Agent tab) covers traffic too. Requests don't say which app sent them, so while any app on that list is installed on the device, agents and scripts can't read the device's traffic at all: they get "app blocked" with the app's name. Let the app through (**Let agents use anyway**) or uninstall it to open traffic again. You still see everything in the Traffic tab.
 
 ## Scripts
 

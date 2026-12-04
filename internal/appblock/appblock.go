@@ -14,6 +14,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/holtdroid/holtdroid/contract"
+
 	"github.com/holtdroid/molo/internal/apps"
 	"github.com/holtdroid/molo/internal/db"
 )
@@ -226,4 +228,45 @@ func (s *Store) Blocked(ctx context.Context, device, pkg string) (string, error)
 
 func clone(l Blocklist) Blocklist {
 	return Blocklist{Categories: slices.Clone(l.Categories), Blocked: slices.Clone(l.Blocked), Allowed: slices.Clone(l.Allowed)}
+}
+
+// TrafficClosed says why agents and scripts may not read a device's traffic.
+type TrafficClosed struct {
+	App    string
+	Reason string
+}
+
+func (e *TrafficClosed) Error() string {
+	return fmt.Sprintf("traffic on this device is closed to agents and scripts: %s is installed and on its block list (%s), and flows don't say which app sent them; the owner lets the app through in the device's Agent tab or uninstalls it", e.App, e.Reason)
+}
+
+// Traffic decides what agents and scripts may see of a device's traffic.
+// Flows carry no package or uid, so a blocked app among the installed
+// packages closes all of it; otherwise only flows a WebView marked with a
+// blocked package in X-Requested-With are dropped, such as those an app
+// uninstalled since left in the agent's ring.
+func (s *Store) Traffic(ctx context.Context, device string, installed func(context.Context) ([]string, error)) (func(contract.DevToolsRequest) bool, error) {
+	l, err := s.Get(ctx, device)
+	if err != nil || l.Empty() {
+		return nil, err
+	}
+	pkgs, err := installed(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("checking the device's apps against its block list: %w", err)
+	}
+	for _, pkg := range pkgs {
+		if why := l.Match(pkg); why != "" {
+			return nil, &TrafficClosed{App: pkg, Reason: why}
+		}
+	}
+	return func(f contract.DevToolsRequest) bool { return l.Match(requestedWith(f)) != "" }, nil
+}
+
+func requestedWith(f contract.DevToolsRequest) string {
+	for k, v := range f.RequestHeaders {
+		if strings.EqualFold(k, "X-Requested-With") {
+			return strings.TrimSpace(v)
+		}
+	}
+	return ""
 }

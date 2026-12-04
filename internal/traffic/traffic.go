@@ -74,10 +74,15 @@ type Options struct {
 	HTTP   *http.Client
 	Now    func() time.Time
 	Logger *slog.Logger
-	// Hide drops flows the owner keeps from agents, such as apps on a block
-	// list; nil keeps every flow.
-	Hide func(device string, f contract.DevToolsRequest) bool
+	// Hide decides, on every read by an agent or a script, what of the
+	// device's traffic they may see: an error closes it, a filter drops the
+	// flows it reports true for, nil and nil show everything. The owner's
+	// reads skip it.
+	Hide func(ctx context.Context, device string, a *contract.AgentClient) (func(contract.DevToolsRequest) bool, error)
 }
+
+// maxPages bounds the reads one filtered agent read makes.
+const maxPages = 50
 
 type Service struct {
 	opts    Options
@@ -220,7 +225,7 @@ func (s *Service) CloseBy(ctx context.Context, id, by string) {
 	}
 }
 
-// Flows reads the agent's ring with q, without bodies.
+// Flows reads the agent's ring with q, without bodies, for the owner.
 func (s *Service) Flows(ctx context.Context, id string, q contract.MITMQuery) (contract.MITMFlows, error) {
 	if _, err := q.Matcher(); err != nil {
 		return contract.MITMFlows{}, fmt.Errorf("%w: %w", ErrInvalid, err)
@@ -229,19 +234,52 @@ func (s *Service) Flows(ctx context.Context, id string, q contract.MITMQuery) (c
 	if err != nil {
 		return contract.MITMFlows{}, err
 	}
-	f, err := a.MITMFlows(ctx, q)
+	return a.MITMFlows(ctx, q)
+}
+
+// Flow is one finished flow with its bodies, for the owner.
+func (s *Service) Flow(ctx context.Context, id, flow string) (contract.DevToolsRequest, error) {
+	a, _, err := s.ready(ctx, id)
 	if err != nil {
+		return contract.DevToolsRequest{}, err
+	}
+	return a.MITMFlow(ctx, flow)
+}
+
+// AgentFlows is Flows for agents and scripts: without the flows Hide drops,
+// still up to q.Limit of them, and a wait that a hidden flow doesn't end.
+func (s *Service) AgentFlows(ctx context.Context, id string, q contract.MITMQuery) (contract.MITMFlows, error) {
+	if _, err := q.Matcher(); err != nil {
+		return contract.MITMFlows{}, fmt.Errorf("%w: %w", ErrInvalid, err)
+	}
+	a, _, err := s.ready(ctx, id)
+	if err != nil {
+		return contract.MITMFlows{}, err
+	}
+	hide, err := s.hider(ctx, id, a)
+	if err != nil {
+		return contract.MITMFlows{}, err
+	}
+	if hide == nil {
+		return a.MITMFlows(ctx, q)
+	}
+	f, err := visible(ctx, a.MITMFlows, q, hide, s.opts.Now)
+	if err != nil || q.Wait == 0 {
 		return f, err
 	}
-	if s.opts.Hide != nil {
-		f.Flows = slices.DeleteFunc(f.Flows, func(r contract.DevToolsRequest) bool { return s.opts.Hide(id, r) })
+	if _, err := s.hider(ctx, id, a); err != nil {
+		return contract.MITMFlows{}, err
 	}
 	return f, nil
 }
 
-// Flow is one finished flow with its bodies.
-func (s *Service) Flow(ctx context.Context, id, flow string) (contract.DevToolsRequest, error) {
+// AgentFlow is Flow for agents and scripts: a hidden flow is not found.
+func (s *Service) AgentFlow(ctx context.Context, id, flow string) (contract.DevToolsRequest, error) {
 	a, _, err := s.ready(ctx, id)
+	if err != nil {
+		return contract.DevToolsRequest{}, err
+	}
+	hide, err := s.hider(ctx, id, a)
 	if err != nil {
 		return contract.DevToolsRequest{}, err
 	}
@@ -249,10 +287,78 @@ func (s *Service) Flow(ctx context.Context, id, flow string) (contract.DevToolsR
 	if err != nil {
 		return f, err
 	}
-	if s.opts.Hide != nil && s.opts.Hide(id, f) {
+	if hide != nil && hide(f) {
 		return contract.DevToolsRequest{}, fmt.Errorf("%w: no flow %q", contract.ErrNotFound, flow)
 	}
 	return f, nil
+}
+
+func (s *Service) hider(ctx context.Context, id string, a *contract.AgentClient) (func(contract.DevToolsRequest) bool, error) {
+	if s.opts.Hide == nil {
+		return nil, nil
+	}
+	return s.opts.Hide(ctx, id, a)
+}
+
+type reader func(ctx context.Context, q contract.MITMQuery) (contract.MITMFlows, error)
+
+// visible answers q without the hidden flows. It reads further pages while
+// hidden flows leave it short of q.Limit, and waits again after a wait that
+// only hidden flows ended.
+func visible(ctx context.Context, read reader, q contract.MITMQuery, hide func(contract.DevToolsRequest) bool, now func() time.Time) (contract.MITMFlows, error) {
+	keep := func(list []contract.DevToolsRequest) []contract.DevToolsRequest {
+		return slices.DeleteFunc(list, hide)
+	}
+	deadline := now().Add(time.Duration(q.Wait) * time.Millisecond)
+	left := func() int { return int(max(0, deadline.Sub(now()).Milliseconds())) }
+	limit := q.Limit
+	out := contract.MITMFlows{Flows: []contract.DevToolsRequest{}}
+	cur := q
+	if !q.Windowed() {
+		cur.Limit = 0
+		f, err := read(ctx, cur)
+		if err != nil {
+			return f, err
+		}
+		shown := keep(f.Flows)
+		if limit > 0 && len(shown) > limit {
+			shown = shown[len(shown)-limit:]
+		}
+		out.Flows, out.Last = shown, f.Last
+		if len(shown) > 0 || len(f.Flows) == 0 || q.Wait == 0 {
+			return out, nil
+		}
+		cur.Since = f.Last
+	}
+	for range maxPages {
+		cur.Limit = 0
+		if limit > 0 {
+			cur.Limit = limit - len(out.Flows)
+		}
+		cur.Wait = 0
+		if len(out.Flows) == 0 && q.Wait > 0 {
+			cur.Wait = left()
+		}
+		f, err := read(ctx, cur)
+		if err != nil {
+			return out, err
+		}
+		out.Flows = append(out.Flows, keep(f.Flows)...)
+		out.Last, out.More = f.Last, f.More
+		if f.More {
+			if limit > 0 && len(out.Flows) >= limit {
+				return out, nil
+			}
+			cur.Since = f.Last
+			continue
+		}
+		if len(out.Flows) > 0 || len(f.Flows) == 0 || cur.Wait == 0 {
+			return out, nil
+		}
+		cur.Since = f.Last
+	}
+	out.More = true
+	return out, nil
 }
 
 // Last is the newest seq the device's proxy has handed out: flows after it

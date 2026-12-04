@@ -11,6 +11,7 @@ import (
 	"github.com/holtdroid/holtdroid/contract"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/traffic"
 )
@@ -22,6 +23,8 @@ const (
 	maxFlows       = 200
 	maxTrafficWait = 30 * time.Second
 	maxFlowBody    = 16 << 10
+
+	trafficClosedHint = "an app the owner blocked for agents is installed on this device, and flows don't say which app sent them, so its whole traffic is hidden from agents; read the screen instead, or ask the owner"
 )
 
 func isTrafficLook(action string) bool { return action == "traffic" || action == "traffic.get" }
@@ -99,7 +102,10 @@ func (s *Server) lookTraffic(ctx context.Context, c caller, device string, in Lo
 	if in.WaitMS > 0 {
 		q.Wait = int(min(time.Duration(in.WaitMS)*time.Millisecond, maxTrafficWait).Milliseconds())
 	}
-	f, err := s.opts.Traffic.Flows(ctx, device, q)
+	f, err := s.opts.Traffic.AgentFlows(ctx, device, q)
+	if closed := trafficClosed(err); closed != nil {
+		return s.trafficClosedResult(device, closed), nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -133,7 +139,10 @@ func (s *Server) lookFlow(ctx context.Context, device string, in LookInput) (*sd
 	if id == "" {
 		return nil, errors.New("traffic.get needs id: a flow id from molo_look traffic")
 	}
-	f, err := s.opts.Traffic.Flow(ctx, device, id)
+	f, err := s.opts.Traffic.AgentFlow(ctx, device, id)
+	if closed := trafficClosed(err); closed != nil {
+		return s.trafficClosedResult(device, closed), nil
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -143,6 +152,17 @@ func (s *Server) lookFlow(ctx context.Context, device string, in LookInput) (*sd
 		out["hint"] = fmt.Sprintf("the body was cut at %d KB here (or by the agent); scripts read whole bodies with traffic.json(flow)", maxFlowBody>>10)
 	}
 	return s.textResult(untrustedFrom("traffic", mustJSON(out))), nil
+}
+
+func trafficClosed(err error) *appblock.TrafficClosed {
+	closed, _ := errors.AsType[*appblock.TrafficClosed](err)
+	return closed
+}
+
+func (s *Server) trafficClosedResult(device string, c *appblock.TrafficClosed) *sdk.CallToolResult {
+	return s.jsonResult(false, map[string]any{
+		"ok": false, "device": device, "status": CodeAppBlocked, "app": c.App, "reason": c.Reason, "hint": trafficClosedHint,
+	})
 }
 
 func untrustedFrom(source, text string) string {

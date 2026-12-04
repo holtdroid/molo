@@ -17,7 +17,7 @@ The tools:
 
 - **`molo_help`**: the catalog of what this token may do, exact parameters of every `molo_look` action and `molo_do` step, selector syntax. Agents call it when unsure; you never need to.
 - **`molo_look`** (read-only): `devices`, `ui` (the element tree with `e12`-style refs), `screen` (a screenshot), `state` (screen size, battery, wifi, dark mode, whether agents are paused), `apps` (apps you installed), `activity` (what agents and you did recently), `codes` (QR codes and barcodes on the screen, decoded: format, text, QR version, position), `images` (image elements of the screen with their bounds).
-- **App traffic** (Assistant only, and only on devices where you turned it on): `molo_look traffic` lists the HTTP(S) requests apps on the device made, `molo_look traffic.get` shows one with its headers and body. See [App traffic](traffic.md).
+- **App traffic** (tokens with **Read traffic**, which Assistant has, and only on devices where you turned it on and no blocked app is installed): `molo_look traffic` lists the HTTP(S) requests apps on the device made, `molo_look traffic.get` shows one with its headers and body. See [App traffic](traffic.md).
 - **`molo_do`** (Assistant only): a batch of up to 25 steps on one device: `tap`, `long_press`, `swipe`, `type`, `key`, `back`, `home`, `recents`, `launch` (an app by package name), `open_url` (links and deep links), `wait_for`, `confirm` (asks you before a risky step, see [Approvals](#approvals)). It returns what changed on the screen.
 - **`molo_studio`** (Assistant saves and runs, Viewer reads): TypeScript scripts the Molo server runs on a device without an LLM. Every save is a git commit and has to pass the working rules (each step says why, checks whether it is already done, and verifies the result). Actions: `script.list`, `script.get`, `script.save`, `script.run`, `script.log`, `history`, `types`. Ask the agent to call `molo_help studio` first.
 
@@ -49,11 +49,11 @@ Clients that can't send a header (claude.ai and Claude Desktop connectors added 
 
 1. Molo opens in your browser. Sign in if you aren't already (passkey or password).
 2. The consent screen names the app, shows where your browser goes back to (`claude.ai`, `chatgpt.com`), and asks what the app may do:
-   - **Access**: Assistant or Viewer, and within it the individual permissions (see screens, tap and type, scripts, Wallet, notifications). Untick what the app doesn't need.
-   - **Devices**: every device, or only the ones you tick. A connector limited to one device can't see or touch the others, nor their script runs and schedules; tasks, observations and widgets stay shared.
+   - **Access**: Assistant, Automation or Viewer, and within it the individual permissions (see screens, tap and type, scripts, Wallet, notifications, app traffic). Untick what the app doesn't need.
+   - **Devices**: every device, or only the ones you tick. A connector limited to one device can't see or touch the others, nor their script runs, schedules and task observations; tasks and widgets stay shared.
 3. **Allow** sends you back to the app, which is now connected. **Deny** tells the app you declined.
 
-The connector appears in **Settings → MCP access** next to your tokens as *Connector (OAuth)*, with its devices if you limited them. **Revoke** cuts it off at its next call; the app then asks you to connect again. Behind the scenes the app gets an access token that lasts an hour and renews itself; a connector nobody uses for 30 days has to sign in again.
+The connector appears in **Settings → MCP access** next to your tokens as *Connector (OAuth)*, with its devices if you limited them. **Edit access** narrows it like a token, within the access you allowed (to widen it, connect again). **Revoke** cuts it off at its next call; the app then asks you to connect again. Behind the scenes the app gets an access token that lasts an hour and renews itself; a connector nobody uses for 30 days has to sign in again.
 
 If a warning says the app goes back to *a program on this computer*, the request came from a local client (Claude Code, an IDE). Allow it only if you just added Molo there yourself: any program on your computer could have started it.
 
@@ -114,4 +114,4 @@ While a blocked app is in the foreground, agents get `app_blocked` instead of a 
 - Limits per token: 120 calls and steps a minute, 30 screenshots a minute.
 - Changing your password or using a recovery link does not revoke tokens; the panel asks you to review them.
 - Revoke a token the moment you suspect it leaked: **Settings → MCP access → Revoke**.
-- OAuth connectors can be narrower than tokens: give a chat app Viewer, or only the device it needs. Anyone can register an app under any name, so check the return address on the consent screen, not just the name.
+- Give each agent only what it needs: Viewer for a chat app that only looks, only the device it works on, an expiry for a token you hand out. Anyone can register an app under any name, so check the return address on the consent screen, not just the name.
