@@ -138,6 +138,42 @@ func (g *repo) blob(data []byte) (plumbing.Hash, error) {
 // commit replaces every file under dir with files and commits the result on
 // top of main; it returns the parent when nothing changed.
 func (g *repo) commit(dir string, files map[string][]byte, author, message string, when time.Time) (plumbing.Hash, bool, error) {
+	return g.change(func(all map[string]plumbing.Hash) error {
+		for p := range all {
+			if strings.HasPrefix(p, dir+"/") {
+				delete(all, p)
+			}
+		}
+		for name, data := range files {
+			h, err := g.blob(data)
+			if err != nil {
+				return err
+			}
+			all[dir+"/"+name] = h
+		}
+		return nil
+	}, author, message, when)
+}
+
+// put writes or, with nil data, removes single files and commits on top of main.
+func (g *repo) put(files map[string][]byte, author, message string, when time.Time) (plumbing.Hash, bool, error) {
+	return g.change(func(all map[string]plumbing.Hash) error {
+		for p, data := range files {
+			if data == nil {
+				delete(all, p)
+				continue
+			}
+			h, err := g.blob(data)
+			if err != nil {
+				return err
+			}
+			all[p] = h
+		}
+		return nil
+	}, author, message, when)
+}
+
+func (g *repo) change(apply func(all map[string]plumbing.Hash) error, author, message string, when time.Time) (plumbing.Hash, bool, error) {
 	parent, err := g.head()
 	if err != nil {
 		return plumbing.ZeroHash, false, err
@@ -154,17 +190,11 @@ func (g *repo) commit(dir string, files map[string][]byte, author, message strin
 			return plumbing.ZeroHash, false, err
 		}
 	}
-	for p := range all {
-		if strings.HasPrefix(p, dir+"/") {
-			delete(all, p)
-		}
+	if err := apply(all); err != nil {
+		return plumbing.ZeroHash, false, err
 	}
-	for name, data := range files {
-		h, err := g.blob(data)
-		if err != nil {
-			return plumbing.ZeroHash, false, err
-		}
-		all[dir+"/"+name] = h
+	if len(all) == 0 && parent.IsZero() {
+		return parent, false, nil
 	}
 	root, err := g.tree(all)
 	if err != nil {

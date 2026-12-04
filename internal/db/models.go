@@ -8,6 +8,12 @@ import (
 	"time"
 )
 
+type AppIcon struct {
+	Package   string
+	Png       []byte
+	FetchedAt time.Time
+}
+
 type CounterDay struct {
 	Date  string
 	Key   string
@@ -168,4 +174,12 @@ type VariableRequest struct {
 	Sites       string
 	RequestedBy string
 	CreatedAt   time.Time
+}
+
+type WidgetDatum struct {
+	Kind      string
+	ID        string
+	Data      string
+	UpdatedBy string
+	UpdatedAt time.Time
 }

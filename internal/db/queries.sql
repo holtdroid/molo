@@ -266,3 +266,20 @@ DELETE FROM task_observations WHERE task_id = ? AND created_at < ?;
 
 -- name: PruneTaskObservations :exec
 DELETE FROM task_observations WHERE created_at < ?;
+
+-- name: GetWidgetData :one
+SELECT data, updated_by, updated_at FROM widget_data WHERE kind = ? AND id = ?;
+
+-- name: PutWidgetData :exec
+INSERT INTO widget_data (kind, id, data, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data, updated_by = excluded.updated_by, updated_at = excluded.updated_at;
+
+-- name: DeleteWidgetData :exec
+DELETE FROM widget_data WHERE kind = ? AND id = ?;
+
+-- name: GetAppIcon :one
+SELECT png, fetched_at FROM app_icons WHERE package = ?;
+
+-- name: PutAppIcon :exec
+INSERT INTO app_icons (package, png, fetched_at) VALUES (?, ?, ?)
+ON CONFLICT (package) DO UPDATE SET png = excluded.png, fetched_at = excluded.fetched_at;

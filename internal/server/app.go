@@ -35,14 +35,16 @@ import (
 	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/vars"
+	"github.com/holtdroid/molo/internal/widgets"
 )
 
 // App is the server with everything it is built from.
 type App struct {
 	*Server
-	DB    *db.DB
-	Owner *owner.Service
-	Runs  *runs.Runner
+	DB     *db.DB
+	Owner  *owner.Service
+	Runs   *runs.Runner
+	Studio *studio.Studio
 }
 
 type AppOptions struct {
@@ -178,13 +180,16 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 			return nil, err
 		}
 	}
-	runner, err := runs.New(ctx, runs.Options{DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Command: host, Now: opts.Now, Logger: opts.Logger})
+	board := widgets.NewStore(st, d, opts.Now)
+	board.AppIcons = &apps.Icons{Devices: dev, DB: d, TempDir: cfg.UploadDir(), Now: opts.Now, Logger: opts.Logger}
+	runner, err := runs.New(ctx, runs.Options{DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Widgets: board, Command: host, Now: opts.Now, Logger: opts.Logger})
 	if err != nil {
 		return nil, err
 	}
 	agents.Attach(st, runner)
 	taskStore := tasks.New(d, opts.Now, vs.Mask)
 	agents.AttachTasks(taskStore)
+	agents.AttachWidgets(board)
 	uploads, err := apps.NewUploads(cfg.UploadDir(), cfg.MaxUpload())
 	if err != nil {
 		return nil, fmt.Errorf("apps.uploadDir: %w", err)
@@ -192,13 +197,13 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	srv = New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
-		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, Tasks: taskStore, Runs: runner,
+		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, Tasks: taskStore, Runs: runner, Widgets: board,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {
 		return nil, err
 	}
-	return &App{Server: srv, DB: d, Owner: own, Runs: runner}, nil
+	return &App{Server: srv, DB: d, Owner: own, Runs: runner, Studio: st}, nil
 }
 
 func originOf(publicURL string) string {

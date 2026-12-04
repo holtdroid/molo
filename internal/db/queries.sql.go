@@ -516,6 +516,20 @@ func (q *Queries) DeleteVariableRequest(ctx context.Context, id string) (int64, 
 	return result.RowsAffected()
 }
 
+const deleteWidgetData = `-- name: DeleteWidgetData :exec
+DELETE FROM widget_data WHERE kind = ? AND id = ?
+`
+
+type DeleteWidgetDataParams struct {
+	Kind string
+	ID   string
+}
+
+func (q *Queries) DeleteWidgetData(ctx context.Context, arg DeleteWidgetDataParams) error {
+	_, err := q.db.ExecContext(ctx, deleteWidgetData, arg.Kind, arg.ID)
+	return err
+}
+
 const finishScriptRun = `-- name: FinishScriptRun :exec
 UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, finished_at = ? WHERE id = ?
 `
@@ -555,6 +569,22 @@ type FulfillVariableRequestParams struct {
 func (q *Queries) FulfillVariableRequest(ctx context.Context, arg FulfillVariableRequestParams) error {
 	_, err := q.db.ExecContext(ctx, fulfillVariableRequest, arg.Scope, arg.Name)
 	return err
+}
+
+const getAppIcon = `-- name: GetAppIcon :one
+SELECT png, fetched_at FROM app_icons WHERE package = ?
+`
+
+type GetAppIconRow struct {
+	Png       []byte
+	FetchedAt time.Time
+}
+
+func (q *Queries) GetAppIcon(ctx context.Context, package_ string) (GetAppIconRow, error) {
+	row := q.db.QueryRowContext(ctx, getAppIcon, package_)
+	var i GetAppIconRow
+	err := row.Scan(&i.Png, &i.FetchedAt)
+	return i, err
 }
 
 const getIdentity = `-- name: GetIdentity :one
@@ -780,6 +810,28 @@ func (q *Queries) GetVariable(ctx context.Context, arg GetVariableParams) (Varia
 		&i.KeyID,
 		&i.UpdatedAt,
 	)
+	return i, err
+}
+
+const getWidgetData = `-- name: GetWidgetData :one
+SELECT data, updated_by, updated_at FROM widget_data WHERE kind = ? AND id = ?
+`
+
+type GetWidgetDataParams struct {
+	Kind string
+	ID   string
+}
+
+type GetWidgetDataRow struct {
+	Data      string
+	UpdatedBy string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) GetWidgetData(ctx context.Context, arg GetWidgetDataParams) (GetWidgetDataRow, error) {
+	row := q.db.QueryRowContext(ctx, getWidgetData, arg.Kind, arg.ID)
+	var i GetWidgetDataRow
+	err := row.Scan(&i.Data, &i.UpdatedBy, &i.UpdatedAt)
 	return i, err
 }
 
@@ -1346,6 +1398,22 @@ func (q *Queries) PurgeTaskNotes(ctx context.Context, deletedAt *time.Time) erro
 	return err
 }
 
+const putAppIcon = `-- name: PutAppIcon :exec
+INSERT INTO app_icons (package, png, fetched_at) VALUES (?, ?, ?)
+ON CONFLICT (package) DO UPDATE SET png = excluded.png, fetched_at = excluded.fetched_at
+`
+
+type PutAppIconParams struct {
+	Package   string
+	Png       []byte
+	FetchedAt time.Time
+}
+
+func (q *Queries) PutAppIcon(ctx context.Context, arg PutAppIconParams) error {
+	_, err := q.db.ExecContext(ctx, putAppIcon, arg.Package, arg.Png, arg.FetchedAt)
+	return err
+}
+
 const putDeviceIdle = `-- name: PutDeviceIdle :exec
 INSERT INTO device_idle (device_id, timeout_seconds) VALUES (?, ?)
 ON CONFLICT (device_id) DO UPDATE SET timeout_seconds = excluded.timeout_seconds
@@ -1483,6 +1551,30 @@ func (q *Queries) PutVariableRequest(ctx context.Context, arg PutVariableRequest
 		arg.Sites,
 		arg.RequestedBy,
 		arg.CreatedAt,
+	)
+	return err
+}
+
+const putWidgetData = `-- name: PutWidgetData :exec
+INSERT INTO widget_data (kind, id, data, updated_by, updated_at) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (kind, id) DO UPDATE SET data = excluded.data, updated_by = excluded.updated_by, updated_at = excluded.updated_at
+`
+
+type PutWidgetDataParams struct {
+	Kind      string
+	ID        string
+	Data      string
+	UpdatedBy string
+	UpdatedAt time.Time
+}
+
+func (q *Queries) PutWidgetData(ctx context.Context, arg PutWidgetDataParams) error {
+	_, err := q.db.ExecContext(ctx, putWidgetData,
+		arg.Kind,
+		arg.ID,
+		arg.Data,
+		arg.UpdatedBy,
+		arg.UpdatedAt,
 	)
 	return err
 }

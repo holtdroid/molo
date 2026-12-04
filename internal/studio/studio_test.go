@@ -1,6 +1,7 @@
 package studio_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -292,4 +293,55 @@ func hasRule(ds []studio.Diagnostic, rule string) bool {
 		}
 	}
 	return false
+}
+
+func TestFiles(t *testing.T) {
+	st, err := studio.Open(t.TempDir(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ReadFile("widgets/points.json"); !errors.Is(err, studio.ErrNotFound) {
+		t.Fatalf("read before any commit: %v", err)
+	}
+	for _, p := range []string{"scripts/x/main.ts", "widgets/../x.json", "widgets/Points.json", "icons/a.json", "wallet/a/b.json"} {
+		if _, _, err := st.WriteFile(p, []byte("{}"), "owner", ""); !errors.Is(err, studio.ErrInvalid) {
+			t.Fatalf("write %s: %v", p, err)
+		}
+	}
+	if _, _, err := st.WriteFile("widgets/points.json", nil, "owner", ""); !errors.Is(err, studio.ErrNotFound) {
+		t.Fatalf("delete missing: %v", err)
+	}
+	rev, changed, err := st.WriteFile("widgets/points.json", []byte(`{"a":1}`), "Claude <bot>", "")
+	if err != nil || !changed || rev == "" {
+		t.Fatalf("write = %s %v %v", rev, changed, err)
+	}
+	if _, changed, _ := st.WriteFile("widgets/points.json", []byte(`{"a":1}`), "Claude", ""); changed {
+		t.Fatal("unchanged write made a commit")
+	}
+	if _, _, err := st.WriteFile("wallet/greenleaf.json", []byte(`{}`), "Claude", "card"); err != nil {
+		t.Fatal(err)
+	}
+	if res, err := st.Save(studio.SaveInput{Slug: "noop", Files: map[string]string{"main.ts": "export const meta = { name: \"Noop\" }\n// Does nothing\nexport async function run() {}\n"}, Note: "noop"}); err != nil || !res.Saved {
+		t.Fatalf("script save next to widgets: %+v, %v", res, err)
+	}
+	if b, err := st.ReadFile("widgets/points.json"); err != nil || string(b) != `{"a":1}` {
+		t.Fatalf("read = %s, %v", b, err)
+	}
+	files, err := st.ReadDir("widgets")
+	if err != nil || len(files) != 1 {
+		t.Fatalf("dir = %v, %v", files, err)
+	}
+	h, err := st.History("widgets/points.json")
+	if err != nil || len(h) != 1 || h[0].Author != "Claude bot" || h[0].Message != "save widgets/points.json" {
+		t.Fatalf("history = %+v, %v", h, err)
+	}
+	if _, _, err := st.WriteFile("widgets/points.json", nil, "owner", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.ReadFile("widgets/points.json"); !errors.Is(err, studio.ErrNotFound) {
+		t.Fatalf("read deleted: %v", err)
+	}
+	if list, err := st.List(""); err != nil || len(list) != 1 {
+		t.Fatalf("scripts = %+v, %v", list, err)
+	}
 }

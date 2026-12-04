@@ -24,6 +24,7 @@ import (
 	"github.com/holtdroid/molo/internal/scripthost"
 	"github.com/holtdroid/molo/internal/studio"
 	"github.com/holtdroid/molo/internal/vars"
+	"github.com/holtdroid/molo/internal/widgets"
 )
 
 const (
@@ -63,6 +64,12 @@ type Studio interface {
 	Bundle(slug, rev string) (studio.Script, string, error)
 }
 
+// Widgets is where widget.set and wallet.update write.
+type Widgets interface {
+	SetData(ctx context.Context, kind, id string, data json.RawMessage, by string) (widgets.Data, error)
+	PatchData(ctx context.Context, kind, id string, patch json.RawMessage, by string) (widgets.Data, error)
+}
+
 type Options struct {
 	DB       *db.DB
 	Studio   Studio
@@ -70,6 +77,7 @@ type Options struct {
 	Activity *activity.Hub
 	Leases   *lease.Manager
 	Vars     Vars
+	Widgets  Widgets
 	Command  func(ctx context.Context) *exec.Cmd
 	Now      func() time.Time
 	Logger   *slog.Logger
@@ -99,12 +107,13 @@ type Run struct {
 }
 
 type Runner struct {
-	opts   Options
-	root   context.Context
-	cancel context.CancelFunc
-	wg     sync.WaitGroup
-	mu     sync.Mutex
-	live   map[string]*live
+	opts    Options
+	root    context.Context
+	cancel  context.CancelFunc
+	wg      sync.WaitGroup
+	mu      sync.Mutex
+	live    map[string]*live
+	prompts map[string]*pending
 }
 
 type live struct {
@@ -131,7 +140,7 @@ func New(ctx context.Context, opts Options) (*Runner, error) {
 		opts.Logger.Warn("script runs ended by the restart", "runs", n)
 	}
 	root, cancel := context.WithCancel(context.Background())
-	return &Runner{opts: opts, root: root, cancel: cancel, live: map[string]*live{}}, nil
+	return &Runner{opts: opts, root: root, cancel: cancel, live: map[string]*live{}, prompts: map[string]*pending{}}, nil
 }
 
 // Close cancels every run and waits for them to stop.
@@ -533,8 +542,38 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 			return nil, errors.New(`login.fill needs "input" in meta.needs`)
 		}
 		return b.loginFill(ctx, device, raw)
+	case "widget.set", "wallet.update":
+		return b.widgetData(ctx, method, raw)
+	case "owner.ask":
+		return b.ask(ctx, raw)
 	}
 	return nil, fmt.Errorf("unknown call %q", method)
+}
+
+func (b *backend) widgetData(ctx context.Context, method string, raw json.RawMessage) (any, error) {
+	if b.r.opts.Widgets == nil {
+		return nil, fmt.Errorf("%s: widgets are not available on this server", method)
+	}
+	var p struct {
+		ID    string          `json:"id"`
+		Data  json.RawMessage `json:"data"`
+		Patch json.RawMessage `json:"patch"`
+	}
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, fmt.Errorf("%s: %w", method, err)
+	}
+	by := b.actor.Name
+	var err error
+	if method == "widget.set" {
+		_, err = b.r.opts.Widgets.SetData(ctx, widgets.DocWidget, p.ID, b.maskJSON(p.Data), by)
+	} else {
+		_, err = b.r.opts.Widgets.PatchData(ctx, widgets.DocWallet, p.ID, b.maskJSON(p.Patch), by)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", method, err)
+	}
+	b.l.line(b.r.opts.Now().UTC(), "log", method+" "+p.ID, "")
+	return nil, nil
 }
 
 // errPreempted makes step() start over from done(): its message prefix is

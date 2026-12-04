@@ -51,16 +51,11 @@ func InstallCmd(size int64) string {
 func Install(ctx context.Context, agentURL string, hc *http.Client, apk io.Reader, size int64) error {
 	ctx, cancel := context.WithTimeout(ctx, InstallLimit)
 	defer cancel()
-	ws, resp, err := websocket.Dial(ctx, strings.TrimRight(agentURL, "/")+ADBPath, &websocket.DialOptions{HTTPClient: hc})
-	if resp != nil && resp.Body != nil {
-		_ = resp.Body.Close()
-	}
+	c, closeConn, err := dialADB(ctx, agentURL, hc)
 	if err != nil {
-		return fmt.Errorf("reaching the device's ADB tunnel: %w", err)
+		return err
 	}
-	defer func() { _ = ws.CloseNow() }()
-	ws.SetReadLimit(maxReply + 24)
-	c := &adbConn{rw: websocket.NetConn(ctx, ws, websocket.MessageBinary)}
+	defer closeConn()
 	out, err := c.install(apk, size)
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
 		return fmt.Errorf("installing took longer than %s", InstallLimit)
@@ -69,6 +64,18 @@ func Install(ctx context.Context, agentURL string, hc *http.Client, apk io.Reade
 		return err
 	}
 	return installResult(out)
+}
+
+func dialADB(ctx context.Context, agentURL string, hc *http.Client) (*adbConn, func(), error) {
+	ws, resp, err := websocket.Dial(ctx, strings.TrimRight(agentURL, "/")+ADBPath, &websocket.DialOptions{HTTPClient: hc})
+	if resp != nil && resp.Body != nil {
+		_ = resp.Body.Close()
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("reaching the device's ADB tunnel: %w", err)
+	}
+	ws.SetReadLimit(maxReply + 24)
+	return &adbConn{rw: websocket.NetConn(ctx, ws, websocket.MessageBinary)}, func() { _ = ws.CloseNow() }, nil
 }
 
 func installResult(out string) error {
@@ -92,7 +99,7 @@ func (c *adbConn) install(apk io.Reader, size int64) (string, error) {
 	if err := c.connect(); err != nil {
 		return "", err
 	}
-	remote, err := c.open("exec:" + InstallCmd(size))
+	remote, err := c.open("exec:"+InstallCmd(size), "install apps")
 	if err != nil {
 		return "", err
 	}
@@ -149,7 +156,7 @@ func (c *adbConn) connect() error {
 	return nil
 }
 
-func (c *adbConn) open(service string) (uint32, error) {
+func (c *adbConn) open(service, what string) (uint32, error) {
 	if err := c.write(packet{cmd: cmdOPEN, arg0: installStream, data: append([]byte(service), 0)}); err != nil {
 		return 0, err
 	}
@@ -165,7 +172,7 @@ func (c *adbConn) open(service string) (uint32, error) {
 		case cmdOKAY:
 			return p.arg0, nil
 		case cmdCLSE:
-			return 0, errors.New("the device's ADB tunnel refused to install apps")
+			return 0, fmt.Errorf("the device's ADB tunnel refused to %s", what)
 		}
 	}
 }

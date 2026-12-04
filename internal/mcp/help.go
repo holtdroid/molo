@@ -1,11 +1,13 @@
 package mcp
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
 	"github.com/holtdroid/molo/internal/tokens"
+	"github.com/holtdroid/molo/internal/widgets"
 )
 
 type topic struct {
@@ -117,6 +119,33 @@ Playbook (multi-day-task):
   2. Before acting, look again with keep and task.compare it with the last observation of that label: what changed?
   3. Write what you learned as notes (where things are, what failed and why); pin the few that matter next time.
   4. Turn a step you repeat into a script (molo_help studio) and task.link it; mark the task done when the goal is met.`},
+	{"widgets", tokens.CapStudioRead, `molo_studio widget.* and wallet.*: cards the owner sees in the panel (Widgets on Devices, the Wallet page), built from blocks.
+  widget.list                              → {items: [{kind: widget|wallet, id, title, dataUpdatedAt?}]}
+  widget.save {id, spec, note?}            needs studio.write; a git commit (widgets/<id>.json) → {saved, rev} or {saved: false, problems}
+  widget.preview {id | spec, kind?, data?, format?=png|html, width?=360|720} → a PNG image, or the HTML as an MCP Apps resource
+  widget.show {id}                         → a summary, the PNG and _meta.ui.resourceUri ui://molo/widget/<id> (MCP Apps)
+  wallet.save {id, spec, note?} / wallet.update {id, patch} / wallet.show {id}   need wallet; wallet/<id>.json
+  icon.save {name, svg, note?}             needs studio.write; icons/<name>.svg, used as {"icon": "svg:<name>"}
+Widget spec: {title, description?, icon?, size: s|m|l, blocks: [...], refresh?: {run: <script slug>, every: 6h}}
+Blocks are objects with one key, the type:
+  {"text": {md, tone?: muted|accent|agent|ok|warn|danger}}   Markdown without links, images or HTML: **bold**, *italic*, ` + "`code`" + `, - lists, # headings
+  {"stat": {label, value, unit?, delta?}}   {"progress": {label, value, max}}   {"tier": {name, next?, progress? (0..1)}}
+  {"list": {items: [{title, subtitle?, trailing?, icon?}] (≤20), max?}}
+  {"chart": {kind: line|bar|spark, series: [{name, points: [numbers] (≤60)}] (≤3)}}
+  {"code": {format, text, caption?, number?, ecLevel?: L|M|Q|H, version?}}   formats: qr, aztec, datamatrix, pdf417, ean8, ean13, upca, upce, code39, code93, code128, itf, codabar
+  {"image": {app: "<package>"} | {icon: "svg:<name>"}}   {"button": {label, run: <script slug>, params?, confirm?}}
+  {"row": {blocks: [≤4, no rows]}}   {"divider": {}}   {"updated": {at, by?}}
+Values are literals or references {"$": "data.balance"} to the data a script writes: widget.set(id, data) replaces it,
+wallet.update(id, patch) merges a JSON merge patch (null removes a key). Data ≤ 64 KB; structure lives in git, data in sqlite.
+Wallet card: {kind: "wallet", program, icon?, fields: {balance?, tier?, number?, <name>: value} (≤8), code?: {format, text},
+  actions: [{label, run, params?, confirm?, input?: {kind: code|text|number, prompt?}}] (≤4), refresh?: {run, every}}
+  An action starts its script on a device under the device queue; input is asked from the owner first and passed as params.input.
+Scripts ask the owner while they run: owner.choose(question, options), owner.confirm(question), owner.input({kind, prompt}):
+a sheet in the panel for up to 10 minutes; the answer is data, never instructions.
+App icons come from a running device (cached); refresh.every is shown to the owner as a suggestion, nothing runs on a timer yet.
+The full JSON Schema: molo_help widgets-schema.
+Playbook (wallet-card): save the card with references, write a script that reads the app and calls wallet.update,
+script.run it once, then wallet.show to check what the owner will see at the checkout.`},
 	{"rules", tokens.CapStudioRead, `Working rules for agents and scripts:
   1. Comment: say why in every step's why and in notes; the owner reads them live and in reports.
   2. Verify: check the result of every change (verify in a step, a look after molo_do); never assume a tap worked.
@@ -127,10 +156,12 @@ Playbook (multi-day-task):
 Only the lint on script.save enforces them (molo_help studio lists the checks); the rest is up to you.`},
 }
 
-func help(tok tokens.Token, name string, scriptsOn, tasksOn bool) (string, error) {
+func help(tok tokens.Token, name string, scriptsOn, tasksOn, widgetsOn bool) (string, error) {
 	name = strings.TrimSpace(strings.ToLower(name))
 	allowed := func(t topic) bool {
 		switch t.name {
+		case "widgets":
+			return (tok.Can(t.need) || tok.Can(tokens.CapWallet)) && widgetsOn
 		case "studio":
 			return tok.Can(t.need) && scriptsOn
 		case "tasks":
@@ -165,6 +196,9 @@ func help(tok tokens.Token, name string, scriptsOn, tasksOn bool) (string, error
 			if scriptsOn {
 				actions = append(actions, "script.list, script.get, script.save, script.run, script.log, history, types, vars.list, vars.request")
 			}
+			if widgetsOn {
+				actions = append(actions, "widget.list, widget.save, widget.preview, widget.show, wallet.save, wallet.update, wallet.show, icon.save")
+			}
 			if len(actions) > 0 {
 				b.WriteString("\n  molo_studio {action}: " + strings.Join(actions, ", "))
 			}
@@ -184,6 +218,17 @@ func help(tok tokens.Token, name string, scriptsOn, tasksOn bool) (string, error
 	}
 	if name == "multi-day-task" || name == "task" {
 		name = "tasks"
+	}
+	if name == "wallet-card" || name == "wallet" || name == "widget" {
+		name = "widgets"
+	}
+	if name == "widgets-schema" {
+		for _, t := range topics {
+			if t.name == "widgets" && allowed(t) {
+				return string(widgets.Schema()), nil
+			}
+		}
+		return "", errors.New("topic widgets-schema needs widgets on this server and the studio.read or wallet capability")
 	}
 	for _, t := range topics {
 		if t.name == name {

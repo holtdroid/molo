@@ -695,6 +695,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/prompts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Questions running scripts ask the owner (owner.choose, owner.confirm, owner.input) */
+        get: operations["listPrompts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/prompts/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer or decline a script's question */
+        post: operations["answerPrompt"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/reminders": {
         parameters: {
             query?: never;
@@ -954,6 +988,61 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/widgets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Widgets and wallet cards agents saved, with their data */
+        get: operations["listWidgets"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/widgets/{kind}/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A widget or wallet card with its data */
+        get: operations["getWidget"];
+        put?: never;
+        post?: never;
+        /** Delete a widget or wallet card and its data (a commit in studio.git) */
+        delete: operations["deleteWidget"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/widgets/{kind}/{id}/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start the script behind a wallet action, a widget button or refresh
+         * @description The run waits in the device's queue like any other (docs/agent-platform.md §7) and is started by the owner.
+         */
+        post: operations["runWidgetAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1100,6 +1189,11 @@ export interface components {
             readonly $schema?: string;
             /** @description PublicKeyCredentialRequestOptions or ...CreationOptions in their JSON form */
             options: unknown;
+        };
+        CodeAsset: {
+            error?: string;
+            number?: string;
+            svg?: string;
         };
         Comparison: {
             /**
@@ -1535,6 +1629,49 @@ export interface components {
             /** @description 12-word recovery phrase; looks like a wallet phrase but isn't one */
             phrase: string;
         };
+        Prompt: {
+            /** Format: date-time */
+            askedAt: string;
+            device: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            /**
+             * @description input: what the owner types; code is decoded from a picture by the server or pasted as text
+             * @enum {string}
+             */
+            input?: "code" | "text" | "number";
+            /** @enum {string} */
+            kind: "choose" | "confirm" | "input";
+            /** @description the script's name */
+            name: string;
+            /** @description choose: what the owner picks from */
+            options?: string[];
+            question: string;
+            run: string;
+            script: string;
+        };
+        PromptAnswer: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/PromptAnswer.json
+             */
+            readonly $schema?: string;
+            /** @description decline to answer: the script's call rejects */
+            cancel?: boolean;
+            /**
+             * Format: int64
+             * @description choose: the index of the picked option
+             */
+            choice?: number;
+            /** @description confirm: yes or no */
+            confirmed?: boolean;
+            /** @description input kind code: a PNG or JPEG picture of the code, decoded by the server instead of value */
+            image?: string;
+            /** @description input: the value */
+            value?: string;
+        };
         PutLoginInput: {
             /**
              * Format: uri
@@ -1659,6 +1796,12 @@ export interface components {
             revoked: number;
         };
         Run: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Run.json
+             */
+            readonly $schema?: string;
             device: string;
             error?: string;
             /** Format: date-time */
@@ -1674,6 +1817,25 @@ export interface components {
             startedBy: string;
             /** @enum {string} */
             status: "queued" | "running" | "ok" | "failed" | "skipped";
+        };
+        RunCardInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/RunCardInput.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description index of the wallet card's action, or of the widget's button in document order (rows included); -1 runs refresh.run
+             */
+            action: number;
+            /** @description device id or name; may be omitted when there is one device */
+            device?: string;
+            /** @description input kind code: a PNG or JPEG picture of the code, decoded by the server instead of input */
+            image?: string;
+            /** @description the value an action with input asks for; passed to the script as params.input */
+            input?: string;
         };
         ServerInfo: {
             /**
@@ -2040,6 +2202,41 @@ export interface components {
             updatedAt: string;
             /** @description plain variables only; a secret's value is never returned */
             value?: string;
+        };
+        WidgetView: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/WidgetView.json
+             */
+            readonly $schema?: string;
+            /** @description packages whose icons GET /api/v1/icons/app/{package} serves */
+            apps: string[];
+            /** @description codes drawn from the definition and data, keyed blocks.<i>, blocks.<i>.<j> (inside a row) or code (a wallet card) */
+            codes: {
+                [key: string]: components["schemas"]["CodeAsset"];
+            };
+            /** @description what scripts wrote with widget.set or wallet.update */
+            data: {
+                [key: string]: unknown;
+            };
+            /** @description svg:<name> icons, sanitized SVG with currentColor and var(--accent|--ink|--muted) left for the panel */
+            icons: {
+                [key: string]: string;
+            };
+            id: string;
+            /** @enum {string} */
+            kind: "widget" | "wallet";
+            /** @description the definition: docs/agent-platform.md §6.1 and §6.4 */
+            spec: unknown;
+            /** @description the widget's title or the card's program */
+            title: string;
+            /**
+             * Format: date-time
+             * @description when the data last changed
+             */
+            updatedAt?: string;
+            updatedBy?: string;
         };
     };
     responses: never;
@@ -3610,6 +3807,68 @@ export interface operations {
             };
         };
     };
+    listPrompts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Prompt"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    answerPrompt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PromptAnswer"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     getReminders: {
         parameters: {
             query?: never;
@@ -4257,6 +4516,136 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listWidgets: {
+        parameters: {
+            query?: {
+                /** @description empty: both */
+                kind?: "widget" | "wallet";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetView"][];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getWidget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "widget" | "wallet";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["WidgetView"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    deleteWidget: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "widget" | "wallet";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    runWidgetAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                kind: "widget" | "wallet";
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RunCardInput"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Run"];
+                };
             };
             /** @description Error */
             default: {
