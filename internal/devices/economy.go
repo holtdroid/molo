@@ -3,6 +3,7 @@ package devices
 import (
 	"context"
 	"fmt"
+	"sync"
 
 	"github.com/holtdroid/holtdroid/contract"
 )
@@ -113,18 +114,32 @@ func (c *Client) SetEconomy(ctx context.Context, id string, on bool) (Device, er
 	return c.viewNow(ctx, d)
 }
 
-// SweepEconomy turns animations off on running economy devices once per run.
+// SweepEconomy turns animations off on running economy devices once per run,
+// and gives economy devices made before the host had zram their swap.
 func (c *Client) SweepEconomy(ctx context.Context) error {
 	list, err := c.p.ListDevices(ctx)
 	if err != nil {
 		return providerError(err)
 	}
+	zram := sync.OnceValue(func() bool { return c.zram(ctx) })
 	for _, d := range list {
-		if d.Owner == Owner && economyOn(d.DeviceSpec) && d.State == contract.DeviceRunning && d.Run != nil && d.Run.State == contract.StateReady {
+		if d.Owner != Owner || !economyOn(d.DeviceSpec) {
+			continue
+		}
+		if swapMissing(d.DeviceSpec) && c.busyNow(d.ID) == "" && zram() {
+			if _, err := c.p.PutDevice(ctx, d.ID, withEconomy(d.DeviceSpec, true, true)); err != nil {
+				c.opts.Logger.Warn("giving the economy device its swap", "device", d.ID, "err", err)
+			}
+		}
+		if d.State == contract.DeviceRunning && d.Run != nil && d.Run.State == contract.StateReady {
 			c.applyAnimations(ctx, d, false)
 		}
 	}
 	return nil
+}
+
+func swapMissing(spec contract.DeviceSpec) bool {
+	return economyOn(spec) && spec.Resources.Swap == ""
 }
 
 func (c *Client) applyAnimations(ctx context.Context, d contract.Device, force bool) {

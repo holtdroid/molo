@@ -31,3 +31,23 @@ func TestWithEconomy(t *testing.T) {
 		})
 	}
 }
+
+func TestSwapMissing(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		in   *contract.DeviceResources
+		want bool
+	}{
+		{"plain device", nil, false},
+		{"economy without swap", &contract.DeviceResources{Memory: EconomyMemory}, true},
+		{"economy with swap", &contract.DeviceResources{Memory: EconomyMemory, Swap: EconomyMemory}, false},
+		{"economy with swap off", &contract.DeviceResources{Memory: EconomyMemory, Swap: "0"}, false},
+		{"own memory", &contract.DeviceResources{Memory: "4Gi"}, false},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := swapMissing(contract.DeviceSpec{Resources: tt.in}); got != tt.want {
+				t.Fatalf("swapMissing = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
