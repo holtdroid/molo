@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parcelo pickup</title>
+<style>
+:root{--ground:#F6F4EF;--surface:#FFFFFF;--surface-2:#EFECE5;--border:#E3DFD6;--ink:#1A1A1F;--muted:#5F5D57;--accent:#3B4FD8;--accent-soft:#E8EBFC;--agent:#B4500C;--agent-soft:#FCEADB;--ok:#0E7A45;--ok-soft:#E4F5EC;--warn:#8F5C00;--warn-soft:#FCF1DA;--danger:#BF2D2A;--danger-soft:#FCEAEA}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--ground);color:var(--ink);font:16px/1.4 'Onest',system-ui,-apple-system,'Segoe UI',sans-serif}
+.w{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;max-width:360px;margin:0 auto;overflow-wrap:anywhere}
+.w-s{max-width:240px}.w-l{max-width:560px}
+.hd{display:flex;gap:12px;align-items:center}
+.hd h1{font-size:17px;font-weight:600;margin:0;line-height:22px}
+.hd p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.ic{width:24px;height:24px;flex:none;color:var(--ink);display:inline-flex}
+.ic svg,.ic img{width:100%;height:100%;border-radius:6px}
+.ic-l{width:48px;height:48px}
+.ph{background:var(--surface-2);border-radius:6px}
+.tx{font-size:15px;line-height:21px}
+.tx p{margin:0}.tx ul{margin:0;padding-left:18px}.tx h2{font-size:15px;font-weight:600;margin:0}.tx .gap{height:8px}
+.tx code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;background:var(--surface-2);border-radius:6px;padding:1px 4px}
+.t-muted{color:var(--muted)}.t-accent{color:var(--accent)}.t-agent{color:var(--agent)}.t-ok{color:var(--ok)}.t-warn{color:var(--warn)}.t-danger{color:var(--danger)}
+.lb{font-size:13px;color:var(--muted)}
+.st .v{font-size:28px;font-weight:700;line-height:34px}.st .u{font-size:15px;color:var(--muted);font-weight:400;margin-left:4px}.st .d{font-size:13px}
+.pr .top{display:flex;justify-content:space-between;gap:8px;font-size:15px}.pr .top span:last-child{color:var(--muted);font-size:13px}
+.bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--accent);border-radius:999px}
+.ti{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pill{background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:15px;border-radius:999px;padding:3px 12px}
+.ls{list-style:none;margin:0;padding:0}.ls li{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 0;border-top:1px solid var(--border)}.ls li:first-child{border-top:0}
+.ls .m{flex:1;min-width:0}.ls .m div:first-child{font-size:15px}.ls .m div+div{font-size:13px;color:var(--muted)}.ls .tr{font-size:15px;font-weight:600}
+.ch svg{display:block;width:100%;height:96px}.ch-spark svg{height:32px}.lg{display:flex;gap:12px;font-size:13px;color:var(--muted);margin-top:4px}.lg i{display:inline-block;width:8px;height:8px;border-radius:999px;margin-right:4px}
+.cd{display:flex;flex-direction:column;align-items:center;gap:6px}.cd svg{display:block;background:#FFFFFF;max-width:100%}.cd .n{font-size:15px;font-weight:600;letter-spacing:.08em}
+.err{font-size:13px;color:var(--danger);background:var(--danger-soft);border-radius:12px;padding:8px 12px}
+.bt{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;background:var(--accent);color:#FFFFFF;font-size:15px;font-weight:600;padding:0 16px}
+.rw{display:flex;gap:12px}.rw>*{flex:1 1 0;min-width:0}
+hr{border:0;border-top:1px solid var(--border);margin:0}
+.up{font-size:13px;color:var(--muted)}
+.wc{max-width:360px;margin:0 auto;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}
+.card{background:var(--accent);color:#FFFFFF;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card .hd h1{color:#FFFFFF}.card .ic{color:#FFFFFF}
+.card .bal{font-size:28px;font-weight:700;line-height:34px}.card .lb{color:#E8EBFC}
+.card .pill{background:#FFFFFF;color:var(--accent)}
+.card .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:15px;letter-spacing:.08em}
+.card .fs{display:flex;flex-wrap:wrap;gap:12px 24px;font-size:15px}
+.card .cd{background:#FFFFFF;border-radius:12px;padding:12px;color:var(--ink)}
+.acts{display:flex;flex-direction:column;gap:8px}
+</style>
+</head>
+<body>
+<article class="wc">
+<section class="card">
+<header class="hd"><span class="ic" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10" stroke="#E8EBFC"/></svg></span><h1>Parcelo pickup</h1></header>
+
+
+<div class="cd"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 33 33" width="198" height="198" shape-rendering="crispEdges" role="img" aria-label="qr"><path fill="#000000" d="M4 4h7v1h-7zM12 4h3v1h-3zM16 4h1v1h-1zM19 4h1v1h-1zM22 4h7v1h-7zM4 5h1v1h-1zM10 5h1v1h-1zM12 5h1v1h-1zM16 5h4v1h-4zM22 5h1v1h-1zM28 5h1v1h-1zM4 6h1v1h-1zM6 6h3v1h-3zM10 6h1v1h-1zM12 6h3v1h-3zM17 6h4v1h-4zM22 6h1v1h-1zM24 6h3v1h-3zM28 6h1v1h-1zM4 7h1v1h-1zM6 7h3v1h-3zM10 7h1v1h-1zM13 7h1v1h-1zM17 7h1v1h-1zM19 7h1v1h-1zM22 7h1v1h-1zM24 7h3v1h-3zM28 7h1v1h-1zM4 8h1v1h-1zM6 8h3v1h-3zM10 8h1v1h-1zM15 8h3v1h-3zM22 8h1v1h-1zM24 8h3v1h-3zM28 8h1v1h-1zM4 9h1v1h-1zM10 9h1v1h-1zM12 9h4v1h-4zM18 9h1v1h-1zM22 9h1v1h-1zM28 9h1v1h-1zM4 10h7v1h-7zM12 10h1v1h-1zM14 10h1v1h-1zM16 10h1v1h-1zM18 10h1v1h-1zM20 10h1v1h-1zM22 10h7v1h-7zM12 11h1v1h-1zM14 11h2v1h-2zM19 11h2v1h-2zM6 12h3v1h-3zM10 12h1v1h-1zM12 12h1v1h-1zM14 12h1v1h-1zM17 12h2v1h-2zM20 12h4v1h-4zM26 12h3v1h-3zM11 13h1v1h-1zM13 13h1v1h-1zM15 13h2v1h-2zM19 13h3v1h-3zM23 13h2v1h-2zM27 13h2v1h-2zM6 14h1v1h-1zM8 14h1v1h-1zM10 14h1v1h-1zM15 14h1v1h-1zM18 14h1v1h-1zM20 14h1v1h-1zM25 14h2v1h-2zM8 15h2v1h-2zM13 15h1v1h-1zM18 15h1v1h-1zM20 15h1v1h-1zM22 15h2v1h-2zM25 15h4v1h-4zM5 16h2v1h-2zM8 16h3v1h-3zM13 16h2v1h-2zM16 16h2v1h-2zM19 16h1v1h-1zM22 16h1v1h-1zM25 16h2v1h-2zM4 17h2v1h-2zM8 17h1v1h-1zM12 17h1v1h-1zM14 17h2v1h-2zM19 17h1v1h-1zM24 17h2v1h-2zM27 17h1v1h-1zM4 18h1v1h-1zM6 18h1v1h-1zM9 18h3v1h-3zM13 18h2v1h-2zM16 18h1v1h-1zM19 18h1v1h-1zM23 18h5v1h-5zM4 19h1v1h-1zM6 19h1v1h-1zM9 19h1v1h-1zM11 19h1v1h-1zM16 19h1v1h-1zM19 19h3v1h-3zM23 19h1v1h-1zM26 19h1v1h-1zM4 20h1v1h-1zM8 20h1v1h-1zM10 20h1v1h-1zM13 20h5v1h-5zM20 20h9v1h-9zM12 21h4v1h-4zM18 21h3v1h-3zM24 21h2v1h-2zM28 21h1v1h-1zM4 22h7v1h-7zM14 22h1v1h-1zM16 22h3v1h-3zM20 22h1v1h-1zM22 22h1v1h-1zM24 22h1v1h-1zM26 22h3v1h-3zM4 23h1v1h-1zM10 23h1v1h-1zM13 23h2v1h-2zM16 23h3v1h-3zM20 23h1v1h-1zM24 23h2v1h-2zM4 24h1v1h-1zM6 24h3v1h-3zM10 24h1v1h-1zM12 24h4v1h-4zM17 24h1v1h-1zM19 24h8v1h-8zM4 25h1v1h-1zM6 25h3v1h-3zM10 25h1v1h-1zM12 25h2v1h-2zM18 25h1v1h-1zM22 25h1v1h-1zM24 25h1v1h-1zM28 25h1v1h-1zM4 26h1v1h-1zM6 26h3v1h-3zM10 26h1v1h-1zM12 26h2v1h-2zM15 26h5v1h-5zM22 26h4v1h-4zM28 26h1v1h-1zM4 27h1v1h-1zM10 27h1v1h-1zM13 27h2v1h-2zM17 27h1v1h-1zM19 27h1v1h-1zM22 27h2v1h-2zM4 28h7v1h-7zM13 28h1v1h-1zM15 28h2v1h-2zM18 28h2v1h-2zM22 28h1v1h-1zM24 28h1v1h-1zM26 28h1v1h-1zM28 28h1v1h-1z"/></svg></div>
+<div class="num">PK-7731-0042</div>
+</section>
+
+</article>
+</body>
+</html>

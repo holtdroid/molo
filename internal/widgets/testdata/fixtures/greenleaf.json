@@ -1,0 +1,20 @@
+{
+  "id": "greenleaf-points",
+  "title": "Greenleaf Market",
+  "icon": {"app": "com.example.greenleaf"},
+  "description": "Loyalty points and promos, synced by a script",
+  "size": "m",
+  "blocks": [
+    {"row": {"blocks": [
+      {"stat": {"label": "Points", "value": {"$": "data.points"}, "unit": "pts", "delta": {"$": "data.delta"}}},
+      {"stat": {"label": "Promos", "value": {"$": "data.promos.active"}, "delta": "-1"}}
+    ]}},
+    {"progress": {"label": "Promos activated", "value": {"$": "data.promos.active"}, "max": 7}},
+    {"tier": {"name": {"$": "data.tier"}, "next": "Platinum", "progress": {"$": "data.tierProgress"}}},
+    {"text": {"md": "6 of 7 activated, **1 needs a coupon code**.\n\n- Double points on dairy\n- `GL-2026` expires *Friday*", "tone": ""}},
+    {"divider": {}},
+    {"button": {"label": "Activate promos", "run": "greenleaf-promos", "params": {"all": true}, "confirm": "Activate all promos?"}},
+    {"updated": {"at": {"$": "data.updatedAt"}, "by": "Greenleaf: activate promos"}}
+  ],
+  "refresh": {"run": "greenleaf-sync", "every": "6h"}
+}

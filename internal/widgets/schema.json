@@ -1,0 +1,293 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://molo.example.dev/schemas/widgets/v1.json",
+  "title": "Molo widget or wallet card, blocks schema v1",
+  "oneOf": [{ "$ref": "#/$defs/widget" }, { "$ref": "#/$defs/wallet" }],
+  "$defs": {
+    "slug": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+    "ref": {
+      "type": "object",
+      "required": ["$"],
+      "additionalProperties": false,
+      "properties": {
+        "$": { "type": "string", "pattern": "^data(\\.[A-Za-z_][A-Za-z0-9_]{0,63}){1,8}$" }
+      }
+    },
+    "short": { "type": "string", "maxLength": 24 },
+    "label": { "type": "string", "maxLength": 80 },
+    "requiredLabel": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "valueShort": {
+      "oneOf": [
+        { "type": "string", "maxLength": 24 },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "$ref": "#/$defs/ref" }
+      ]
+    },
+    "valueLabel": {
+      "oneOf": [
+        { "type": "string", "maxLength": 80 },
+        { "type": "number" },
+        { "type": "boolean" },
+        { "$ref": "#/$defs/ref" }
+      ]
+    },
+    "valueNumber": { "oneOf": [{ "type": "number" }, { "$ref": "#/$defs/ref" }] },
+    "valueCode": { "oneOf": [{ "type": "string", "minLength": 1, "maxLength": 1024 }, { "$ref": "#/$defs/ref" }] },
+    "icon": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "app": { "type": "string", "maxLength": 255, "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$" },
+        "icon": { "type": "string", "pattern": "^svg:[a-z0-9][a-z0-9-]{0,62}$" }
+      }
+    },
+    "refresh": {
+      "type": "object",
+      "required": ["run", "every"],
+      "additionalProperties": false,
+      "properties": {
+        "run": { "$ref": "#/$defs/slug" },
+        "every": { "type": "string", "pattern": "^([0-9]+d|([0-9]+(\\.[0-9]+)?(h|m|s))+)$" }
+      }
+    },
+    "params": { "type": "object" },
+    "format": {
+      "enum": ["aztec", "codabar", "code128", "code39", "code93", "datamatrix", "ean13", "ean8", "itf", "pdf417", "qr", "upca", "upce"]
+    },
+    "ecLevel": { "enum": ["L", "M", "Q", "H"] },
+    "version": { "type": "integer", "minimum": 1, "maximum": 40 },
+    "text": {
+      "type": "object",
+      "required": ["md"],
+      "additionalProperties": false,
+      "properties": {
+        "md": { "oneOf": [{ "type": "string", "minLength": 1, "maxLength": 2000 }, { "$ref": "#/$defs/ref" }] },
+        "tone": { "enum": ["", "muted", "accent", "agent", "ok", "warn", "danger"] }
+      }
+    },
+    "stat": {
+      "type": "object",
+      "required": ["label", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "$ref": "#/$defs/requiredLabel" },
+        "value": { "$ref": "#/$defs/valueShort" },
+        "unit": { "$ref": "#/$defs/short" },
+        "delta": { "$ref": "#/$defs/valueShort" }
+      }
+    },
+    "progress": {
+      "type": "object",
+      "required": ["label", "value", "max"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "$ref": "#/$defs/requiredLabel" },
+        "value": { "$ref": "#/$defs/valueNumber" },
+        "max": { "oneOf": [{ "type": "number", "exclusiveMinimum": 0 }, { "$ref": "#/$defs/ref" }] }
+      }
+    },
+    "tier": {
+      "type": "object",
+      "required": ["name"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/valueLabel" },
+        "next": { "$ref": "#/$defs/valueLabel" },
+        "progress": { "oneOf": [{ "type": "number", "minimum": 0, "maximum": 1 }, { "$ref": "#/$defs/ref" }] }
+      }
+    },
+    "listItem": {
+      "type": "object",
+      "required": ["title"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "$ref": "#/$defs/requiredLabel" },
+        "subtitle": { "$ref": "#/$defs/label" },
+        "trailing": { "$ref": "#/$defs/short" },
+        "icon": { "$ref": "#/$defs/icon" }
+      }
+    },
+    "list": {
+      "type": "object",
+      "required": ["items"],
+      "additionalProperties": false,
+      "properties": {
+        "items": {
+          "oneOf": [
+            { "type": "array", "maxItems": 20, "items": { "$ref": "#/$defs/listItem" } },
+            { "$ref": "#/$defs/ref" }
+          ]
+        },
+        "max": { "type": "integer", "minimum": 0, "maximum": 20 }
+      }
+    },
+    "series": {
+      "type": "object",
+      "required": ["points"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "$ref": "#/$defs/short" },
+        "points": {
+          "oneOf": [{ "type": "array", "maxItems": 60, "items": { "type": "number" } }, { "$ref": "#/$defs/ref" }]
+        }
+      }
+    },
+    "chart": {
+      "type": "object",
+      "required": ["kind", "series"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "enum": ["line", "bar", "spark"] },
+        "series": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "$ref": "#/$defs/series" } }
+      }
+    },
+    "code": {
+      "type": "object",
+      "required": ["format", "text"],
+      "additionalProperties": false,
+      "properties": {
+        "format": { "$ref": "#/$defs/format" },
+        "text": { "$ref": "#/$defs/valueCode" },
+        "caption": { "$ref": "#/$defs/label" },
+        "number": { "$ref": "#/$defs/valueLabel" },
+        "ecLevel": { "$ref": "#/$defs/ecLevel" },
+        "version": { "$ref": "#/$defs/version" }
+      }
+    },
+    "button": {
+      "type": "object",
+      "required": ["label", "run"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "run": { "$ref": "#/$defs/slug" },
+        "params": { "$ref": "#/$defs/params" },
+        "confirm": { "type": "string", "maxLength": 200 }
+      }
+    },
+    "row": {
+      "type": "object",
+      "required": ["blocks"],
+      "additionalProperties": false,
+      "properties": {
+        "blocks": { "type": "array", "minItems": 1, "maxItems": 4, "items": { "$ref": "#/$defs/leafBlock" } }
+      }
+    },
+    "divider": { "type": "object", "additionalProperties": false },
+    "updated": {
+      "type": "object",
+      "required": ["at"],
+      "additionalProperties": false,
+      "properties": {
+        "at": { "$ref": "#/$defs/valueLabel" },
+        "by": { "$ref": "#/$defs/valueLabel" }
+      }
+    },
+    "leafBlock": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "text": { "$ref": "#/$defs/text" },
+        "stat": { "$ref": "#/$defs/stat" },
+        "progress": { "$ref": "#/$defs/progress" },
+        "tier": { "$ref": "#/$defs/tier" },
+        "list": { "$ref": "#/$defs/list" },
+        "chart": { "$ref": "#/$defs/chart" },
+        "code": { "$ref": "#/$defs/code" },
+        "image": { "$ref": "#/$defs/icon" },
+        "button": { "$ref": "#/$defs/button" },
+        "divider": { "$ref": "#/$defs/divider" },
+        "updated": { "$ref": "#/$defs/updated" }
+      }
+    },
+    "block": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "text": { "$ref": "#/$defs/text" },
+        "stat": { "$ref": "#/$defs/stat" },
+        "progress": { "$ref": "#/$defs/progress" },
+        "tier": { "$ref": "#/$defs/tier" },
+        "list": { "$ref": "#/$defs/list" },
+        "chart": { "$ref": "#/$defs/chart" },
+        "code": { "$ref": "#/$defs/code" },
+        "image": { "$ref": "#/$defs/icon" },
+        "button": { "$ref": "#/$defs/button" },
+        "row": { "$ref": "#/$defs/row" },
+        "divider": { "$ref": "#/$defs/divider" },
+        "updated": { "$ref": "#/$defs/updated" }
+      }
+    },
+    "widget": {
+      "type": "object",
+      "required": ["id", "title", "size", "blocks"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "$ref": "#/$defs/slug" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "icon": { "$ref": "#/$defs/icon" },
+        "description": { "type": "string", "maxLength": 280 },
+        "size": { "enum": ["s", "m", "l"] },
+        "blocks": { "type": "array", "minItems": 1, "maxItems": 32, "items": { "$ref": "#/$defs/block" } },
+        "refresh": { "$ref": "#/$defs/refresh" }
+      }
+    },
+    "action": {
+      "type": "object",
+      "required": ["label", "run"],
+      "additionalProperties": false,
+      "properties": {
+        "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "run": { "$ref": "#/$defs/slug" },
+        "params": { "$ref": "#/$defs/params" },
+        "confirm": { "type": "string", "maxLength": 200 },
+        "input": {
+          "type": "object",
+          "required": ["kind"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["code", "text", "number", "photo"] },
+            "prompt": { "$ref": "#/$defs/label" }
+          }
+        }
+      }
+    },
+    "wallet": {
+      "type": "object",
+      "required": ["kind", "program"],
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "const": "wallet" },
+        "id": { "$ref": "#/$defs/slug" },
+        "program": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "icon": { "$ref": "#/$defs/icon" },
+        "fields": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": { "pattern": "^[a-z][A-Za-z0-9_]{0,31}$" },
+          "additionalProperties": { "$ref": "#/$defs/valueLabel" }
+        },
+        "code": {
+          "type": "object",
+          "required": ["format", "text"],
+          "additionalProperties": false,
+          "properties": {
+            "format": { "$ref": "#/$defs/format" },
+            "text": { "$ref": "#/$defs/valueCode" },
+            "ecLevel": { "$ref": "#/$defs/ecLevel" },
+            "version": { "$ref": "#/$defs/version" }
+          }
+        },
+        "actions": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/action" } },
+        "refresh": { "$ref": "#/$defs/refresh" }
+      }
+    }
+  }
+}

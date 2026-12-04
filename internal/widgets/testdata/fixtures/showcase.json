@@ -1,0 +1,15 @@
+{
+  "id": "showcase",
+  "title": "Every block",
+  "size": "s",
+  "blocks": [
+    {"text": {"md": "# Сводка дня\nПривет! Баланс обновлён, всё в порядке.", "tone": "ok"}},
+    {"text": {"md": "Warning tone with a very long unbreakable word Supercalifragilisticexpialidociousnessandthensome", "tone": "warn"}},
+    {"chart": {"kind": "bar", "series": [{"name": "Spend", "points": [12, 30, 18, 25, 40]}, {"name": "Budget", "points": [20, 20, 20, 20, 20]}]}},
+    {"chart": {"kind": "spark", "series": [{"points": [3, 4, 2, 6, 5, 7, 6, 9]}]}},
+    {"row": {"blocks": [{"image": {"icon": "svg:box"}}, {"image": {"app": "com.example.greenleaf"}}, {"image": {"app": "com.example.missing"}}]}},
+    {"code": {"format": "qr", "text": "https://example.dev/c/42", "caption": "Scan at the counter", "ecLevel": "Q"}},
+    {"code": {"format": "ean13", "text": "4006381333931", "number": "4006381333931"}},
+    {"code": {"format": "code128", "text": {"$": "data.missing"}, "caption": "Missing data"}}
+  ]
+}

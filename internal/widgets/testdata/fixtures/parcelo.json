@@ -1,0 +1,15 @@
+{
+  "id": "parcelo-deliveries",
+  "title": "Parcelo deliveries",
+  "icon": {"icon": "svg:box"},
+  "size": "l",
+  "blocks": [
+    {"list": {"items": {"$": "data.parcels"}, "max": 3}},
+    {"chart": {"kind": "line", "series": [
+      {"name": "Delivered", "points": [1, 3, 2, 5, 4, 6, 8]},
+      {"name": "Delayed", "points": {"$": "data.delayed"}}
+    ]}},
+    {"text": {"md": "Next courier window: **14:00–16:00**", "tone": "agent"}},
+    {"updated": {"at": "2026-12-04T08:00:00Z"}}
+  ]
+}

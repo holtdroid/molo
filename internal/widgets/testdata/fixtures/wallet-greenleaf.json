@@ -1,0 +1,6 @@
+{"kind": "wallet", "id": "greenleaf-card", "program": "Greenleaf Market", "icon": {"app": "com.example.greenleaf"},
+ "fields": {"balance": {"$": "data.points"}, "tier": {"$": "data.tier"}, "number": {"$": "data.card"}, "expires": "12/2027", "storeCity": "Riga"},
+ "code": {"format": "ean13", "text": {"$": "data.card"}},
+ "actions": [{"label": "Activate promos", "run": "gm-promos"},
+             {"label": "Discount by QR", "run": "gm-scan", "input": {"kind": "code", "prompt": "Scan the coupon"}}],
+ "refresh": {"run": "gm-sync", "every": "6h"}}

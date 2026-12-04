@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Parcelo deliveries</title>
+<style>
+:root{--ground:#F6F4EF;--surface:#FFFFFF;--surface-2:#EFECE5;--border:#E3DFD6;--ink:#1A1A1F;--muted:#5F5D57;--accent:#3B4FD8;--accent-soft:#E8EBFC;--agent:#B4500C;--agent-soft:#FCEADB;--ok:#0E7A45;--ok-soft:#E4F5EC;--warn:#8F5C00;--warn-soft:#FCF1DA;--danger:#BF2D2A;--danger-soft:#FCEAEA}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--ground);color:var(--ink);font:16px/1.4 'Onest',system-ui,-apple-system,'Segoe UI',sans-serif}
+.w{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;max-width:360px;margin:0 auto;overflow-wrap:anywhere}
+.w-s{max-width:240px}.w-l{max-width:560px}
+.hd{display:flex;gap:12px;align-items:center}
+.hd h1{font-size:17px;font-weight:600;margin:0;line-height:22px}
+.hd p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.ic{width:24px;height:24px;flex:none;color:var(--ink);display:inline-flex}
+.ic svg,.ic img{width:100%;height:100%;border-radius:6px}
+.ic-l{width:48px;height:48px}
+.ph{background:var(--surface-2);border-radius:6px}
+.tx{font-size:15px;line-height:21px}
+.tx p{margin:0}.tx ul{margin:0;padding-left:18px}.tx h2{font-size:15px;font-weight:600;margin:0}.tx .gap{height:8px}
+.tx code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;background:var(--surface-2);border-radius:6px;padding:1px 4px}
+.t-muted{color:var(--muted)}.t-accent{color:var(--accent)}.t-agent{color:var(--agent)}.t-ok{color:var(--ok)}.t-warn{color:var(--warn)}.t-danger{color:var(--danger)}
+.lb{font-size:13px;color:var(--muted)}
+.st .v{font-size:28px;font-weight:700;line-height:34px}.st .u{font-size:15px;color:var(--muted);font-weight:400;margin-left:4px}.st .d{font-size:13px}
+.pr .top{display:flex;justify-content:space-between;gap:8px;font-size:15px}.pr .top span:last-child{color:var(--muted);font-size:13px}
+.bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--accent);border-radius:999px}
+.ti{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pill{background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:15px;border-radius:999px;padding:3px 12px}
+.ls{list-style:none;margin:0;padding:0}.ls li{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 0;border-top:1px solid var(--border)}.ls li:first-child{border-top:0}
+.ls .m{flex:1;min-width:0}.ls .m div:first-child{font-size:15px}.ls .m div+div{font-size:13px;color:var(--muted)}.ls .tr{font-size:15px;font-weight:600}
+.ch svg{display:block;width:100%;height:96px}.ch-spark svg{height:32px}.lg{display:flex;gap:12px;font-size:13px;color:var(--muted);margin-top:4px}.lg i{display:inline-block;width:8px;height:8px;border-radius:999px;margin-right:4px}
+.cd{display:flex;flex-direction:column;align-items:center;gap:6px}.cd svg{display:block;background:#FFFFFF;max-width:100%}.cd .n{font-size:15px;font-weight:600;letter-spacing:.08em}
+.err{font-size:13px;color:var(--danger);background:var(--danger-soft);border-radius:12px;padding:8px 12px}
+.bt{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;background:var(--accent);color:#FFFFFF;font-size:15px;font-weight:600;padding:0 16px}
+.rw{display:flex;gap:12px}.rw>*{flex:1 1 0;min-width:0}
+hr{border:0;border-top:1px solid var(--border);margin:0}
+.up{font-size:13px;color:var(--muted)}
+.wc{max-width:360px;margin:0 auto;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}
+.card{background:var(--accent);color:#FFFFFF;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card .hd h1{color:#FFFFFF}.card .ic{color:#FFFFFF}
+.card .bal{font-size:28px;font-weight:700;line-height:34px}.card .lb{color:#E8EBFC}
+.card .pill{background:#FFFFFF;color:var(--accent)}
+.card .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:15px;letter-spacing:.08em}
+.card .fs{display:flex;flex-wrap:wrap;gap:12px 24px;font-size:15px}
+.card .cd{background:#FFFFFF;border-radius:12px;padding:12px;color:var(--ink)}
+.acts{display:flex;flex-direction:column;gap:8px}
+</style>
+</head>
+<body>
+<article class="w w-l">
+<header class="hd"><span class="ic" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10" stroke="#3B4FD8"/></svg></span><div><h1>Parcelo deliveries</h1></div></header>
+<ul class="ls"><li><span class="ic" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10" stroke="#3B4FD8"/></svg></span><div class="m"><div>Headphones</div><div>Out for delivery</div></div><div class="tr">Today</div></li><li><div class="m"><div>Coffee beans 1 kg</div><div>At the pickup point</div></div><div class="tr">Ready</div></li><li><div class="m"><div>Phone case</div></div><div class="tr">Dec 9</div></li></ul>
+<div class="ch ch-line"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320.00 96.00" preserveAspectRatio="none" aria-hidden="true"><line x1="0" y1="95.50" x2="320.00" y2="95.50" stroke="#E3DFD6" stroke-width="1" vector-effect="non-scaling-stroke"/><polyline points="2.00,82.50 54.67,59.50 107.33,71.00 160.00,36.50 212.67,48.00 265.33,25.00 318.00,2.00" fill="none" stroke="#3B4FD8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/><polyline points="2.00,94.00 54.67,82.50 107.33,82.50 160.00,94.00 212.67,71.00 265.33,82.50 318.00,94.00" fill="none" stroke="#B4500C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg><div class="lg"><span><i style="background: #3B4FD8"></i>Delivered</span><span><i style="background: #B4500C"></i>Delayed</span></div></div>
+<div class="tx t-agent"><p>Next courier window: <strong>14:00–16:00</strong></p></div>
+<div class="up">Updated Dec 4, 08:00 UTC</div>
+</article>
+</body>
+</html>
