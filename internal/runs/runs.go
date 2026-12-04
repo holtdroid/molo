@@ -419,15 +419,16 @@ func fromRow(row db.ScriptRun) Run {
 }
 
 type backend struct {
-	r     *Runner
-	l     *live
-	lease *lease.Lease
-	depth int
-	actor activity.Actor
-	caps  []string
-	mu    sync.Mutex
-	steps int
-	whys  map[float64]string
+	r      *Runner
+	l      *live
+	lease  *lease.Lease
+	depth  int
+	atomic float64
+	actor  activity.Actor
+	caps   []string
+	mu     sync.Mutex
+	steps  int
+	whys   map[float64]string
 }
 
 func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) (any, error) {
@@ -448,13 +449,14 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		if err := b.gate(ctx); err != nil {
 			return nil, err
 		}
-		if p.Atomic {
-			b.lease.Atomic(true)
-		}
 		b.mu.Lock()
 		b.depth++
 		b.steps++
 		n := b.steps
+		if p.Atomic && b.atomic == 0 {
+			b.atomic = float64(n)
+			b.lease.Atomic(true)
+		}
 		b.whys[float64(n)] = clip(p.Why, maxLine)
 		b.mu.Unlock()
 		b.l.line(now, "step", p.Why, StatusRun)
@@ -471,8 +473,11 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		b.mu.Lock()
 		why := b.whys[p.ID]
 		b.depth = max(b.depth-1, 0)
+		if b.atomic == p.ID {
+			b.atomic = 0
+			b.lease.Atomic(false)
+		}
 		b.mu.Unlock()
-		b.lease.Atomic(false)
 		text := why
 		status := activity.StatusOK
 		switch p.Status {
@@ -512,6 +517,9 @@ func (b *backend) gate(ctx context.Context) error {
 	}
 	b.mu.Lock()
 	inStep := b.depth > 0
+	if waited && b.atomic != 0 {
+		b.lease.Atomic(true)
+	}
 	b.mu.Unlock()
 	if waited && inStep {
 		return errPreempted

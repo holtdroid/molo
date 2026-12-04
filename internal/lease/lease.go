@@ -123,6 +123,7 @@ type Manager struct {
 
 type device struct {
 	holder  *Holder
+	gen     int64
 	refs    int
 	since   time.Time
 	expires time.Time
@@ -285,19 +286,18 @@ func (d *device) free(w *waiter, now time.Time) bool {
 	if d.stopped || d.paused {
 		return false
 	}
+	h := d.holder
+	own := h != nil && (h.same(w.h) || d.refs == 0 && h.Kind == KindMCP && h.Token != "" && h.Token == w.h.Token)
 	for _, o := range d.waiters {
-		if o != w && before(o, w) {
+		if o != w && before(o, w) && (!own || o.h.Priority > w.h.Priority) {
 			return false
 		}
 	}
-	h := d.holder
 	switch {
-	case h == nil, h.same(w.h):
+	case h == nil, own:
 		return true
 	case d.refs > 0:
 		return false
-	case h.Kind == KindMCP && h.Token != "" && h.Token == w.h.Token:
-		return true
 	}
 	return w.h.Priority > h.Priority
 }
@@ -307,12 +307,13 @@ func (m *Manager) grant(id string, d *device, req Request, now time.Time) *Lease
 		d.refs++
 	} else {
 		h := req.Holder
+		d.gen++
 		d.holder, d.refs, d.since, d.atomic = &h, 1, now, time.Time{}
 		m.changed(id, d, "acquired", h, true)
 	}
 	d.ttl, d.sticky = cmp.Or(req.TTL, DefaultTTL), req.Sticky
 	d.expires = now.Add(d.ttl)
-	return &Lease{m: m, device: id, h: req.Holder}
+	return &Lease{m: m, device: id, h: req.Holder, gen: d.gen}
 }
 
 func (m *Manager) refuse(d *device, req Request, w *waiter, now time.Time) *Error {
@@ -406,6 +407,13 @@ func (m *Manager) wait(ctx context.Context, id string, d *device, w *waiter, req
 			m.changed(id, d, "left", req.Holder, false)
 			m.unlock()
 			return nil, &Error{Code: CodeStopped}
+		}
+		if req.Kind == KindMCP && (d.paused || d.holder != nil && d.holder.Kind == KindOwner) {
+			e := m.refuse(d, req, w, now)
+			d.drop(w)
+			m.changed(id, d, "left", req.Holder, false)
+			m.unlock()
+			return nil, e
 		}
 		if d.free(w, now) {
 			d.drop(w)
@@ -524,6 +532,19 @@ func (m *Manager) Release(id string) DeviceLease {
 	})
 }
 
+// Revoke frees every device an MCP token holds between its calls.
+func (m *Manager) Revoke(token string) {
+	m.mu.Lock()
+	defer m.unlock()
+	for id, d := range m.devices {
+		if h := d.holder; h != nil && h.Kind == KindMCP && h.Token == token && d.refs == 0 {
+			by := *h
+			d.holder = nil
+			m.changed(id, d, "released", by, true)
+		}
+	}
+}
+
 // Forget drops a deleted device's lease.
 func (m *Manager) Forget(id string) {
 	m.mu.Lock()
@@ -546,8 +567,13 @@ type Lease struct {
 	device string
 	h      Holder
 	seq    int64
+	gen    int64
 	mu     sync.Mutex
 	done   bool
+}
+
+func (l *Lease) holds(d *device) bool {
+	return d != nil && d.holder != nil && d.holder.same(l.h) && d.gen == l.gen
 }
 
 func (l *Lease) Device() string { return l.device }
@@ -565,7 +591,7 @@ func (l *Lease) state(strict bool) (*device, error) {
 	if d.stopped && l.h.Kind != KindOwner {
 		return d, &Error{Code: CodeStopped}
 	}
-	if d.holder == nil || !d.holder.same(l.h) {
+	if !l.holds(d) {
 		e := &Error{Code: CodePreempted}
 		if d.holder != nil {
 			hc := *d.holder
@@ -626,7 +652,7 @@ func (l *Lease) Yield(ctx context.Context) (bool, error) {
 	}
 	now := m.opts.Now()
 	ttl := d.ttl
-	if d.holder != nil && d.holder.same(l.h) {
+	if l.holds(d) {
 		d.holder, d.refs = nil, 0
 	}
 	w := &waiter{h: l.h, seq: l.seq, since: now, until: now.Add(100 * 365 * 24 * time.Hour)}
@@ -640,7 +666,7 @@ func (l *Lease) Yield(ctx context.Context) (bool, error) {
 	if err != nil {
 		return true, err
 	}
-	l.seq = back.seq
+	l.seq, l.gen = back.seq, back.gen
 	return true, nil
 }
 
@@ -650,7 +676,7 @@ func (l *Lease) Atomic(on bool) {
 	m.mu.Lock()
 	defer m.unlock()
 	d := m.devices[l.device]
-	if d == nil || d.holder == nil || !d.holder.same(l.h) {
+	if !l.holds(d) {
 		return
 	}
 	if on {
@@ -674,7 +700,7 @@ func (l *Lease) Release() {
 	m.mu.Lock()
 	defer m.unlock()
 	d := m.devices[l.device]
-	if d == nil || d.holder == nil || !d.holder.same(l.h) {
+	if !l.holds(d) {
 		return
 	}
 	d.refs--

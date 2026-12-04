@@ -54,3 +54,11 @@ export const actionLabel: Record<AgentControlAction, string> = {
   release: "Release",
   stop: "Stop",
 }
+
+export const leasePollMs = 5000
+
+export function leasePoll(c: AgentControl | undefined): number | false {
+  if (!c) return false
+  const { holder, queue } = c.lease
+  return (holder && holder.kind !== "owner") || queue.length > 0 ? leasePollMs : false
+}

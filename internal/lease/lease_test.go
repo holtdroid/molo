@@ -380,3 +380,120 @@ func waitFor(t *testing.T, ok func() bool) {
 }
 
 func join(s []string) string { return strings.Join(s, " ") }
+
+func TestStickyHolderAheadOfWaiters(t *testing.T) {
+	ctx := context.Background()
+	m, _, _ := newManager(t, nil)
+	a, err := m.Acquire(ctx, "d1", mcpReq("t1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.Release()
+	waiting := make(chan error, 1)
+	wctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	go func() {
+		req := mcpReq("t2")
+		req.Wait = time.Hour
+		_, err := m.Acquire(wctx, "d1", req)
+		waiting <- err
+	}()
+	for len(m.State("d1").Queue) == 0 {
+		time.Sleep(time.Millisecond)
+	}
+	again, err := m.Acquire(ctx, "d1", mcpReq("t1"))
+	if err != nil {
+		t.Fatalf("the sticky agent's next call: %v", err)
+	}
+	again.Release()
+	run, err := m.Acquire(ctx, "d1", runReq("r1", "t1", lease.PriorityRun))
+	if code(err) != lease.CodeBusy || run != nil {
+		t.Fatalf("a run of the sticky token behind a waiting agent of higher priority: %v", err)
+	}
+	cancel()
+	<-waiting
+}
+
+func TestStaleLeaseReleaseKeepsNewHold(t *testing.T) {
+	ctx := context.Background()
+	m, _, _ := newManager(t, nil)
+	old, err := m.Acquire(ctx, "d1", mcpReq("t1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Takeover("d1")
+	m.Release("d1")
+	cur, err := m.Acquire(ctx, "d1", mcpReq("t1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old.Release()
+	if !m.State("d1").Active {
+		t.Fatal("releasing the stale lease ended the new one")
+	}
+	if err := old.Check(); code(err) != lease.CodePreempted {
+		t.Fatalf("stale lease Check = %v", err)
+	}
+	if err := cur.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := m.Acquire(ctx, "d1", runReq("r1", "t1", lease.PriorityRun)); code(err) != lease.CodeBusy {
+		t.Fatalf("a run while the agent is inside a call: %v", err)
+	}
+}
+
+func TestWaitingAgentLeavesOnOwnerAction(t *testing.T) {
+	ctx := context.Background()
+	for _, tt := range []struct {
+		name  string
+		owner func(m *lease.Manager)
+		want  string
+	}{
+		{"takeover", func(m *lease.Manager) { m.Takeover("d1") }, lease.CodeBusy},
+		{"pause", func(m *lease.Manager) { m.Pause("d1") }, lease.CodePaused},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			m, _, _ := newManager(t, nil)
+			if _, err := m.Acquire(ctx, "d1", runReq("r1", "", lease.PriorityRun)); err != nil {
+				t.Fatal(err)
+			}
+			got := make(chan error, 1)
+			go func() {
+				req := mcpReq("t1")
+				req.Wait = time.Hour
+				_, err := m.Acquire(ctx, "d1", req)
+				got <- err
+			}()
+			for len(m.State("d1").Queue) == 0 {
+				time.Sleep(time.Millisecond)
+			}
+			tt.owner(m)
+			select {
+			case err := <-got:
+				if code(err) != tt.want {
+					t.Fatalf("Acquire = %v, want %s", err, tt.want)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the agent kept waiting")
+			}
+		})
+	}
+}
+
+func TestRevokeFreesStickyLease(t *testing.T) {
+	ctx := context.Background()
+	m, _, _ := newManager(t, nil)
+	l, err := m.Acquire(ctx, "d1", mcpReq("t1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Revoke("t1")
+	if m.State("d1").Holder == nil {
+		t.Fatal("revoke dropped a lease inside a call")
+	}
+	l.Release()
+	m.Revoke("t1")
+	if h := m.State("d1").Holder; h != nil {
+		t.Fatalf("revoked token still holds the device: %+v", h)
+	}
+}

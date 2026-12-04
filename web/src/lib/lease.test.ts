@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { AgentControl, LeaseHolder } from "@/api/types"
-import { queueView } from "./lease"
+import { leasePoll, leasePollMs, queueView } from "./lease"
 
 const agent: LeaseHolder = { kind: "mcp", id: "t1", name: "Claude via MCP", priority: 50 }
 const run: LeaseHolder = { kind: "run", id: "r_1", name: "Greenleaf: activate promos · owner", priority: 40 }
@@ -53,5 +53,18 @@ describe("queueView", () => {
   test("lists the waiting executors in order", () => {
     const v = queueView(control("running", { holder: agent, active: true, queue: [{ ...run, since }] }))
     expect(v.waiting).toEqual([{ key: "run:r_1", who: run.name, kind: "Script" }])
+  })
+})
+
+describe("leasePoll", () => {
+  const cases: [string, AgentControl | undefined, number | false][] = [
+    ["not loaded", undefined, false],
+    ["free", control("running", {}), false],
+    ["an agent holds it", control("running", { holder: agent }), leasePollMs],
+    ["the owner holds it", control("running", { holder: owner, active: true }), false],
+    ["a run waits", control("paused", { queue: [{ ...run, since }] }), leasePollMs],
+  ]
+  test.each(cases)("%s", (_, c, want) => {
+    expect(leasePoll(c)).toBe(want)
   })
 })

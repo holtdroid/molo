@@ -389,3 +389,39 @@ func waitFor(t *testing.T, ok func() bool) {
 		time.Sleep(5 * time.Millisecond)
 	}
 }
+
+func TestAtomicStepOutlivesInnerSteps(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, map[string]string{"atomic": `export const meta = { name: "Atomic", needs: ["input"] } as const satisfies Meta
+
+// Taps Promo inside one atomic step that wraps a plain inner step
+export async function run() {
+  await step({
+    why: "Tap Promo without interruption",
+    atomic: true,
+    done: async () => false,
+    act: async () => {
+      await step({ why: "Nothing to do first", act: async () => {} })
+      await device.do([{ tap: "text~=Promo" }])
+    },
+    verify: async () => true,
+  })
+  return {}
+}
+`})
+	e.device.gate = make(chan struct{})
+	run, err := e.runner.Start(ctx, runs.StartInput{Slug: "atomic", Caps: []string{"input"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return e.device.blockedNow() == 1 })
+	atomic := e.leases.State("d1").Atomic
+	close(e.device.gate)
+	run, _ = e.runner.Wait(ctx, run.ID, 30*time.Second)
+	if !atomic || run.Status != runs.StatusOK {
+		t.Fatalf("atomic %v after the inner step, run %+v", atomic, run)
+	}
+	if e.leases.State("d1").Atomic {
+		t.Fatal("atomic outlived its step")
+	}
+}

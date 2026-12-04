@@ -263,6 +263,7 @@ func (s *Server) limiter(c caller) *limits {
 }
 
 func (s *Server) forget(token string) {
+	s.opts.Leases.Revoke(token)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.limits, token)
