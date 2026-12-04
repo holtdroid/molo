@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"maps"
 	"net/http"
 
 	"github.com/danielgtaylor/huma/v2"
@@ -51,7 +52,7 @@ func (s *Server) registerHome(api huma.API) {
 			if err != nil {
 				return nil, err
 			}
-			s.labelTasks(ctx, st.Tasks)
+			labelTasks(st.Tasks, s.appLabels(ctx))
 			return &homeStateOutput{st}, nil
 		})
 
@@ -63,9 +64,17 @@ func (s *Server) registerHome(api huma.API) {
 		func(ctx context.Context, in *deviceID) (*homeViewOutput, error) {
 			var st home.LauncherState
 			var launchable []string
+			deviceLabels := map[string]string{}
 			err := s.withRunningAgent(ctx, in.ID, func(a *contract.AgentClient) (err error) {
 				if st, err = home.ReadState(ctx, a); err != nil {
 					return err
+				}
+				if list, err := home.DeviceApps(ctx, a); err == nil {
+					for _, app := range list {
+						launchable = append(launchable, app.Package)
+						deviceLabels[app.Package] = app.Label
+					}
+					return nil
 				}
 				launchable, err = home.Launchables(ctx, a)
 				return err
@@ -87,7 +96,11 @@ func (s *Server) registerHome(api huma.API) {
 				}
 			}
 			labels := s.appLabels(ctx)
-			s.labelTasks(ctx, st.Tasks)
+			if labels == nil {
+				labels = map[string]string{}
+			}
+			maps.Copy(labels, deviceLabels)
+			labelTasks(st.Tasks, labels)
 			return &homeViewOutput{LauncherView{State: st, Groups: home.Groups(l, launchable, labels), Layout: l}}, nil
 		})
 
@@ -179,11 +192,7 @@ func (s *Server) appLabels(ctx context.Context) map[string]string {
 	return labels
 }
 
-func (s *Server) labelTasks(ctx context.Context, tasks []home.LauncherTask) {
-	if len(tasks) == 0 {
-		return
-	}
-	labels := s.appLabels(ctx)
+func labelTasks(tasks []home.LauncherTask, labels map[string]string) {
 	for i := range tasks {
 		tasks[i].Label = labels[tasks[i].Package]
 		if tasks[i].Label == "" {

@@ -213,7 +213,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		}
 	}
 	board := widgets.NewStore(st, d, opts.Now)
-	board.AppIcons = &apps.Icons{Devices: dev, DB: d, TempDir: cfg.UploadDir(), Now: opts.Now, Logger: opts.Logger}
+	board.AppIcons = &apps.Icons{Devices: dev, DB: d, TempDir: cfg.UploadDir(), Now: opts.Now, Logger: opts.Logger, Rendered: home.DeviceIcon}
 	pushKey, err := owner.DeriveKey(key, "molo-push-vapid")
 	if err != nil {
 		return nil, err

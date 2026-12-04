@@ -207,3 +207,28 @@ func TestIcons(t *testing.T) {
 		t.Fatalf("bad package: %v", err)
 	}
 }
+
+func TestIconsRendered(t *testing.T) {
+	d, err := db.OpenMemory(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer d.Close()
+	asked := ""
+	icons := &Icons{
+		Devices: iconDevices{url: "http://agent.example.dev", list: []devices.Device{{ID: "d1", State: devices.StateRunning}}},
+		DB:      d, TempDir: t.TempDir(),
+		Rendered: func(_ context.Context, _ Runner, pkg string) ([]byte, string, error) {
+			asked = pkg
+			return []byte("\x89PNG drawn"), "Clock", nil
+		},
+	}
+	ctx := context.Background()
+	png, err := icons.AppIcon(ctx, "com.android.deskclock")
+	if err != nil || string(png) != "\x89PNG drawn" || asked != "com.android.deskclock" {
+		t.Fatalf("rendered icon = %q, %v, asked %q", png, err, asked)
+	}
+	if labels, err := icons.Labels(ctx); err != nil || labels["com.android.deskclock"] != "Clock" {
+		t.Fatalf("labels = %v, %v", labels, err)
+	}
+}

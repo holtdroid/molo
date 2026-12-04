@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    package="molo.home" android:versionCode="2" android:versionName="2">
+    package="molo.home" android:versionCode="3" android:versionName="3">
     <uses-sdk android:minSdkVersion="29" android:targetSdkVersion="29" />
-    <application android:label="Molo Home" android:hasCode="false" android:allowBackup="false"
+    <application android:label="Molo Home" android:allowBackup="false"
         android:icon="@drawable/mark" android:theme="@style/Home">
         <activity android:name="android.app.Activity" android:exported="true"
             android:launchMode="singleTask" android:stateNotNeeded="true" android:clearTaskOnLaunch="true"
@@ -14,5 +14,6 @@
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
+        <receiver android:name="molo.home.Apps" android:exported="true" android:permission="android.permission.DUMP" />
     </application>
 </manifest>

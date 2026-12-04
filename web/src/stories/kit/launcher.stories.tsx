@@ -24,7 +24,7 @@ const tasks: LauncherTask[] = [
   { id: 27, package: "com.android.settings", label: "Settings" },
 ]
 const noop = () => {}
-const handlers = { onOpen: noop, onCloseTask: noop, onMove: noop, onUninstall: noop, onHide: noop }
+const handlers = { onOpen: noop, onCloseTask: noop, onMove: noop, onUninstall: noop }
 
 const frame = (node: React.ReactNode) => (
   <div className="relative h-[640px] w-[360px] overflow-hidden rounded-2xl border border-border">{node}</div>

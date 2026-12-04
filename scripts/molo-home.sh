@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
-# Builds android/molo-home into internal/home/molo-home.apk: aapt2 only (no code),
+# Builds android/molo-home into internal/home/molo-home.apk: aapt2, javac and d8,
 # a v1 signature from a throwaway key made with openssl. Needs ANDROID_HOME with
-# build-tools and a platform, openssl and python3.
+# build-tools and a platform, a JDK 17+, openssl and python3.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
 src="$root/android/molo-home"
 out="$root/internal/home/molo-home.apk"
 sdk="${ANDROID_HOME:-$HOME/Library/Android/sdk}"
-aapt2="$(ls -d "$sdk"/build-tools/*/aapt2 | sort -V | tail -1)"
+tools="$(ls -d "$sdk"/build-tools/* | sort -V | tail -1)"
+aapt2="$tools/aapt2"
 jar="$(ls -d "$sdk"/platforms/android-*/android.jar | sort -V | tail -1)"
 
 tmp="$(mktemp -d)"
@@ -16,6 +17,10 @@ trap 'rm -rf "$tmp"' EXIT
 
 "$aapt2" compile --dir "$src/res" -o "$tmp/res.zip"
 "$aapt2" link --manifest "$src/AndroidManifest.xml" -I "$jar" -o "$tmp/unsigned.apk" "$tmp/res.zip"
+mkdir "$tmp/classes"
+javac --release 11 -cp "$jar" -d "$tmp/classes" $(find "$src/src" -name '*.java')
+"$tools/d8" --release --min-api 29 --lib "$jar" --output "$tmp" $(find "$tmp/classes" -name '*.class')
+(cd "$tmp" && zip -q -X unsigned.apk classes.dex)
 
 openssl req -x509 -newkey rsa:2048 -nodes -days 10000 -subj "/CN=Molo Home" \
   -keyout "$tmp/key.pem" -out "$tmp/cert.pem" 2>/dev/null

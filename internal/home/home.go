@@ -1,4 +1,5 @@
-// Package home is Molo Home: a stub HOME app that only shows the Molo mark,
+// Package home is Molo Home: a stub HOME app that shows the Molo mark and
+// answers the server with the apps, their labels and icons,
 // installed on every device by the server, and the home screen the panel
 // draws over the stream while the stub is in front: the device's launchable
 // apps in the owner's sections, and the tasks that run.
@@ -21,7 +22,7 @@ import (
 // scripts/molo-home.sh builds molo-home.apk from it.
 const (
 	Package     = "molo.home"
-	VersionCode = 2
+	VersionCode = 3
 	homeRole    = "android.app.role.HOME"
 )
 

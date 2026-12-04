@@ -2,7 +2,6 @@ import {
   ArrowDownIcon,
   ArrowUpIcon,
   EllipsisIcon,
-  EyeIcon,
   FolderInputIcon,
   PlayIcon,
   PlusIcon,
@@ -202,7 +201,6 @@ export type LauncherHomeProps = {
   onCloseTask: (task: LauncherTask) => void
   onMove: (pkg: string, section: string | null) => void
   onUninstall: (app: LauncherApp) => void
-  onHide: () => void
 }
 
 export function LauncherHome({
@@ -216,7 +214,6 @@ export function LauncherHome({
   onCloseTask,
   onMove,
   onUninstall,
-  onHide,
 }: LauncherHomeProps) {
   const [query, setQuery] = useState("")
   const searchId = useId()
@@ -244,16 +241,6 @@ export function LauncherHome({
             className="h-full min-w-0 flex-1 bg-transparent text-[14px] outline-none placeholder:text-muted-foreground"
           />
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-11 flex-none rounded-xl"
-          aria-label="Show the device screen"
-          title="Show the device screen"
-          onClick={onHide}
-        >
-          <EyeIcon className="size-5" {...icon} />
-        </Button>
       </div>
       <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2.5 pb-4">
         {tasks.length > 0 && !query && (

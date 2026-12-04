@@ -34,9 +34,9 @@ type IconDevices interface {
 	AgentURL(ctx context.Context, id string) (string, error)
 }
 
-// Icons finds an app's launcher icon on a running device (pm path, then the
-// build over ADB sync and holtdroid's apk parser) and caches the PNG in
-// sqlite; sleeping devices are never woken for it.
+// Icons finds an app's launcher icon on a running device (Rendered first,
+// then pm path, the build over ADB sync and holtdroid's apk parser) and
+// caches the PNG in sqlite; sleeping devices are never woken for it.
 type Icons struct {
 	Devices IconDevices
 	DB      *db.DB
@@ -45,6 +45,9 @@ type Icons struct {
 	Now     func() time.Time
 	Logger  *slog.Logger
 	Limit   int64
+	// Rendered asks the device itself for the icon and label; nil or an
+	// error falls back to the build.
+	Rendered func(ctx context.Context, r Runner, pkg string) ([]byte, string, error)
 
 	group  singleflight.Group
 	mu     sync.Mutex
@@ -164,7 +167,13 @@ func (i *Icons) fromDevice(ctx context.Context, id, pkg string) ([]byte, string,
 	if err != nil {
 		return nil, "", err
 	}
-	path, err := PathOf(ctx, contract.NewAgentClient(agentURL, i.HTTP), pkg)
+	agent := contract.NewAgentClient(agentURL, i.HTTP)
+	if i.Rendered != nil {
+		if png, label, err := i.Rendered(ctx, agent, pkg); err == nil {
+			return png, label, nil
+		}
+	}
+	path, err := PathOf(ctx, agent, pkg)
 	if err != nil {
 		return nil, "", err
 	}

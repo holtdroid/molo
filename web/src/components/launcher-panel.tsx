@@ -1,4 +1,3 @@
-import { useState } from "react"
 import { toast } from "sonner"
 import { api } from "@/api"
 import { useLauncher, useLauncherAction, useLauncherState, usePutLauncherLayout } from "@/api/queries"
@@ -13,16 +12,10 @@ const failed = (e: unknown) => toast.error(errorMessage(e))
 export function LauncherLayer({ device, live }: { device: Device; live: boolean }) {
   const state = useLauncherState(device.id, live)
   const home = live && state.data?.home === true
-  const [hidden, setHidden] = useState(false)
-  const [wasHome, setWasHome] = useState(false)
-  if (home !== wasHome) {
-    setWasHome(home)
-    if (!home) setHidden(false)
-  }
   const view = useLauncher(device.id, home)
   const action = useLauncherAction(device.id)
   const save = usePutLauncherLayout(device.id)
-  if (!home || hidden) return null
+  if (!home) return null
 
   return (
     <div className="absolute inset-0 z-10">
@@ -47,7 +40,6 @@ export function LauncherLayer({ device, live }: { device: Device; live: boolean 
             },
           })
         }
-        onHide={() => setHidden(true)}
       />
     </div>
   )
