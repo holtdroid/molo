@@ -213,7 +213,7 @@ func (h *host) call(method string, arg goja.Value) goja.Value {
 		d := min(max(time.Duration(p.MS)*time.Millisecond, 0), maxSleep)
 		select {
 		case <-h.ctx.Done():
-			panic(h.vm.NewGoError(errTimeout))
+			h.vm.Interrupt(errTimeout)
 		case <-time.After(d):
 		}
 		return goja.Undefined()
