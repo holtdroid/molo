@@ -26,6 +26,14 @@ type AgentNotificationMute struct {
 	MutedAt time.Time
 }
 
+type AppBlock struct {
+	DeviceID   string
+	Categories string
+	Blocked    string
+	Allowed    string
+	UpdatedAt  time.Time
+}
+
 type AppIcon struct {
 	Package   string
 	Png       []byte
@@ -73,13 +81,16 @@ type DeviceTraffic struct {
 }
 
 type McpToken struct {
-	ID         string
-	Name       string
-	Preset     string
-	Hash       []byte
-	Hint       string
-	CreatedAt  time.Time
-	LastUsedAt *time.Time
+	ID           string
+	Name         string
+	Preset       string
+	Hash         []byte
+	Hint         string
+	CreatedAt    time.Time
+	LastUsedAt   *time.Time
+	Capabilities string
+	Devices      string
+	ExpiresAt    *time.Time
 }
 
 type MoloIdentity struct {

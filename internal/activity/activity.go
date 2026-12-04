@@ -28,11 +28,12 @@ type Actor struct {
 type Type string
 
 const (
-	TypeCall    Type = "call"
-	TypeStep    Type = "step"
-	TypeControl Type = "control"
-	TypePower   Type = "power"
-	TypeLease   Type = "lease"
+	TypeCall     Type = "call"
+	TypeStep     Type = "step"
+	TypeControl  Type = "control"
+	TypePower    Type = "power"
+	TypeLease    Type = "lease"
+	TypeApproval Type = "approval"
 )
 
 type Status string
@@ -61,7 +62,7 @@ type Event struct {
 	At     time.Time `json:"at"`
 	Device string    `json:"device"`
 	Actor  Actor     `json:"actor"`
-	Type   Type      `json:"type" enum:"call,step,control,power,lease"`
+	Type   Type      `json:"type" enum:"call,step,control,power,lease,approval"`
 	Tool   string    `json:"tool,omitempty"`
 	Action string    `json:"action,omitempty"`
 	Task   string    `json:"task,omitempty"`
@@ -70,6 +71,9 @@ type Event struct {
 	Status Status    `json:"status" enum:"running,ok,failed,paused,stopped"`
 	Error  string    `json:"error,omitempty"`
 	MS     int64     `json:"ms,omitempty"`
+	// Approval is the owner confirmation an approval event is about; action
+	// is pending, approved, denied or expired.
+	Approval string `json:"approval,omitempty"`
 }
 
 type device struct {

@@ -51,6 +51,31 @@ describe("feedNotes", () => {
     ])
   })
 
+  test("shows confirmations and the owner's answer", () => {
+    expect(
+      feedNotes([
+        ev(1, { type: "approval", action: "pending", note: "Pay 4.99 €", approval: "ap_1", status: "running" }),
+        ev(2, {
+          type: "approval",
+          action: "denied",
+          note: "Pay 4.99 €",
+          approval: "ap_1",
+          actor: owner,
+          status: "failed",
+        }),
+      ]),
+    ).toEqual([
+      {
+        at: "10:15:02",
+        agent: agent.name,
+        device: "d1",
+        note: "Asks you to confirm: Pay 4.99 €",
+        action: "confirm ap_1",
+      },
+      { at: "10:15:02", agent: "owner", device: "d1", note: "You denied: Pay 4.99 €", action: "confirm ap_1" },
+    ])
+  })
+
   test("skips the owner's controls and lease changes", () => {
     expect(
       feedNotes([

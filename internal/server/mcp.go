@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -18,8 +19,27 @@ import (
 )
 
 type CreateTokenInput struct {
-	Name   string        `json:"name" minLength:"1" maxLength:"64"`
-	Preset tokens.Preset `json:"preset,omitempty" enum:"assistant,viewer" doc:"assistant: look and act; viewer: look only. Defaults to assistant"`
+	Name          string              `json:"name" minLength:"1" maxLength:"64"`
+	Preset        tokens.Preset       `json:"preset,omitempty" enum:"assistant,viewer,automation,custom" doc:"assistant: look and act; viewer: look only; automation: look, run scripts and notify, for cloud and cron agents, 90 days by default; custom: the capabilities given. Defaults to assistant, or custom when capabilities are given"`
+	Capabilities  []tokens.Capability `json:"capabilities,omitempty" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify" doc:"the token's own set instead of the preset's"`
+	Devices       []string            `json:"devices,omitempty" doc:"ids of the devices the token may use; empty is every device"`
+	ExpiresInDays *int                `json:"expiresInDays,omitempty" minimum:"0" maximum:"3650" doc:"0 never expires; empty takes the preset's default"`
+}
+
+type TokenAccessInput struct {
+	Capabilities []tokens.Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify" minItems:"1"`
+	Devices      []string            `json:"devices" doc:"ids of the devices the token may use; empty is every device"`
+}
+
+type PresetInfo struct {
+	Name          tokens.Preset       `json:"name" enum:"assistant,automation,viewer"`
+	Capabilities  []tokens.Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify"`
+	ExpiresInDays int                 `json:"expiresInDays" doc:"the default lifetime; 0 never expires"`
+}
+
+type TokenOptions struct {
+	Capabilities []tokens.Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify" doc:"every capability a token can hold"`
+	Presets      []PresetInfo        `json:"presets"`
 }
 
 type CreatedToken struct {
@@ -104,7 +124,12 @@ func (s *Server) registerMCP(api huma.API, mux *http.ServeMux) {
 			if _, err := s.recentSession(ctx); err != nil {
 				return nil, err
 			}
-			tok, secret, err := s.opts.Tokens.Create(ctx, in.Body.Name, in.Body.Preset)
+			if err := s.knownDevices(ctx, in.Body.Devices); err != nil {
+				return nil, err
+			}
+			tok, secret, err := s.opts.Tokens.CreateWith(ctx, tokens.CreateInput{
+				Name: in.Body.Name, Preset: in.Body.Preset, Capabilities: in.Body.Capabilities, Devices: in.Body.Devices, ExpiresInDays: in.Body.ExpiresInDays,
+			})
 			if errors.Is(err, tokens.ErrInvalid) {
 				return nil, huma.Error422UnprocessableEntity(err.Error())
 			}
@@ -113,6 +138,46 @@ func (s *Server) registerMCP(api huma.API, mux *http.ServeMux) {
 			}
 			s.opts.Logger.Info("mcp token created", "token", tok.ID, "preset", tok.Preset)
 			return &struct{ Body CreatedToken }{CreatedToken{tok, secret}}, nil
+		})
+
+	huma.Register(api, huma.Operation{OperationID: "mcpTokenOptions", Method: http.MethodGet, Path: "/api/v1/mcp/token-options", Tags: tags, Security: signedIn},
+		func(ctx context.Context, _ *struct{}) (*struct{ Body TokenOptions }, error) {
+			if _, err := s.session(ctx); err != nil {
+				return nil, err
+			}
+			out := TokenOptions{Capabilities: tokens.All()}
+			for _, p := range []tokens.Preset{tokens.PresetAssistant, tokens.PresetAutomation, tokens.PresetViewer} {
+				out.Presets = append(out.Presets, PresetInfo{Name: p, Capabilities: p.Capabilities(), ExpiresInDays: p.DefaultExpiry()})
+			}
+			return &struct{ Body TokenOptions }{out}, nil
+		})
+
+	huma.Register(api, huma.Operation{
+		OperationID: "setMcpTokenAccess", Method: http.MethodPut, Path: "/api/v1/mcp/tokens/{id}/access", Tags: tags, Security: signedIn,
+		Summary: "Change a token's capabilities and devices; needs a recent sign-in",
+	},
+		func(ctx context.Context, in *struct {
+			ID   string `path:"id"`
+			Body TokenAccessInput
+		},
+		) (*struct{ Body tokens.Token }, error) {
+			if _, err := s.recentSession(ctx); err != nil {
+				return nil, err
+			}
+			if err := s.knownDevices(ctx, in.Body.Devices); err != nil {
+				return nil, err
+			}
+			tok, err := s.opts.Tokens.SetAccess(ctx, in.ID, tokens.Access{Capabilities: in.Body.Capabilities, Devices: in.Body.Devices})
+			switch {
+			case errors.Is(err, tokens.ErrNotFound):
+				return nil, huma.Error404NotFound(err.Error())
+			case errors.Is(err, tokens.ErrInvalid):
+				return nil, huma.Error422UnprocessableEntity(err.Error())
+			case err != nil:
+				return nil, err
+			}
+			s.opts.Logger.Info("mcp token access changed", "token", tok.ID, "preset", tok.Preset, "devices", len(tok.Devices))
+			return &struct{ Body tokens.Token }{tok}, nil
 		})
 
 	huma.Register(api, huma.Operation{
@@ -270,4 +335,20 @@ func (s *Server) requireOwnDevice(api huma.API) func(huma.Context, func(huma.Con
 			_ = huma.WriteErr(api, ctx, http.StatusBadGateway, "the provider is unavailable")
 		}
 	}
+}
+
+func (s *Server) knownDevices(ctx context.Context, ids []string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	list, err := s.opts.Devices.List(ctx)
+	if err != nil {
+		return deviceError(err)
+	}
+	for _, id := range ids {
+		if !slices.ContainsFunc(list, func(d devices.Device) bool { return d.ID == id }) {
+			return huma.Error422UnprocessableEntity("no such device: " + id)
+		}
+	}
+	return nil
 }

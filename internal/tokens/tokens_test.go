@@ -3,6 +3,7 @@ package tokens_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -165,5 +166,97 @@ func TestRevokeAllAndHooks(t *testing.T) {
 				t.Fatalf("list = %d, hooked = %v, %v", len(list), hooked, err)
 			}
 		})
+	}
+}
+
+func TestCreateWithAccess(t *testing.T) {
+	never := 0
+	ten := 10
+	tests := []struct {
+		name    string
+		in      tokens.CreateInput
+		preset  tokens.Preset
+		caps    []tokens.Capability
+		devices []string
+		days    int
+		ok      bool
+	}{
+		{"automation", tokens.CreateInput{Name: "cron", Preset: tokens.PresetAutomation}, tokens.PresetAutomation, []tokens.Capability{tokens.CapScreen, tokens.CapStudioRead, tokens.CapSkillsRun, tokens.CapNotify}, []string{}, 90, true},
+		{"automation forever", tokens.CreateInput{Name: "cron", Preset: tokens.PresetAutomation, ExpiresInDays: &never}, tokens.PresetAutomation, nil, []string{}, 0, true},
+		{"custom", tokens.CreateInput{Name: "c", Capabilities: []tokens.Capability{tokens.CapNotify, tokens.CapScreen, tokens.CapScreen}, Devices: []string{"b", "a", "a"}, ExpiresInDays: &ten}, tokens.PresetCustom, []tokens.Capability{tokens.CapScreen, tokens.CapNotify}, []string{"a", "b"}, 10, true},
+		{"caps matching a preset", tokens.CreateInput{Name: "v", Capabilities: []tokens.Capability{tokens.CapStudioRead, tokens.CapScreen}}, tokens.PresetViewer, nil, []string{}, 0, true},
+		{"unknown capability", tokens.CreateInput{Name: "x", Capabilities: []tokens.Capability{"adb"}}, "", nil, nil, 0, false},
+		{"no capabilities", tokens.CreateInput{Name: "x", Capabilities: []tokens.Capability{}}, "", nil, nil, 0, false},
+		{"custom without caps", tokens.CreateInput{Name: "x", Preset: tokens.PresetCustom}, "", nil, nil, 0, false},
+		{"empty device", tokens.CreateInput{Name: "x", Devices: []string{" "}}, "", nil, nil, 0, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+			s := store(t, &now)
+			tok, _, err := s.CreateWith(context.Background(), tt.in)
+			if !tt.ok {
+				if !errors.Is(err, tokens.ErrInvalid) {
+					t.Fatalf("err = %v", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tok.Preset != tt.preset || !slices.Equal(tok.Devices, tt.devices) {
+				t.Fatalf("token = %+v", tok)
+			}
+			if tt.caps != nil && !slices.Equal(tok.Capabilities, tt.caps) {
+				t.Fatalf("caps = %v", tok.Capabilities)
+			}
+			switch {
+			case tt.days == 0 && tok.ExpiresAt != nil:
+				t.Fatalf("expires %v", tok.ExpiresAt)
+			case tt.days > 0 && (tok.ExpiresAt == nil || !tok.ExpiresAt.Equal(now.AddDate(0, 0, tt.days))):
+				t.Fatalf("expires %v, want %d days", tok.ExpiresAt, tt.days)
+			}
+			list, _ := s.List(context.Background())
+			if len(list) != 1 || list[0].Preset != tok.Preset || !slices.Equal(list[0].Capabilities, tok.Capabilities) {
+				t.Fatalf("stored = %+v", list)
+			}
+		})
+	}
+}
+
+func TestSetAccessAndExpiry(t *testing.T) {
+	ctx := context.Background()
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	s := store(t, &now)
+	tok, secret, err := s.CreateWith(ctx, tokens.CreateInput{Name: "cron", Preset: tokens.PresetAutomation})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !tok.AllowsDevice("any") {
+		t.Fatal("an empty allowlist allows every device")
+	}
+	got, err := s.SetAccess(ctx, tok.ID, tokens.Access{Capabilities: []tokens.Capability{tokens.CapScreen}, Devices: []string{"d1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Preset != tokens.PresetCustom || got.Can(tokens.CapSkillsRun) || !got.AllowsDevice("d1") || got.AllowsDevice("d2") {
+		t.Fatalf("token = %+v", got)
+	}
+	auth, err := s.Authenticate(ctx, secret)
+	if err != nil || !slices.Equal(auth.Capabilities, []tokens.Capability{tokens.CapScreen}) || !slices.Equal(auth.Devices, []string{"d1"}) {
+		t.Fatalf("auth = %+v, %v", auth, err)
+	}
+	if got, _ := s.SetAccess(ctx, tok.ID, tokens.Access{Capabilities: tokens.PresetAssistant.Capabilities()}); got.Preset != tokens.PresetAssistant || len(got.Devices) != 0 {
+		t.Fatalf("back to a preset: %+v", got)
+	}
+	if _, err := s.SetAccess(ctx, "nope", tokens.Access{Capabilities: []tokens.Capability{tokens.CapScreen}}); !errors.Is(err, tokens.ErrNotFound) {
+		t.Fatalf("unknown token: %v", err)
+	}
+	if _, err := s.SetAccess(ctx, tok.ID, tokens.Access{}); !errors.Is(err, tokens.ErrInvalid) {
+		t.Fatalf("no caps: %v", err)
+	}
+	now = now.AddDate(0, 0, 90)
+	if _, err := s.Authenticate(ctx, secret); !errors.Is(err, tokens.ErrUnauthorized) {
+		t.Fatalf("expired token: %v", err)
 	}
 }

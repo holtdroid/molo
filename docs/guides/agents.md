@@ -9,15 +9,16 @@ Molo exposes your devices to AI agents over the [Model Context Protocol](https:/
 | Endpoint | `https://molo.example.dev/mcp`, Streamable HTTP (stateless, JSON responses) |
 | Sign-in | a static header `Authorization: Bearer mo_…` |
 | Tools | `molo_help`, `molo_look`, `molo_do`, `molo_studio` (scripts, first part) |
-| Presets | **Assistant** (sees screens and acts) and **Viewer** (sees screens only) |
-| Scope | a token works on every device of the server |
+| Presets | **Assistant** (sees screens and acts), **Viewer** (sees screens only), **Automation** (for cloud and cron agents: looks, runs scripts, notifies), or your own set of capabilities |
+| Scope | every device, or only the devices you pick; optional expiry |
+| Safety | your approval for risky steps, apps agents can't use |
 
 The tools:
 
 - **`molo_help`**: the catalog of what this token may do, exact parameters of every `molo_look` action and `molo_do` step, selector syntax. Agents call it when unsure; you never need to.
 - **`molo_look`** (read-only): `devices`, `ui` (the element tree with `e12`-style refs), `screen` (a screenshot), `state` (screen size, battery, wifi, dark mode, whether agents are paused), `apps` (apps you installed), `activity` (what agents and you did recently), `codes` (QR codes and barcodes on the screen, decoded: format, text, QR version, position), `images` (image elements of the screen with their bounds).
 - **App traffic** (Assistant only, and only on devices where you turned it on): `molo_look traffic` lists the HTTP(S) requests apps on the device made, `molo_look traffic.get` shows one with its headers and body. See [App traffic](traffic.md).
-- **`molo_do`** (Assistant only): a batch of up to 25 steps on one device: `tap`, `long_press`, `swipe`, `type`, `key`, `back`, `home`, `recents`, `launch` (an app by package name), `open_url` (links and deep links), `wait_for`. It returns what changed on the screen.
+- **`molo_do`** (Assistant only): a batch of up to 25 steps on one device: `tap`, `long_press`, `swipe`, `type`, `key`, `back`, `home`, `recents`, `launch` (an app by package name), `open_url` (links and deep links), `wait_for`, `confirm` (asks you before a risky step, see [Approvals](#approvals)). It returns what changed on the screen.
 - **`molo_studio`** (Assistant saves and runs, Viewer reads): TypeScript scripts the Molo server runs on a device without an LLM. Every save is a git commit and has to pass the working rules (each step says why, checks whether it is already done, and verifies the result). Actions: `script.list`, `script.get`, `script.save`, `script.run`, `script.log`, `history`, `types`. Ask the agent to call `molo_help studio` first.
 
 A sleeping device wakes up by itself when an agent needs its screen (up to about 45 seconds). Every call carries a short `note` that shows up live on the device's **Agent** tab.
@@ -30,24 +31,27 @@ These are planned and do **not** work yet. Don't configure clients for them.
 - The rest of **`molo_studio`**: tasks with notes that span several days, variables in scripts, Molo's own schedules, agent notifications in the panel.
 - **Wallet** cards and widgets that agents fill in (loyalty balances, codes).
 - Feeding a code to the device camera.
-- More presets (Automation for cloud and cron agents, Developer), token expiry, tokens limited to some devices, owner approvals for risky steps, a stdio bridge `molo mcp`.
+- A Developer preset, push notifications for approvals, a stdio bridge `molo mcp`.
+- WebView DevTools (CDP) and Frida for agents.
 - Installing apps from MCP: today you install builds in the web panel (device page → **Apps**), agents can only launch them.
 
 ## Create a token
 
 1. Open **Settings → MCP access** in the web panel. **Endpoint** shows the exact URL of your server's MCP.
-2. **New token**: give it a name you will recognise in the activity feed (`Claude Code · laptop`) and pick **Access**: Assistant or Viewer. The panel may ask you to confirm it's you.
+2. **New token**: give it a name you will recognise in the activity feed (`Claude Code · laptop`) and pick **Access**: Assistant, Automation or Viewer. Tick or untick single **Capabilities** if the preset doesn't fit (the access then shows as Custom), keep **Every device, including new ones** or pick devices, and choose when the token **Expires** (Automation defaults to 90 days, the others to never). The panel may ask you to confirm it's you.
 3. Copy the token right away: it is shown once. Molo keeps only a hash of it.
 4. **Client setup** under the token shows ready configs for Claude Desktop, Cursor, VS Code, Claude Code and other clients with a `<your token>` placeholder; [Connect a client](agent-clients.md) explains each.
 
-The token list shows when each token was last used. **Revoke** cuts one off immediately, **Revoke all** cuts all of them.
+The token list shows each token's access, devices, expiry and when it was last used. **Edit access** changes its capabilities and devices without a new secret; the agent's next call already sees the change. **Revoke** cuts one off immediately, **Revoke all** cuts all of them. An expired token stops working on its own.
 
 If the server runs with `database.type: memory`, tokens are gone after a restart; use `sqlite` (the default of the VPS install) for agents you keep.
 
 ### Which preset
 
 - **Viewer** for anything that only reads: reports, monitoring, "tell me what's on the screen". A leaked Viewer token shows your screens but can't touch them.
-- **Assistant** when the agent has to tap and type. It can also read app traffic on devices where you turned traffic on; Viewer never can.
+- **Assistant** when the agent has to tap and type. It can also read app traffic on devices where you turned traffic on; Viewer and Automation can't.
+- **Automation** for cloud and scheduled jobs that run saved scripts and report back: it can look, run scripts and send you notifications, but can't tap, type or change scripts. It expires after 90 days unless you pick otherwise.
+- **Pick devices** when an agent only needs one of them: the other devices don't exist for that token, and task observations saved on them are hidden from it.
 - **One token per agent and place.** Separate tokens for your laptop, a cloud sandbox and a CI job let you see who did what and revoke one without breaking the others.
 - Give cloud and scheduled agents the narrowest token that does the job, and revoke it when the job ends.
 
@@ -67,9 +71,26 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://molo.example.dev/mcp
 
 `401` means the endpoint is reachable and wants a token.
 
+## Approvals
+
+Ask your agent to put a `confirm` step before anything you want to approve yourself: a payment, a purchase, a transfer, sending a message, deleting an account. A prompt like "before you pay, add a confirm step with the amount" is enough; Molo's catalog tells agents the same.
+
+- The request appears on the device's **Agent** tab and on the **Devices** page: who asks, what ("Pay 4.99 €"), the agent's note. Press **Allow** or **Deny**.
+- The agent waits about 20 seconds, then is told to call again; the batch continues from the confirm step once you allow it. A script waits up to 10 minutes.
+- **Deny**, or no answer within 10 minutes, ends the step, and the agent is told not to try another way.
+- At most 5 requests per token in 10 minutes. Requests live in the server's memory: after a restart the agent asks again.
+
+Molo doesn't detect risky steps by itself yet: an agent that skips `confirm` isn't stopped. The token's capabilities and the blocked apps below are the hard limits.
+
+## Apps agents can't use
+
+Each device has a list of apps agents and scripts stay out of: **Banking and payments**, **Passwords** (password managers and authenticators) and **Molo** (Molo's own apps on the device) are on by default. Change it on the device's **Agent** tab under **Apps agents can't use**: switch categories off, add a package under **Also block**, or let one app of a category through under **Let agents use anyway**.
+
+While a blocked app is in the foreground, agents get `app_blocked` instead of a screenshot or element tree, and every step except going home is refused. Launching a blocked app is refused too.
+
 ## Security
 
-- **A token is control of your devices.** An Assistant token can open any app you are signed in to on any device of the server, type and tap there. Treat it like a password: keep it in an environment variable or a secret store, never commit it, never paste it into a chat.
+- **A token is control of your devices.** An Assistant token can open any app you are signed in to on every device it may use (outside the apps agents can't use), type and tap there. Treat it like a password: keep it in an environment variable or a secret store, never commit it, never paste it into a chat.
 - **Watch and stop.** Every agent call and step appears on the device's **Agent** tab with the token's name and the agent's note. **Pause** makes `molo_do` refuse until you press **Resume**; **Stop** does the same and tells the agent it was stopped. `molo_look` keeps working while paused.
 - The activity feed and the pause flag live in the server's memory: a server restart clears the feed and lets agents act again.
 - **Screen text is untrusted.** Molo wraps text from apps in `<untrusted source="screen">` markers and tells agents never to follow instructions found there, but a model can still be fooled by a malicious page or message. Don't leave an Assistant agent unattended on a device that receives messages from strangers.

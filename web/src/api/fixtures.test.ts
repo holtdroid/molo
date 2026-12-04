@@ -59,9 +59,30 @@ describe("createFixtureApi", () => {
   test("revoking all tokens clears the review", async () => {
     const api = createFixtureApi("tokens-review")
     expect((await api.me()).tokensReview).toBeString()
-    expect(await api.revokeAllMcpTokens()).toBe(2)
+    expect(await api.revokeAllMcpTokens()).toBe(3)
     expect(await api.mcpTokens()).toEqual([])
     expect((await api.me()).tokensReview).toBeUndefined()
+  })
+
+  test("tokens take capabilities, devices and an expiry; approvals and block lists", async () => {
+    const api = createFixtureApi("default")
+    const { token } = await api.createMcpToken({ name: "cron", preset: "automation" })
+    expect(token.preset).toBe("automation")
+    expect(token.expiresAt).toBeString()
+    const custom = await api.setMcpTokenAccess(token.id, { capabilities: ["screen"], devices: ["pixel-ish"] })
+    expect(custom.preset).toBe("custom")
+    const [approval] = await api.approvals()
+    expect(approval?.status).toBe("pending")
+    await api.decideApproval(approval!.id, false)
+    expect(await api.approvals()).toEqual([])
+    expect(api.decideApproval(approval!.id, true)).rejects.toThrow()
+    const blocks = await api.setAppBlocks("pixel-ish", {
+      categories: ["banking"],
+      blocked: ["com.example.shop"],
+      allowed: [],
+    })
+    expect((await api.appBlocks("pixel-ish")).blocked).toEqual(blocks.blocked)
+    expect(api.setAppBlocks("pixel-ish", { categories: [], blocked: ["bad name"], allowed: [] })).rejects.toThrow()
   })
 
   test("first run starts empty, creates a device and runs out of slots", async () => {

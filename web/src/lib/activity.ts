@@ -19,9 +19,26 @@ function action(e: ActivityEvent): string {
   return parts.join(" ")
 }
 
+const approvalNote: Record<string, string> = {
+  pending: "Asks you to confirm",
+  approved: "You approved",
+  denied: "You denied",
+  expired: "Nobody answered",
+}
+
 export function feedNotes(events: ActivityEvent[]): AgentNote[] {
   const out: AgentNote[] = []
   for (const e of events) {
+    if (e.type === "approval") {
+      out.push({
+        at: time(e.at),
+        agent: e.actor.name,
+        device: e.device,
+        note: `${approvalNote[e.action ?? ""] ?? "Confirmation"}: ${e.note ?? ""}`,
+        action: `confirm ${e.approval ?? ""}`.trim(),
+      })
+      continue
+    }
     if (e.actor.kind !== "agent" && e.actor.kind !== "script") continue
     if (e.type !== "call" && e.type !== "step") continue
     if (e.type === "step" && e.status === "running") continue

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -61,7 +62,7 @@ func (s *Server) task(ctx context.Context, c caller, action, kind string, in Tas
 			"hint": "pass task: \"" + task.ID + "\" to molo_do (banner) and molo_look with keep: \"<label>\" to save observations",
 		}), nil
 	case "task.get":
-		return s.taskGet(ctx, in.ID)
+		return s.taskGet(ctx, c, in.ID)
 	case "task.update":
 		var up tasks.UpdateInput
 		if in.Title != "" {
@@ -129,6 +130,9 @@ func (s *Server) task(ctx context.Context, c caller, action, kind string, in Tas
 		}
 		if in.Observation != "" {
 			o, err := t.Observation(ctx, task.ID, in.Observation)
+			if err == nil && !c.token.AllowsDevice(o.Device) {
+				err = hiddenObservation(in.Observation)
+			}
 			if err != nil {
 				return nil, err
 			}
@@ -144,12 +148,18 @@ func (s *Server) task(ctx context.Context, c caller, action, kind string, in Tas
 		if err != nil {
 			return nil, err
 		}
+		list = allowedObservations(c, list)
 		return s.jsonResult(false, map[string]any{"observations": list, "hint": "read one with task.observations {id, observation}; diff two with task.compare {id, a, b}"}), nil
 	case "task.compare":
 		if in.A == "" || in.B == "" {
 			return nil, errors.New("task.compare takes a and b: observation ids or labels")
 		}
 		cmp, err := t.Compare(ctx, in.ID, in.A, in.B)
+		if err == nil && !c.token.AllowsDevice(cmp.A.Device) {
+			err = hiddenObservation(in.A)
+		} else if err == nil && !c.token.AllowsDevice(cmp.B.Device) {
+			err = hiddenObservation(in.B)
+		}
 		if err != nil {
 			return nil, err
 		}
@@ -158,7 +168,17 @@ func (s *Server) task(ctx context.Context, c caller, action, kind string, in Tas
 	return nil, fmt.Errorf("unknown molo_studio action %q", action)
 }
 
-func (s *Server) taskGet(ctx context.Context, id string) (*sdk.CallToolResult, error) {
+func hiddenObservation(ref string) error {
+	return fmt.Errorf("%w: the task has no observation %q", tasks.ErrNotFound, ref)
+}
+
+// allowedObservations leaves out what was seen on devices the token may not
+// use.
+func allowedObservations(c caller, list []tasks.Observation) []tasks.Observation {
+	return slices.DeleteFunc(list, func(o tasks.Observation) bool { return o.Device != "" && !c.token.AllowsDevice(o.Device) })
+}
+
+func (s *Server) taskGet(ctx context.Context, c caller, id string) (*sdk.CallToolResult, error) {
 	t := s.opts.Tasks
 	task, err := t.Get(ctx, id)
 	if err != nil {
@@ -174,9 +194,13 @@ func (s *Server) taskGet(ctx context.Context, id string) (*sdk.CallToolResult, e
 			shown = append(shown, n)
 		}
 	}
-	obs, err := t.Observations(ctx, tasks.ObservationsInput{Task: task.ID, Limit: taskObsShown})
+	obs, err := t.Observations(ctx, tasks.ObservationsInput{Task: task.ID})
 	if err != nil {
 		return nil, err
+	}
+	obs = allowedObservations(c, obs)
+	if len(obs) > taskObsShown {
+		obs = obs[:taskObsShown]
 	}
 	out := map[string]any{"task": task, "notes": shown, "observations": obs}
 	if len(shown) < len(notes) {

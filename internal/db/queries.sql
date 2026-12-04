@@ -85,7 +85,13 @@ SELECT * FROM reminder_milestones ORDER BY at, variant;
 DELETE FROM reminder_milestones WHERE variant = ?;
 
 -- name: CreateMCPToken :exec
-INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at) VALUES (?, ?, ?, ?, ?, ?);
+INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at, capabilities, devices, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetMCPToken :one
+SELECT * FROM mcp_tokens WHERE id = ?;
+
+-- name: UpdateMCPTokenAccess :execrows
+UPDATE mcp_tokens SET preset = ?, capabilities = ?, devices = ? WHERE id = ?;
 
 -- name: ListMCPTokens :many
 SELECT * FROM mcp_tokens ORDER BY created_at, id;
@@ -372,3 +378,12 @@ ON CONFLICT (device_id) DO UPDATE SET mode = excluded.mode;
 
 -- name: DeleteDeviceTraffic :exec
 DELETE FROM device_traffic WHERE device_id = ?;
+-- name: GetAppBlocks :one
+SELECT * FROM app_blocks WHERE device_id = ?;
+
+-- name: PutAppBlocks :exec
+INSERT INTO app_blocks (device_id, categories, blocked, allowed, updated_at) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (device_id) DO UPDATE SET categories = excluded.categories, blocked = excluded.blocked, allowed = excluded.allowed, updated_at = excluded.updated_at;
+
+-- name: DeleteAppBlocks :exec
+DELETE FROM app_blocks WHERE device_id = ?;

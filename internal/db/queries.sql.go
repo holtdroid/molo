@@ -217,16 +217,19 @@ func (q *Queries) CreateAgentNotification(ctx context.Context, arg CreateAgentNo
 }
 
 const createMCPToken = `-- name: CreateMCPToken :exec
-INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at) VALUES (?, ?, ?, ?, ?, ?)
+INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at, capabilities, devices, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateMCPTokenParams struct {
-	ID        string
-	Name      string
-	Preset    string
-	Hash      []byte
-	Hint      string
-	CreatedAt time.Time
+	ID           string
+	Name         string
+	Preset       string
+	Hash         []byte
+	Hint         string
+	CreatedAt    time.Time
+	Capabilities string
+	Devices      string
+	ExpiresAt    *time.Time
 }
 
 func (q *Queries) CreateMCPToken(ctx context.Context, arg CreateMCPTokenParams) error {
@@ -237,6 +240,9 @@ func (q *Queries) CreateMCPToken(ctx context.Context, arg CreateMCPTokenParams) 
 		arg.Hash,
 		arg.Hint,
 		arg.CreatedAt,
+		arg.Capabilities,
+		arg.Devices,
+		arg.ExpiresAt,
 	)
 	return err
 }
@@ -464,6 +470,15 @@ func (q *Queries) DeleteAllAgentNotifications(ctx context.Context) (int64, error
 		return 0, err
 	}
 	return result.RowsAffected()
+}
+
+const deleteAppBlocks = `-- name: DeleteAppBlocks :exec
+DELETE FROM app_blocks WHERE device_id = ?
+`
+
+func (q *Queries) DeleteAppBlocks(ctx context.Context, deviceID string) error {
+	_, err := q.db.ExecContext(ctx, deleteAppBlocks, deviceID)
+	return err
 }
 
 const deleteCounter = `-- name: DeleteCounter :exec
@@ -793,6 +808,23 @@ func (q *Queries) FulfillVariableRequest(ctx context.Context, arg FulfillVariabl
 	return err
 }
 
+const getAppBlocks = `-- name: GetAppBlocks :one
+SELECT device_id, categories, blocked, allowed, updated_at FROM app_blocks WHERE device_id = ?
+`
+
+func (q *Queries) GetAppBlocks(ctx context.Context, deviceID string) (AppBlock, error) {
+	row := q.db.QueryRowContext(ctx, getAppBlocks, deviceID)
+	var i AppBlock
+	err := row.Scan(
+		&i.DeviceID,
+		&i.Categories,
+		&i.Blocked,
+		&i.Allowed,
+		&i.UpdatedAt,
+	)
+	return i, err
+}
+
 const getAppIcon = `-- name: GetAppIcon :one
 SELECT png, fetched_at FROM app_icons WHERE package = ?
 `
@@ -825,8 +857,30 @@ func (q *Queries) GetIdentity(ctx context.Context) (MoloIdentity, error) {
 	return i, err
 }
 
+const getMCPToken = `-- name: GetMCPToken :one
+SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at FROM mcp_tokens WHERE id = ?
+`
+
+func (q *Queries) GetMCPToken(ctx context.Context, id string) (McpToken, error) {
+	row := q.db.QueryRowContext(ctx, getMCPToken, id)
+	var i McpToken
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.Preset,
+		&i.Hash,
+		&i.Hint,
+		&i.CreatedAt,
+		&i.LastUsedAt,
+		&i.Capabilities,
+		&i.Devices,
+		&i.ExpiresAt,
+	)
+	return i, err
+}
+
 const getMCPTokenByHash = `-- name: GetMCPTokenByHash :one
-SELECT id, name, preset, hash, hint, created_at, last_used_at FROM mcp_tokens WHERE hash = ?
+SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at FROM mcp_tokens WHERE hash = ?
 `
 
 func (q *Queries) GetMCPTokenByHash(ctx context.Context, hash []byte) (McpToken, error) {
@@ -840,6 +894,9 @@ func (q *Queries) GetMCPTokenByHash(ctx context.Context, hash []byte) (McpToken,
 		&i.Hint,
 		&i.CreatedAt,
 		&i.LastUsedAt,
+		&i.Capabilities,
+		&i.Devices,
+		&i.ExpiresAt,
 	)
 	return i, err
 }
@@ -1317,7 +1374,7 @@ func (q *Queries) ListDeviceTraffic(ctx context.Context) ([]DeviceTraffic, error
 }
 
 const listMCPTokens = `-- name: ListMCPTokens :many
-SELECT id, name, preset, hash, hint, created_at, last_used_at FROM mcp_tokens ORDER BY created_at, id
+SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at FROM mcp_tokens ORDER BY created_at, id
 `
 
 func (q *Queries) ListMCPTokens(ctx context.Context) ([]McpToken, error) {
@@ -1337,6 +1394,9 @@ func (q *Queries) ListMCPTokens(ctx context.Context) ([]McpToken, error) {
 			&i.Hint,
 			&i.CreatedAt,
 			&i.LastUsedAt,
+			&i.Capabilities,
+			&i.Devices,
+			&i.ExpiresAt,
 		); err != nil {
 			return nil, err
 		}
@@ -1840,6 +1900,30 @@ func (q *Queries) PurgeTaskNotes(ctx context.Context, deletedAt *time.Time) erro
 	return err
 }
 
+const putAppBlocks = `-- name: PutAppBlocks :exec
+INSERT INTO app_blocks (device_id, categories, blocked, allowed, updated_at) VALUES (?, ?, ?, ?, ?)
+ON CONFLICT (device_id) DO UPDATE SET categories = excluded.categories, blocked = excluded.blocked, allowed = excluded.allowed, updated_at = excluded.updated_at
+`
+
+type PutAppBlocksParams struct {
+	DeviceID   string
+	Categories string
+	Blocked    string
+	Allowed    string
+	UpdatedAt  time.Time
+}
+
+func (q *Queries) PutAppBlocks(ctx context.Context, arg PutAppBlocksParams) error {
+	_, err := q.db.ExecContext(ctx, putAppBlocks,
+		arg.DeviceID,
+		arg.Categories,
+		arg.Blocked,
+		arg.Allowed,
+		arg.UpdatedAt,
+	)
+	return err
+}
+
 const putAppIcon = `-- name: PutAppIcon :exec
 INSERT INTO app_icons (package, png, fetched_at) VALUES (?, ?, ?)
 ON CONFLICT (package) DO UPDATE SET png = excluded.png, fetched_at = excluded.fetched_at
@@ -2226,6 +2310,30 @@ DELETE FROM agent_notification_mutes WHERE sender = ?
 
 func (q *Queries) UnmuteAgentSender(ctx context.Context, sender string) (int64, error) {
 	result, err := q.db.ExecContext(ctx, unmuteAgentSender, sender)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const updateMCPTokenAccess = `-- name: UpdateMCPTokenAccess :execrows
+UPDATE mcp_tokens SET preset = ?, capabilities = ?, devices = ? WHERE id = ?
+`
+
+type UpdateMCPTokenAccessParams struct {
+	Preset       string
+	Capabilities string
+	Devices      string
+	ID           string
+}
+
+func (q *Queries) UpdateMCPTokenAccess(ctx context.Context, arg UpdateMCPTokenAccessParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, updateMCPTokenAccess,
+		arg.Preset,
+		arg.Capabilities,
+		arg.Devices,
+		arg.ID,
+	)
 	if err != nil {
 		return 0, err
 	}

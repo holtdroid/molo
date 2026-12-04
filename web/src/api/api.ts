@@ -6,7 +6,10 @@ import type {
   AgentInbox,
   AgentNote,
   AppAction,
+  AppBlocks,
+  Approval,
   CreatedMcpToken,
+  CreateMcpTokenInput,
   AuthenticationResponseJSON,
   AuthStatus,
   Device,
@@ -21,8 +24,9 @@ import type {
   Integrations,
   LastBatch,
   IntegrationsPatch,
-  McpPreset,
   McpToken,
+  McpTokenAccess,
+  McpTokenOptions,
   Me,
   NewDevice,
   PowerAction,
@@ -113,7 +117,9 @@ export interface MoloApi {
   installApp(deviceId: string, file: Blob, onProgress?: (fraction: number) => void): Promise<InstalledApp>
 
   mcpTokens(): Promise<McpToken[]>
-  createMcpToken(name: string, preset: McpPreset): Promise<CreatedMcpToken>
+  mcpTokenOptions(): Promise<McpTokenOptions>
+  createMcpToken(input: CreateMcpTokenInput): Promise<CreatedMcpToken>
+  setMcpTokenAccess(id: string, access: McpTokenAccess): Promise<McpToken>
   revokeMcpToken(id: string): Promise<void>
   revokeAllMcpTokens(): Promise<number>
   dismissMcpTokensReview(): Promise<void>
@@ -145,6 +151,10 @@ export interface MoloApi {
   runWidget(kind: WidgetKind, id: string, input: RunCardInput): Promise<TaskRun>
   prompts(): Promise<OwnerPrompt[]>
   answerPrompt(id: string, answer: PromptAnswer): Promise<void>
+  approvals(): Promise<Approval[]>
+  decideApproval(id: string, approve: boolean): Promise<void>
+  appBlocks(deviceId: string): Promise<AppBlocks>
+  setAppBlocks(deviceId: string, blocks: AppBlocks): Promise<AppBlocks>
   appIconUrl(pkg: string): string
   schedules(): Promise<Schedule[]>
   approveSchedule(id: string, rev: string): Promise<Schedule>

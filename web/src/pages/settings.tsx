@@ -10,7 +10,15 @@ import {
 } from "lucide-react"
 import { toast } from "sonner"
 import { useId, useState, type ReactNode } from "react"
-import type { McpPreset, Settings, Variable, VariableKind, VariableRequest } from "@/api/types"
+import type {
+  McpCapability,
+  McpPreset,
+  McpTokenOptions,
+  Settings,
+  Variable,
+  VariableKind,
+  VariableRequest,
+} from "@/api/types"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/api"
 import { addPasskey, passkeysSupported } from "@/api/passkeys"
@@ -18,7 +26,9 @@ import {
   keys,
   useCreateMcpToken,
   useDeleteVariable,
+  useDevices,
   useDismissMcpTokensReview,
+  useMcpTokenOptions,
   useMcpTokens,
   useMe,
   usePutVariable,
@@ -37,6 +47,7 @@ import {
   VariableRequests,
 } from "@/components/logins"
 import { icon, Muted, PageHeader, Panel, Pill, QueryView, tap } from "@/components/kit"
+import { CapabilityPicker, DeviceScopePicker, TokenAccessForm } from "@/components/token-access"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -49,6 +60,7 @@ import { formatDate } from "@/lib/format"
 import { mcpClientConfigs, tokenPlaceholder } from "@/lib/mcp"
 import { defaultPasskeyName } from "@/lib/passkey-name"
 import { passwordProblem } from "@/lib/password"
+import { deviceScope, expiryChoices, expiryNote, presetFor, presetInfo } from "@/lib/tokens"
 import { sortVariables, variableKey, variableProblem } from "@/lib/variables"
 
 const sections = [
@@ -111,11 +123,6 @@ function Row({ title, meta, actions }: { title: ReactNode; meta: ReactNode; acti
   )
 }
 
-const presets: { value: McpPreset; label: string; hint: string }[] = [
-  { value: "assistant", label: "Assistant", hint: "sees screens and acts: taps, types, launches apps" },
-  { value: "viewer", label: "Viewer", hint: "sees screens only" },
-]
-
 function CopyButton({ text, label = "Copy" }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false)
   return (
@@ -164,10 +171,21 @@ function ClientSetup({ url }: { url: string }) {
   )
 }
 
-function NewToken({ url, onDone }: { url: string; onDone: () => void }) {
+function NewToken({ url, options, onDone }: { url: string; options: McpTokenOptions; onDone: () => void }) {
   const create = useCreateMcpToken()
   const [name, setName] = useState("")
-  const [preset, setPreset] = useState<McpPreset>("assistant")
+  const [caps, setCaps] = useState<McpCapability[]>(options.presets[0]?.capabilities ?? [])
+  const [devices, setDevices] = useState<string[]>([])
+  const [expires, setExpires] = useState(0)
+  const pick = (p: McpPreset) => {
+    const info = options.presets.find((x) => x.name === p)
+    if (info) {
+      setCaps(info.capabilities)
+      setExpires(info.expiresInDays)
+    }
+  }
+  const submit = () =>
+    create.mutate({ name, preset: presetFor(caps, options), capabilities: caps, devices, expiresInDays: expires })
   const secret = create.data?.secret
   if (secret) {
     return (
@@ -190,7 +208,7 @@ function NewToken({ url, onDone }: { url: string; onDone: () => void }) {
       className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4"
       onSubmit={(e) => {
         e.preventDefault()
-        create.mutate({ name, preset })
+        submit()
       }}
     >
       <div className="flex flex-col gap-1.5">
@@ -207,14 +225,31 @@ function NewToken({ url, onDone }: { url: string; onDone: () => void }) {
       </div>
       <div className="flex flex-col gap-1.5">
         <Label htmlFor="token-preset">Access</Label>
-        <Select value={preset} onValueChange={(v) => setPreset(v as McpPreset)}>
+        <Select value={presetFor(caps, options)} onValueChange={(v) => pick(v as McpPreset)}>
           <SelectTrigger id="token-preset" className="h-11 w-full rounded-xl">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {presets.map((p) => (
-              <SelectItem key={p.value} value={p.value}>
-                {p.label} · {p.hint}
+            {[...options.presets.map((p) => p.name), "custom" as const].map((p) => (
+              <SelectItem key={p} value={p} disabled={p === "custom"}>
+                {presetInfo[p].label} · {presetInfo[p].hint}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <CapabilityPicker options={options} value={caps} onChange={setCaps} />
+      <DeviceScopePicker value={devices} onChange={setDevices} />
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor="token-expiry">Expires</Label>
+        <Select value={String(expires)} onValueChange={(v) => setExpires(Number(v))}>
+          <SelectTrigger id="token-expiry" className="h-11 w-full rounded-xl">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {expiryChoices.map((c) => (
+              <SelectItem key={c.days} value={String(c.days)}>
+                {c.label}
               </SelectItem>
             ))}
           </SelectContent>
@@ -222,12 +257,12 @@ function NewToken({ url, onDone }: { url: string; onDone: () => void }) {
       </div>
       {create.error &&
         (needsRecentSignIn(create.error) ? (
-          <ConfirmItsYou purpose="create a token" onConfirmed={() => create.mutate({ name, preset })} />
+          <ConfirmItsYou purpose="create a token" onConfirmed={submit} />
         ) : (
           <Muted className="text-destructive">{errorMessage(create.error)}</Muted>
         ))}
       <div className="flex gap-2">
-        <Button type="submit" className={tap} disabled={create.isPending}>
+        <Button type="submit" className={tap} disabled={create.isPending || caps.length === 0}>
           Create token
         </Button>
         <Button type="button" variant="outline" className={tap} onClick={onDone}>
@@ -269,13 +304,16 @@ function TokensReview({ since }: { since: string }) {
 function TokensPanel({ url }: { url: string }) {
   const review = useMe().data?.tokensReview
   const tokens = useMcpTokens()
+  const options = useMcpTokenOptions().data
+  const names = Object.fromEntries((useDevices().data ?? []).map((d) => [d.id, d.name]))
   const revoke = useRevokeMcpToken()
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<string | null>(null)
   return (
     <Panel className="flex flex-col gap-1 p-4">
       <div className="flex items-center justify-between">
         <span className="font-semibold">Tokens</span>
-        {!creating && (
+        {!creating && options && (
           <Button variant="outline" className={tap} onClick={() => setCreating(true)}>
             <PlusIcon {...icon} />
             New token
@@ -283,7 +321,7 @@ function TokensPanel({ url }: { url: string }) {
         )}
       </div>
       {review && <TokensReview since={review} />}
-      {creating && <NewToken url={url} onDone={() => setCreating(false)} />}
+      {creating && options && <NewToken url={url} options={options} onDone={() => setCreating(false)} />}
       <QueryView query={tokens}>
         {(list) =>
           list.length === 0 ? (
@@ -296,21 +334,34 @@ function TokensPanel({ url }: { url: string }) {
                     title={t.name}
                     meta={
                       <>
-                        <span className="font-mono">{t.hint}</span> · Last used{" "}
+                        <span className="font-mono">{t.hint}</span> · {presetInfo[t.preset].label} · Last used{" "}
                         {t.lastUsedAt ? formatDate(t.lastUsedAt) : "never"}
+                        {expiryNote(t) ? ` · ${expiryNote(t)}` : ""}
+                        <br />
+                        {deviceScope(t, names)}
                       </>
                     }
                     actions={
-                      <Button
-                        variant="destructive"
-                        className="h-11 rounded-xl"
-                        disabled={revoke.isPending}
-                        onClick={() => revoke.mutate(t.id)}
-                      >
-                        Revoke
-                      </Button>
+                      <div className="flex gap-2">
+                        {options && editing !== t.id && (
+                          <Button variant="outline" className="h-11 rounded-xl" onClick={() => setEditing(t.id)}>
+                            Edit access
+                          </Button>
+                        )}
+                        <Button
+                          variant="destructive"
+                          className="h-11 rounded-xl"
+                          disabled={revoke.isPending}
+                          onClick={() => revoke.mutate(t.id)}
+                        >
+                          Revoke
+                        </Button>
+                      </div>
                     }
                   />
+                  {options && editing === t.id && (
+                    <TokenAccessForm token={t} options={options} onDone={() => setEditing(null)} />
+                  )}
                   <div className="flex flex-wrap gap-1.5">
                     {t.capabilities.map((c) => (
                       <Pill key={c} tone="accent" className="font-mono">
@@ -325,7 +376,8 @@ function TokensPanel({ url }: { url: string }) {
         }
       </QueryView>
       <Muted>
-        Tokens are stored hashed and work on every device. Revoking one cuts its agent off at the next call.
+        Tokens are stored hashed. A token works on every device unless you pick some. Revoking one cuts its agent off at
+        the next call.
       </Muted>
     </Panel>
   )
