@@ -12,7 +12,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { errorMessage } from "@/lib/errors"
-import { capabilityLabel, defaultCapabilities, oauthParams, optInCapabilities } from "@/lib/oauth"
+import { capabilityLabel, defaultCapabilities, oauthParams, optInNote } from "@/lib/oauth"
 import { presetInfo } from "@/lib/tokens"
 import { cn } from "@/lib/utils"
 
@@ -124,11 +124,7 @@ function Consent({ params, request }: { params: OAuthParams; request: OAuthReque
               />
               <Label htmlFor={`cap-${c}`} className="font-normal">
                 {capabilityLabel(c)}
-                {optInCapabilities.includes(c) && (
-                  <span className="block text-[13px] text-warn">
-                    Off unless you tick it: request bodies can hold the apps' session tokens.
-                  </span>
-                )}
+                {optInNote(c) && <span className="block text-[13px] text-warn">{optInNote(c)}</span>}
               </Label>
             </div>
           ))}

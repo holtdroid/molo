@@ -117,6 +117,9 @@ func (b *backend) login(ctx context.Context, entry string) (vars.Login, error) {
 	if !slices.Contains(b.meta.Secrets, entry) {
 		return vars.Login{}, fmt.Errorf("login %q: add %q to meta.secrets", entry, entry)
 	}
+	if err := b.aiKey(ctx, entry); err != nil {
+		return vars.Login{}, err
+	}
 	st, err := b.store()
 	if err != nil {
 		return vars.Login{}, err
@@ -148,6 +151,9 @@ func (b *backend) secret(ctx context.Context, handle map[string]any) (string, er
 	name, _ := handle["$secret"].(string)
 	if !slices.Contains(b.meta.Secrets, name) {
 		return "", fmt.Errorf("secret(%q): add %q to meta.secrets", name, name)
+	}
+	if err := b.aiKey(ctx, name); err != nil {
+		return "", err
 	}
 	st, err := b.store()
 	if err != nil {

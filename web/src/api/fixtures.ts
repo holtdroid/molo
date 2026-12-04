@@ -4,6 +4,7 @@ import { createFixtureAgents } from "./fixture-agents"
 import { createFixtureSafety, tokenOptions } from "./fixture-safety"
 import { createFixtureTasks } from "./fixture-tasks"
 import { createFixtureTraffic } from "./fixture-traffic"
+import { createFixtureAI } from "./fixture-ai"
 import { createFixtureWidgets } from "./fixture-widgets"
 import type {
   Achievement,
@@ -714,6 +715,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         "notify",
         "traffic",
         "web",
+        "ai",
       ],
       devices: [],
       hint: "mo_7f3a…c21e",
@@ -889,6 +891,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     ...createFixtureWidgets(),
     ...createFixtureAgents(),
     ...createFixtureTraffic(),
+    ...createFixtureAI(),
     ...createFixtureSafety(),
     async auth() {
       await delay(40)

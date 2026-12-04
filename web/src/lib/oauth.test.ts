@@ -43,6 +43,12 @@ describe("defaultCapabilities", () => {
     expect(defaultCapabilities(withTraffic, ["screen", "input", "notify", "traffic"])).toEqual(assistant)
     expect(defaultCapabilities(withTraffic, [])).toEqual(assistant)
   })
+
+  test("ai stays off until the owner ticks it, even when asked", () => {
+    const withAI = [...assistant, "traffic", "ai"]
+    expect(defaultCapabilities(withAI, ["screen", "ai"])).toEqual(["screen"])
+    expect(defaultCapabilities(withAI, ["ai"])).toEqual(assistant)
+  })
 })
 
 test("capabilityLabel", () => {

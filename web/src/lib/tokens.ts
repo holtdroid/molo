@@ -14,6 +14,7 @@ export const capabilityInfo: Record<McpCapability, { label: string; hint: string
   },
   web: { label: "Web pages", hint: "read and act in debuggable WebViews and Chrome: DOM, console, requests" },
   "web.eval": { label: "Run page JavaScript", hint: "run any JavaScript inside those pages" },
+  ai: { label: "AI in scripts", hint: "scripts it saves may call ai.* on your providers, within your budgets" },
 }
 
 export const presetInfo: Record<McpPreset, { label: string; hint: string }> = {

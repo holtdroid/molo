@@ -4,6 +4,8 @@ import { appendEvent, leaseChanged } from "@/lib/activity"
 import { leasePoll } from "@/lib/lease"
 import { api } from "./index"
 import type {
+  AIConfig,
+  AIKeyInput,
   DevicePatch,
   ActivityEvent,
   AgentControlAction,
@@ -68,6 +70,8 @@ export const keys = {
   traffic: (id: string) => ["traffic", id] as const,
   trafficFlows: (id: string, query: TrafficQuery) => ["traffic", id, "flows", query] as const,
   trafficFlow: (id: string, flow: string) => ["traffic", id, "flow", flow] as const,
+  ai: ["ai"] as const,
+  aiUsage: (month?: string) => ["ai", "usage", month ?? "current"] as const,
 }
 
 export const useAuth = () => useQuery({ queryKey: keys.auth, queryFn: () => api.auth() })
@@ -565,5 +569,30 @@ export function useTrafficFlow(id: string, flow: string | undefined) {
     queryKey: keys.trafficFlow(id, flow ?? ""),
     queryFn: () => api.trafficFlow(id, flow ?? ""),
     enabled: flow !== undefined,
+  })
+}
+
+export const useAI = () => useQuery({ queryKey: keys.ai, queryFn: () => api.ai() })
+export const useAIUsage = (month?: string) =>
+  useQuery({ queryKey: keys.aiUsage(month), queryFn: () => api.aiUsage(month) })
+
+export function usePutAI() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ settings, keys: newKeys }: { settings: AIConfig; keys: AIKeyInput[] }) =>
+      api.putAI(settings, newKeys),
+    onSuccess: (state) => {
+      qc.setQueryData(keys.ai, state)
+      void qc.invalidateQueries({ queryKey: keys.variables })
+      void qc.invalidateQueries({ queryKey: ["ai", "usage"] })
+    },
+  })
+}
+
+export function useTestAIProvider() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => api.testAIProvider(name),
+    onSettled: () => qc.invalidateQueries({ queryKey: ["ai", "usage"] }),
   })
 }

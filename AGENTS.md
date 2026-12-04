@@ -54,6 +54,7 @@ internal/runs/          script runs: queue for the device lease, start in the ho
 internal/tasks/         agents' persistent tasks: notes, observations (masked molo_look answers), compare, retention
 internal/widgets/       widget and wallet card schema v1, validation, SVG sanitizer, codes, HTML and PNG renderers; Store: definitions in studio.git, data in sqlite
 internal/traffic/       app traffic for agents: per-device mode off | on-demand | always (sqlite), capture windows up to 30 min, the agent's SetMITM, flow lists and bodies for MCP, scripts and the panel
+internal/ai/             AI for scripts: OpenAI-compatible and Anthropic providers over net/http, ai.summarize/translate/classify/extract, monthly budgets, usage in sqlite
 internal/scheduler/     script schedules (cron, interval) approved by the owner and bound to a studio.git commit; fires runs at schedule priority
 internal/notify/        the Agents inbox: notifications from MCP agents and scripts, rate limits, muted senders, retention, OnSend hook for Web Push
 internal/provider/      holtdroid provider/docker for `molo provider`, provider/fake in process for `molo dev`

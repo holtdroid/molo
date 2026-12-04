@@ -344,3 +344,15 @@ func TestTrafficRunHiddenFromTokensWithoutTraffic(t *testing.T) {
 		t.Fatalf("owner's script.log: %s", text)
 	}
 }
+
+func TestHelpAI(t *testing.T) {
+	e := newStudioEnv(t)
+	cs := e.connect(e.token(tokens.PresetAssistant))
+	if text, isErr, _ := call(t, cs, "molo_help", map[string]any{"topic": "ai"}); isErr || !strings.Contains(text, "ai_budget") || !strings.Contains(text, "s.nullable") {
+		t.Fatalf("help ai: %s", text)
+	}
+	viewer := e.connect(e.token(tokens.PresetViewer))
+	if text, isErr, _ := call(t, viewer, "molo_help", map[string]any{"topic": "ai"}); !isErr {
+		t.Fatalf("viewer reads help ai: %s", text)
+	}
+}

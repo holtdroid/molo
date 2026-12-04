@@ -14,6 +14,7 @@ const options: McpTokenOptions = {
     "traffic",
     "web",
     "web.eval",
+    "ai",
   ],
   presets: [
     {
@@ -28,6 +29,7 @@ const options: McpTokenOptions = {
         "notify",
         "traffic",
         "web",
+        "ai",
       ],
       expiresInDays: 0,
     },

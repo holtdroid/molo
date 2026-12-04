@@ -124,6 +124,58 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ai": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** AI providers and budgets; keys are never returned */
+        get: operations["getAI"];
+        /** Replace the AI providers and budgets, and store new keys as server secrets */
+        put: operations["putAI"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/providers/{name}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Send a one-word request to a saved provider; it counts toward the server budget */
+        post: operations["testAIProvider"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ai/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** AI usage of a month: totals, scripts, models and the latest calls */
+        get: operations["getAIUsage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/approvals": {
         parameters: {
             query?: never;
@@ -1401,6 +1453,23 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AIKeyInput: {
+            /** @description the provider the key is for */
+            provider: string;
+            /** @description stored as the provider's key secret (keySecret, or AI_<NAME>_KEY when that is empty); never returned */
+            value: string;
+        };
+        AIState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/AIState.json
+             */
+            readonly $schema?: string;
+            /** @description providers whose key secret is not set */
+            missingKeys: string[];
+            settings: components["schemas"]["Config"];
+        };
         Achievement: {
             /** @enum {string} */
             category: "getting-started" | "devices" | "uptime" | "notifications" | "agents" | "snapshots" | "developer" | "community" | "hidden";
@@ -1670,6 +1739,17 @@ export interface components {
             b: components["schemas"]["Observation"];
             diff: string;
         };
+        Config: {
+            /** @description the provider ai.* use unless a call names another */
+            default?: string;
+            providers: components["schemas"]["Provider"][];
+            /** @description monthly budget of each script that scripts does not list */
+            script: components["schemas"]["Limit"];
+            /** @description monthly budgets of single scripts */
+            scripts: components["schemas"]["ScriptLimit"][];
+            /** @description monthly budget of the whole server, owner tests included */
+            server: components["schemas"]["Limit"];
+        };
         CreateTaskInput: {
             /**
              * Format: uri
@@ -1688,7 +1768,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description the token's own set instead of the preset's */
-            capabilities?: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval")[];
+            capabilities?: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai")[];
             /** @description ids of the devices the token may use; empty is every device */
             devices?: string[];
             /**
@@ -2048,6 +2128,18 @@ export interface components {
             /** Format: date-time */
             sentAt?: string;
         };
+        Limit: {
+            /**
+             * Format: int64
+             * @description input plus output tokens a month; 0 is no limit
+             */
+            tokens: number;
+            /**
+             * Format: double
+             * @description US dollars a month at the providers' prices; 0 is no limit
+             */
+            usd: number;
+        };
         Line: {
             /** Format: date-time */
             at: string;
@@ -2140,6 +2232,18 @@ export interface components {
             device?: string;
             /** Format: int64 */
             variant: number;
+        };
+        ModelUsage: {
+            /** Format: int64 */
+            calls: number;
+            /** Format: int64 */
+            inputTokens: number;
+            model: string;
+            /** Format: int64 */
+            outputTokens: number;
+            provider: string;
+            /** Format: double */
+            usd: number;
         };
         Note: {
             /**
@@ -2290,7 +2394,7 @@ export interface components {
             phrase: string;
         };
         PresetInfo: {
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai")[];
             /**
              * Format: int64
              * @description the default lifetime; 0 never expires
@@ -2341,6 +2445,42 @@ export interface components {
             image?: string;
             /** @description input: the value */
             value?: string;
+        };
+        Provider: {
+            /** @description empty: https://api.openai.com/v1 or https://api.anthropic.com */
+            baseUrl?: string;
+            /**
+             * Format: double
+             * @description US dollars per million input tokens; 0 leaves the provider out of money budgets
+             */
+            inputPrice?: number;
+            /** @description name of the server secret that holds the API key; empty for a local server without keys */
+            keySecret?: string;
+            /**
+             * @description openai: any OpenAI-compatible chat/completions API (OpenAI, OpenRouter, Ollama, vLLM, LM Studio, Groq); anthropic: the Claude Messages API
+             * @enum {string}
+             */
+            kind: "openai" | "anthropic";
+            /** @description the model id the provider expects */
+            model: string;
+            /** @description a–z, 0–9 and -; scripts pick a provider other than the default with {provider: name} */
+            name: string;
+            /**
+             * Format: double
+             * @description US dollars per million output tokens
+             */
+            outputPrice?: number;
+        };
+        PutAIInput: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/PutAIInput.json
+             */
+            readonly $schema?: string;
+            /** @description new API keys; setting one needs a recent sign-in */
+            keys?: components["schemas"]["AIKeyInput"][];
+            settings: components["schemas"]["Config"];
         };
         PutLoginInput: {
             /**
@@ -2444,6 +2584,24 @@ export interface components {
             readonly $schema?: string;
             /** @description put a running device to sleep first; without it a running device answers 409 */
             sleep?: boolean;
+        };
+        Result: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Result.json
+             */
+            readonly $schema?: string;
+            /** Format: int64 */
+            inputTokens: number;
+            json?: unknown;
+            model: string;
+            /** Format: int64 */
+            outputTokens: number;
+            provider: string;
+            text?: string;
+            /** Format: double */
+            usd: number;
         };
         Retry: {
             /**
@@ -2573,6 +2731,25 @@ export interface components {
              */
             state: "pending" | "active" | "needs_approval" | "disabled";
             tz?: string;
+        };
+        ScriptLimit: {
+            /** @description script slug */
+            script: string;
+            /** Format: int64 */
+            tokens: number;
+            /** Format: double */
+            usd: number;
+        };
+        ScriptUsage: {
+            /** Format: int64 */
+            calls: number;
+            limit: components["schemas"]["Limit"];
+            /** @description empty for the owner's tests */
+            script: string;
+            /** Format: int64 */
+            tokens: number;
+            /** Format: double */
+            usd: number;
         };
         ServerInfo: {
             /**
@@ -2871,7 +3048,7 @@ export interface components {
              * @example https://example.com/api/schemas/Token.json
              */
             readonly $schema?: string;
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai")[];
             /** @description the OAuth client id of a grant */
             client?: string;
             /** Format: date-time */
@@ -2907,7 +3084,7 @@ export interface components {
              * @example https://example.com/api/schemas/TokenAccessInput.json
              */
             readonly $schema?: string;
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai")[];
             /** @description ids of the devices the token may use; empty is every device */
             devices: string[];
         };
@@ -2919,8 +3096,16 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description every capability a token can hold */
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval" | "ai")[];
             presets: components["schemas"]["PresetInfo"][];
+        };
+        Totals: {
+            /** Format: int64 */
+            calls: number;
+            /** Format: int64 */
+            tokens: number;
+            /** Format: double */
+            usd: number;
         };
         TrafficFlows: {
             /**
@@ -3004,6 +3189,43 @@ export interface components {
             /** @enum {string} */
             status?: "open" | "paused" | "done";
             title?: string;
+        };
+        Usage: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/Usage.json
+             */
+            readonly $schema?: string;
+            /** @description the month's latest calls, newest first */
+            calls: components["schemas"]["UsageCall"][];
+            /** @description the server's monthly budget */
+            limit: components["schemas"]["Limit"];
+            models: components["schemas"]["ModelUsage"][];
+            /** @description YYYY-MM in UTC */
+            month: string;
+            /** Format: date-time */
+            resetsAt: string;
+            scripts: components["schemas"]["ScriptUsage"][];
+            server: components["schemas"]["Totals"];
+        };
+        UsageCall: {
+            /** Format: date-time */
+            at: string;
+            error?: string;
+            /** Format: int64 */
+            inputTokens: number;
+            model: string;
+            op: string;
+            /** Format: int64 */
+            outputTokens: number;
+            provider: string;
+            run?: string;
+            script?: string;
+            /** @description ok or the error code */
+            status: string;
+            /** Format: double */
+            usd: number;
         };
         UseIdentityRequest: {
             /**
@@ -3354,6 +3576,131 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["NotificationsChanged"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAI: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    putAI: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PutAIInput"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AIState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    testAIProvider: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                name: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Result"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getAIUsage: {
+        parameters: {
+            query?: {
+                /** @description YYYY-MM in UTC; empty is this month */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Usage"];
                 };
             };
             /** @description Error */

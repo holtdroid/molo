@@ -31,7 +31,14 @@ export function oauthParams(search: string): OAuthParams {
   }
 }
 
-export const optInCapabilities: readonly string[] = ["traffic"]
+const optInNotes: Record<string, string> = {
+  traffic: "Off unless you tick it: request bodies can hold the apps' session tokens.",
+  ai: "Off unless you tick it: scripts it saves can send screen text to your AI provider and spend your budget.",
+}
+
+export const optInCapabilities: readonly string[] = Object.keys(optInNotes)
+
+export const optInNote = (c: string): string | undefined => optInNotes[c]
 
 export function defaultCapabilities(preset: string[], requested: string[]): string[] {
   const base = preset.filter((c) => !optInCapabilities.includes(c))
