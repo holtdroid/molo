@@ -12,6 +12,10 @@ import (
 	"github.com/holtdroid/holtdroid/agentproxy"
 )
 
+// ScreenStream is the agent's scrcpy WebSocket: an open one is a viewer of
+// the device's screen.
+const ScreenStream = "/display/scrcpy"
+
 type Route struct {
 	Method string
 	Path   string
@@ -22,7 +26,7 @@ type Route struct {
 // control channel, input, clipboard, status and screenshots. App data, ADB,
 // Frida scripts, DevTools and everything else stay closed.
 var Panel = []Route{
-	{http.MethodGet, "/display/scrcpy", false},
+	{http.MethodGet, ScreenStream, false},
 	{http.MethodGet, "/display/audio", false},
 	{http.MethodGet, "/v1/health", false},
 	{http.MethodGet, "/v1/status", false},

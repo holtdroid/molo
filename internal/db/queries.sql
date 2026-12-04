@@ -124,6 +124,16 @@ ON CONFLICT (device_id) DO UPDATE SET timeout_seconds = excluded.timeout_seconds
 -- name: DeleteDeviceIdle :exec
 DELETE FROM device_idle WHERE device_id = ?;
 
+-- name: ListDeviceScreen :many
+SELECT device_id, screen_off FROM device_screen ORDER BY device_id;
+
+-- name: PutDeviceScreen :exec
+INSERT INTO device_screen (device_id, screen_off) VALUES (?, ?)
+ON CONFLICT (device_id) DO UPDATE SET screen_off = excluded.screen_off;
+
+-- name: DeleteDeviceScreen :exec
+DELETE FROM device_screen WHERE device_id = ?;
+
 -- name: ListVariables :many
 SELECT * FROM variables ORDER BY scope, name;
 

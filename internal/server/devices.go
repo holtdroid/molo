@@ -58,24 +58,30 @@ func (s *Server) registerDevices(api huma.API) {
 
 	huma.Register(api, huma.Operation{
 		OperationID: "updateDevice", Method: http.MethodPatch, Path: "/api/v1/devices/{id}", Tags: tags, Security: signedIn,
-		Summary: "Rename a device or change its idle timeout",
+		Summary: "Rename a device or change its idle timeout or screen-off",
 	},
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id"`
 			Body struct {
 				Name        string `json:"name,omitempty" minLength:"1" maxLength:"64"`
 				IdleTimeout *int64 `json:"idleTimeout,omitempty" minimum:"0" maximum:"86400" doc:"on-demand only: seconds without use before the server puts the device to sleep; 0 never, otherwise at least 60"`
+				ScreenOff   *bool  `json:"screenOff,omitempty" doc:"turn the screen off 30 s after the last viewer leaves"`
 			}
 		},
 		) (*deviceOutput, error) {
 			return s.device(ctx, func() (devices.Device, error) {
 				var d devices.Device
 				var err error
-				if in.Body.Name == "" && in.Body.IdleTimeout == nil {
+				if in.Body.Name == "" && in.Body.IdleTimeout == nil && in.Body.ScreenOff == nil {
 					return d, fmt.Errorf("%w: nothing to change", devices.ErrInvalid)
 				}
 				if in.Body.IdleTimeout != nil {
 					if d, err = s.opts.Devices.SetIdleTimeout(ctx, in.ID, time.Duration(*in.Body.IdleTimeout)*time.Second); err != nil {
+						return d, err
+					}
+				}
+				if in.Body.ScreenOff != nil {
+					if d, err = s.opts.Devices.SetScreenOff(ctx, in.ID, *in.Body.ScreenOff); err != nil {
 						return d, err
 					}
 				}
@@ -279,9 +285,15 @@ func deviceError(err error) error {
 		return huma.Error409Conflict(err.Error())
 	case errors.Is(err, devices.ErrUnsupported):
 		return huma.Error501NotImplemented(err.Error())
+	case errors.Is(err, devices.ErrNoSpace):
+		return huma.NewError(http.StatusInsufficientStorage, noSpaceMessage)
+	case errors.Is(err, devices.ErrTooLarge):
+		return huma.Error413RequestEntityTooLarge(err.Error())
 	}
 	return apiError(err)
 }
+
+const noSpaceMessage = "The server is running out of disk space for snapshots. Delete old snapshots or free space on the host, then try again."
 
 func (s *Server) count(ctx context.Context, key string, n int64) {
 	if err := s.opts.Counters.Add(ctx, key, n); err != nil {

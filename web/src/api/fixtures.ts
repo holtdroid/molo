@@ -107,6 +107,7 @@ function initialDevices(): Device[] {
       state: "running",
       createdAt: "2026-10-02T09:00:00Z",
       startedAt: "2026-11-10T08:00:00Z",
+      screenOff: true,
       snapshots: [
         { id: "s1", label: "Before update to image 16.2", size: 3_100_000_000, createdAt: "2026-11-09T19:30:00Z" },
         { id: "s2", createdAt: "2026-11-28T03:00:00Z" },
@@ -135,6 +136,7 @@ function initialDevices(): Device[] {
       mode: "on-demand",
       state: "stopped",
       createdAt: "2026-10-04T09:00:00Z",
+      screenOff: true,
       snapshots: [],
       streaming: false,
       unread: 0,
@@ -936,6 +938,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         ...(mode === "on-demand" ? { idleTimeout: 900 } : {}),
         agentPath: `/d/${id}/agent`,
         createdAt: new Date().toISOString(),
+        screenOff: true,
         snapshots: [],
       }
       devices.push(d)
@@ -952,6 +955,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         if (d.mode !== "on-demand") throw new ApiError(422, "Only on-demand devices sleep when idle.")
         d.idleTimeout = patch.idleTimeout
       }
+      if (patch.screenOff !== undefined) d.screenOff = patch.screenOff
       return structuredClone(d)
     },
     async deleteDevice(id) {
@@ -983,6 +987,29 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       const d = find(id)
       if (!d.snapshots.some((s) => s.id === snapshotId)) throw new ApiError(404, "devices: no such device")
       d.snapshots = d.snapshots.filter((s) => s.id !== snapshotId)
+    },
+    async checkSnapshotExport(id, snapshotId) {
+      await delay()
+      signedIn()
+      if (!find(id).snapshots.some((s) => s.id === snapshotId)) throw new ApiError(404, "devices: no such device")
+    },
+    snapshotExportUrl: (id, snapshotId) => `#export-${id}-${snapshotId}`,
+    async importSnapshot(id, file, label, onProgress) {
+      signedIn()
+      const d = find(id)
+      for (const f of [0.25, 0.5, 0.75, 1]) {
+        await delay(150)
+        onProgress?.(f)
+      }
+      if (file.size === 0) throw new ApiError(422, "This isn't a snapshot archive downloaded from Molo or holtdroid.")
+      const s: DeviceSnapshot = {
+        id: `s${Date.now().toString(36)}`,
+        createdAt: new Date().toISOString(),
+        size: file.size,
+      }
+      if (label.trim()) s.label = label.trim()
+      d.snapshots.push(s)
+      return structuredClone(s)
     },
     async power(id, action) {
       await delay(300)

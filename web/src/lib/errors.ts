@@ -25,6 +25,7 @@ const fallback: Record<number, string> = {
   502: "The server can't reach the device right now. Try again in a moment.",
   503: "The server is busy or restarting. Try again in a moment.",
   504: "The server took too long to answer. Try again in a moment.",
+  507: "The server is running out of disk space for snapshots. Delete old snapshots or free space on the host, then try again.",
 }
 
 export const noSlotDetail = /no free slot/i

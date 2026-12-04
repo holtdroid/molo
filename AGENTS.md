@@ -36,7 +36,7 @@ internal/integrations/  MOLO_INTEGRATIONS and the achievements switch
 internal/counters/      daily UTC buckets of the hubapi counter and gauge keys
 internal/hub/           Molo Hub client: daily signed batch, backoff, cached state/catalog/support; hubtest is a fake Hub
 internal/reminders/     support-card rules (Decide, shared cases with the web), card memory and milestones
-internal/devices/       devices.Client over the provider's /v1/devices (holtdroid's Device contract; the provider is the source of truth), reconcile of always-on devices, Await (wake and wait for the agent)
+internal/devices/       devices.Client over the provider's /v1/devices (holtdroid's Device contract; the provider is the source of truth), reconcile of always-on devices, idle sleep, screen off when nobody watches, snapshots with streamed export/import, Await (wake and wait for the agent)
 internal/apps/          apps on a device: list, launch, stop, uninstall over fixed shell commands; uploads and install over the agent's ADB tunnel
 internal/proxy/         /d/{id}/agent/*: holtdroid agentproxy to the device's run agent with the panel's route allowlist
 internal/tokens/        MCP tokens mo_…: hashed secrets with a capability preset (assistant, viewer)

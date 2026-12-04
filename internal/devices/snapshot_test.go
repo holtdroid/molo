@@ -1,13 +1,16 @@
 package devices_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -123,5 +126,77 @@ func TestSnapshotsHoldOffReconcile(t *testing.T) {
 	}
 	if list, err := c.Snapshots(ctx, d.ID); err != nil || len(list) != 0 {
 		t.Fatalf("snapshots = %+v, %v", list, err)
+	}
+}
+
+func TestSnapshotExportImport(t *testing.T) {
+	ctx := context.Background()
+	base, err := provider.StartFake(t.Context(), 2, time.Millisecond)
+	if err != nil {
+		t.Fatal(err)
+	}
+	target, _ := url.Parse(base)
+	rp := httputil.NewSingleHostReverseProxy(target)
+	var full atomic.Bool
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if full.Load() && r.Method == http.MethodPost && strings.HasSuffix(r.URL.Path, "/snapshots") {
+			http.Error(w, `{"status":507,"detail":"not enough free disk space"}`, http.StatusInsufficientStorage)
+			return
+		}
+		rp.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	c := devices.New(contract.NewProviderClient(srv.URL, nil), devices.Options{})
+	d, err := c.Create(ctx, devices.Spec{Name: "lazy", Mode: devices.ModeOnDemand})
+	if err != nil {
+		t.Fatal(err)
+	}
+	snap, err := c.CreateSnapshot(ctx, d.ID, "base", false)
+	if err != nil || snap.Size <= 0 {
+		t.Fatalf("snapshot = %+v, %v", snap, err)
+	}
+	if _, _, err := c.ExportSnapshot(ctx, d.ID, "nope"); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatalf("export of a missing snapshot: %v", err)
+	}
+	rc, info, err := c.ExportSnapshot(ctx, d.ID, snap.ID)
+	if err != nil || info.ID != snap.ID {
+		t.Fatalf("export: %+v, %v", info, err)
+	}
+	if got := get(t, c, d.ID); got.Busy != devices.BusyExport {
+		t.Fatalf("busy during the download = %q", got.Busy)
+	}
+	if err := c.Delete(ctx, d.ID); !errors.Is(err, devices.ErrBusy) {
+		t.Fatalf("delete during the download: %v", err)
+	}
+	archive, err := io.ReadAll(rc)
+	if err != nil || len(archive) == 0 {
+		t.Fatalf("archive: %d bytes, %v", len(archive), err)
+	}
+	_ = rc.Close()
+	_ = rc.Close()
+	if got := get(t, c, d.ID); got.Busy != "" {
+		t.Fatalf("busy after the download = %q", got.Busy)
+	}
+
+	if _, err := c.ImportSnapshot(ctx, d.ID, strings.Repeat("x", devices.MaxSnapshotLabelLen+1), bytes.NewReader(archive)); !errors.Is(err, devices.ErrInvalid) {
+		t.Fatalf("long label: %v", err)
+	}
+	if _, err := c.ImportSnapshot(ctx, d.ID, "", strings.NewReader("junk")); !errors.Is(err, devices.ErrInvalid) {
+		t.Fatalf("junk: %v", err)
+	}
+	copied, err := c.ImportSnapshot(ctx, d.ID, " copy ", bytes.NewReader(archive))
+	if err != nil || copied.Label != "copy" || copied.Size != snap.Size {
+		t.Fatalf("import = %+v, %v", copied, err)
+	}
+	if _, err := c.ImportSnapshot(ctx, "missing", "", bytes.NewReader(archive)); !errors.Is(err, devices.ErrNotFound) {
+		t.Fatalf("import into a missing device: %v", err)
+	}
+	if got := get(t, c, d.ID); len(got.Snapshots) != 2 || got.Busy != "" {
+		t.Fatalf("device after the import = %+v", got)
+	}
+
+	full.Store(true)
+	if _, err := c.CreateSnapshot(ctx, d.ID, "", false); !errors.Is(err, devices.ErrNoSpace) {
+		t.Fatalf("snapshot on a full disk: %v", err)
 	}
 }

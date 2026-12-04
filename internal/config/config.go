@@ -67,11 +67,17 @@ type Devices struct {
 	Android     string        `koanf:"android"`
 	Screen      string        `koanf:"screen"`
 	IdleTimeout time.Duration `koanf:"idletimeout"`
+	MaxImportMB int64         `koanf:"maximportmb"`
 }
 
 type Apps struct {
 	MaxUploadMB int64  `koanf:"maxuploadmb"`
 	UploadDir   string `koanf:"uploaddir"`
+}
+
+// MaxSnapshotImport is devices.maxImportMb in bytes, 16 GiB when unset.
+func (c Config) MaxSnapshotImport() int64 {
+	return cmp.Or(c.Devices.MaxImportMB, 16384) << 20
 }
 
 // MaxUpload is apps.maxUploadMb in bytes, 1 GiB when unset.
@@ -133,6 +139,7 @@ func Defaults() map[string]any {
 		"devices.android":       "16",
 		"apps.maxuploadmb":      1024,
 		"devices.idletimeout":   "15m",
+		"devices.maximportmb":   16384,
 		"tls.listen":            ":8443",
 		"tls.autocert.cachedir": "/var/lib/molo/autocert",
 	}
@@ -220,6 +227,9 @@ func (c Config) Validate() error {
 	}
 	if c.Apps.MaxUploadMB < 0 {
 		errs = append(errs, fmt.Errorf("apps.maxUploadMb must be positive, not %d", c.Apps.MaxUploadMB))
+	}
+	if c.Devices.MaxImportMB < 0 {
+		errs = append(errs, fmt.Errorf("devices.maxImportMb must be positive, not %d", c.Devices.MaxImportMB))
 	}
 	if c.SessionTTL <= 0 {
 		errs = append(errs, errors.New("sessionTtl must be positive"))

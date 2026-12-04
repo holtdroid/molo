@@ -7,6 +7,7 @@ import { upload } from "./upload"
 import type { paths } from "./schema"
 import type {
   ActivityEvent,
+  DeviceSnapshot,
   ErrorModel,
   InstalledApp,
   PublicKeyCredentialCreationOptionsJSON,
@@ -34,6 +35,15 @@ export const reachableFetch =
       throw new ApiError(0, apiMessage(0))
     }
   }
+
+export const exportUrl = (baseUrl: string, deviceId: string, snapshotId: string) =>
+  `${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/snapshots/${encodeURIComponent(snapshotId)}/export`
+
+export function importUrl(baseUrl: string, deviceId: string, label: string): string {
+  const url = `${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/snapshots/import`
+  const l = label.trim()
+  return l ? `${url}?${new URLSearchParams({ label: l })}` : url
+}
 
 function data<T>(result: Result<T>): T {
   done(result)
@@ -161,6 +171,15 @@ export function createHttpApi(baseUrl = ""): MoloApi {
       ),
     deleteSnapshot: async (deviceId, snapshotId) =>
       done(await c.DELETE("/api/v1/devices/{id}/snapshots/{snapshot}", snapshot(deviceId, snapshotId))),
+    checkSnapshotExport: async (deviceId, snapshotId) => {
+      const response = await reachableFetch()(
+        new Request(exportUrl(baseUrl, deviceId, snapshotId), { method: "HEAD", credentials: "include" }),
+      )
+      if (!response.ok) throw new ApiError(response.status, apiMessage(response.status))
+    },
+    snapshotExportUrl: (deviceId, snapshotId) => exportUrl(baseUrl, deviceId, snapshotId),
+    importSnapshot: (deviceId, file, label, onProgress) =>
+      upload<DeviceSnapshot>(importUrl(baseUrl, deviceId, label), file, onProgress),
     power: async (deviceId, action) =>
       data(
         action === "wake"

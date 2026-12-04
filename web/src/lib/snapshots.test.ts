@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { busyNote, needsSleep, snapshotMeta, snapshotName } from "./snapshots"
+import { busyNote, needsSleep, snapshotMeta, snapshotName, startDownload } from "./snapshots"
 
 describe("snapshotName", () => {
   test.each([
@@ -33,5 +33,32 @@ describe("busyNote", () => {
     [undefined, undefined],
     ["snapshot", "Taking a snapshot. The copy can take a few minutes; the device stays asleep."],
     ["restore", "Restoring a snapshot. The copy can take a few minutes; the device stays asleep."],
+    ["export", "Downloading a snapshot. Other snapshot actions wait until it ends."],
+    ["import", "Uploading a snapshot. Other snapshot actions wait until it ends."],
   ] as const)("%s", (busy, want) => expect(busyNote(busy)).toBe(want))
+})
+
+describe("startDownload", () => {
+  test("clicks a temporary download link", () => {
+    const clicked: { href: string; download: string }[] = []
+    const children: unknown[] = []
+    const link = {
+      href: "",
+      download: "x",
+      rel: "",
+      click() {
+        clicked.push({ href: this.href, download: this.download })
+      },
+      remove() {
+        children.splice(children.indexOf(this), 1)
+      },
+    }
+    const doc = {
+      createElement: () => link,
+      body: { append: (el: unknown) => children.push(el) },
+    } as unknown as Document
+    startDownload("/api/v1/devices/d1/snapshots/s1/export", doc)
+    expect(clicked).toEqual([{ href: "/api/v1/devices/d1/snapshots/s1/export", download: "" }])
+    expect(children).toEqual([])
+  })
 })

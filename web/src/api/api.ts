@@ -85,6 +85,14 @@ export interface MoloApi {
   createSnapshot(deviceId: string, label: string, sleep: boolean): Promise<DeviceSnapshot>
   restoreSnapshot(deviceId: string, snapshotId: string, sleep: boolean): Promise<Device>
   deleteSnapshot(deviceId: string, snapshotId: string): Promise<void>
+  checkSnapshotExport(deviceId: string, snapshotId: string): Promise<void>
+  snapshotExportUrl(deviceId: string, snapshotId: string): string
+  importSnapshot(
+    deviceId: string,
+    file: Blob,
+    label: string,
+    onProgress?: (fraction: number) => void,
+  ): Promise<DeviceSnapshot>
 
   apps(deviceId: string): Promise<DeviceApp[]>
   appAction(deviceId: string, pkg: string, action: AppAction): Promise<void>

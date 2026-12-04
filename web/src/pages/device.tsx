@@ -23,6 +23,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { currentTask, feedNotes } from "@/lib/activity"
 import { actionLabel, queueView } from "@/lib/lease"
@@ -223,6 +224,29 @@ function IdleSetting({ device }: { device: Device }) {
   )
 }
 
+function ScreenOffSetting({ device }: { device: Device }) {
+  const update = useUpdateDevice()
+  const id = `screen-off-${device.id}`
+  return (
+    <div className="flex min-h-11 flex-wrap items-center gap-2">
+      <Switch
+        id={id}
+        checked={device.screenOff}
+        disabled={update.isPending}
+        onCheckedChange={(on) => update.mutate({ id: device.id, screenOff: on })}
+      />
+      <Label htmlFor={id} className="text-[13px] font-normal text-muted-foreground">
+        Screen off when nobody watches
+      </Label>
+      {update.isError && (
+        <Muted role="alert" className="text-danger">
+          {errorMessage(update.error)}
+        </Muted>
+      )}
+    </div>
+  )
+}
+
 function Later({ what }: { what: string }) {
   return <Muted className="text-[15px]">{what} arrive with the device tools.</Muted>
 }
@@ -283,6 +307,7 @@ function DeviceView({ device }: { device: Device }) {
           </Button>
           <ControlToggle value={control} onChange={setControl} />
           <IdleSetting device={device} />
+          <ScreenOffSetting device={device} />
         </div>
       </header>
       <div className="flex flex-wrap gap-6">

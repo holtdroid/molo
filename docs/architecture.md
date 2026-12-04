@@ -47,7 +47,7 @@ molo/
 ├─ cmd/molo/                  cobra: server, provider, doctor, identity (show|new|import), owner recover, vars rekey, dev, openapi, script-host (внутренняя, есть); позже node (mesh), mcp (stdio-мост)
 ├─ internal/
 │  ├─ server/                 BFF: huma UI API /api/v1, раздача web/dist, autocert/tls, rate limit
-│  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on по намерению владельца раз в 30 с с бэкоффом (есть), кэш URL агента на 2 с (есть), сон on-demand без дела: «reaper = stop» по таймауту простоя (есть); кэш устройств в sqlite, eco и расписания (позже)
+│  ├─ devices/                клиент Device-расширения провайдера (есть), reconcile always-on по намерению владельца раз в 30 с с бэкоффом (есть), кэш URL агента на 2 с (есть), сон on-demand без дела: «reaper = stop» по таймауту простоя (есть), экран без зрителя: `screen-off` агента через 30 с после ухода последнего зрителя, `unlock` перед вызовами MCP и открытием экрана (есть), скачивание и загрузка снапшотов потоком (есть); кэш устройств в sqlite, eco и расписания (позже)
 │  ├─ apps/                   приложения на устройстве: список, запуск, стоп, удаление фиксированными командами, загрузка и установка сборок через ADB-туннель агента (есть)
 │  ├─ proxy/                  прокси к агенту поверх holtdroid agentproxy + allowlist маршрутов (web — есть; native/MCP — позже)
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
@@ -185,10 +185,11 @@ POST   /v1/devices/{id}/start|stop|update
 POST   /v1/devices/{id}/snapshots          создать (копия остановленного устройства, иначе 423)
 POST   /v1/devices/{id}/snapshots/{s}/restore
 DELETE /v1/devices/{id}/snapshots/{s}
-POST   /v1/devices/{id}/export|import       tar.zst + age, через storage
+GET    /v1/devices/{id}/snapshots/{s}/export   tar.zst с манифестом (есть, #236)
+POST   /v1/devices/{id}/snapshots/import       новый снапшот из архива (есть, #236; 507 при нехватке диска)
 ```
 
-Источник истины — провайдер (лейблы контейнеров и volume), BFF может держать кэш, режим `memory` работает. Сделано в holtdroid `10d9b435` (`PUT/GET/DELETE /v1/devices/{id}`, `start`/`stop`), снапшоты — `42b6b0e8` (#233: копия тома вспомогательным контейнером, только у остановленного устройства, `DELETE …/snapshots/{s}`); Molo ходит в него через `devices.Client`, устройства-как-сессии убраны ([server.md](server.md) «Устройства»). Reconcile always-on делает сервер Molo, а не провайдер: провайдер с `docker.sock` только исполняет `start`/`stop`. Сервер держит желаемое состояние — always-on работает, если владелец его не усыпил — и сверяет его с провайдером при старте, раз в 30 с и сразу после возвращения провайдера; намерение «спит» лежит в sqlite сервера (`device_sleep`), потому что в контракте Device для него нет поля, и с `memory` теряется при рестарте ([server.md](server.md) «Устройства»). Каждый запуск — Run; к нему применимы существующие Session-эндпоинты (агентский URL, Touch). Реализация — в `provider/docker` (storage-helper и health-gate обновления — позже); это общее с командной редакцией.
+Источник истины — провайдер (лейблы контейнеров и volume), BFF может держать кэш, режим `memory` работает. Сделано в holtdroid `10d9b435` (`PUT/GET/DELETE /v1/devices/{id}`, `start`/`stop`), снапшоты — `42b6b0e8` (#233: копия тома вспомогательным контейнером, только у остановленного устройства, `DELETE …/snapshots/{s}`), размеры, защита диска и экспорт/импорт в zstd — `39121a74` (#236; шифрование `age` и storage — позже); Molo ходит в него через `devices.Client`, устройства-как-сессии убраны ([server.md](server.md) «Устройства»). Reconcile always-on делает сервер Molo, а не провайдер: провайдер с `docker.sock` только исполняет `start`/`stop`. Сервер держит желаемое состояние — always-on работает, если владелец его не усыпил — и сверяет его с провайдером при старте, раз в 30 с и сразу после возвращения провайдера; намерение «спит» лежит в sqlite сервера (`device_sleep`), потому что в контракте Device для него нет поля, и с `memory` теряется при рестарте ([server.md](server.md) «Устройства»). Каждый запуск — Run; к нему применимы существующие Session-эндпоинты (агентский URL, Touch). Реализация — в `provider/docker` (storage-helper и health-gate обновления — позже); это общее с командной редакцией.
 
 ### 5.2 Agent: device mode
 

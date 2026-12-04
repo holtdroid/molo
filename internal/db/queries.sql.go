@@ -308,6 +308,15 @@ func (q *Queries) DeleteDeviceLease(ctx context.Context, deviceID string) error 
 	return err
 }
 
+const deleteDeviceScreen = `-- name: DeleteDeviceScreen :exec
+DELETE FROM device_screen WHERE device_id = ?
+`
+
+func (q *Queries) DeleteDeviceScreen(ctx context.Context, deviceID string) error {
+	_, err := q.db.ExecContext(ctx, deleteDeviceScreen, deviceID)
+	return err
+}
+
 const deleteDeviceSleep = `-- name: DeleteDeviceSleep :exec
 DELETE FROM device_sleep WHERE device_id = ?
 `
@@ -892,6 +901,33 @@ func (q *Queries) ListDeviceLeases(ctx context.Context) ([]DeviceLease, error) {
 	return items, nil
 }
 
+const listDeviceScreen = `-- name: ListDeviceScreen :many
+SELECT device_id, screen_off FROM device_screen ORDER BY device_id
+`
+
+func (q *Queries) ListDeviceScreen(ctx context.Context) ([]DeviceScreen, error) {
+	rows, err := q.db.QueryContext(ctx, listDeviceScreen)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeviceScreen
+	for rows.Next() {
+		var i DeviceScreen
+		if err := rows.Scan(&i.DeviceID, &i.ScreenOff); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMCPTokens = `-- name: ListMCPTokens :many
 SELECT id, name, preset, hash, hint, created_at, last_used_at FROM mcp_tokens ORDER BY created_at, id
 `
@@ -1358,6 +1394,21 @@ type PutDeviceIdleParams struct {
 
 func (q *Queries) PutDeviceIdle(ctx context.Context, arg PutDeviceIdleParams) error {
 	_, err := q.db.ExecContext(ctx, putDeviceIdle, arg.DeviceID, arg.TimeoutSeconds)
+	return err
+}
+
+const putDeviceScreen = `-- name: PutDeviceScreen :exec
+INSERT INTO device_screen (device_id, screen_off) VALUES (?, ?)
+ON CONFLICT (device_id) DO UPDATE SET screen_off = excluded.screen_off
+`
+
+type PutDeviceScreenParams struct {
+	DeviceID  string
+	ScreenOff int64
+}
+
+func (q *Queries) PutDeviceScreen(ctx context.Context, arg PutDeviceScreenParams) error {
+	_, err := q.db.ExecContext(ctx, putDeviceScreen, arg.DeviceID, arg.ScreenOff)
 	return err
 }
 

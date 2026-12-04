@@ -3,7 +3,9 @@ package devices
 import (
 	"context"
 	"fmt"
+	"io"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -20,6 +22,8 @@ type Busy string
 const (
 	BusySnapshot Busy = "snapshot"
 	BusyRestore  Busy = "restore"
+	BusyExport   Busy = "export"
+	BusyImport   Busy = "import"
 )
 
 type Snapshot struct {
@@ -93,6 +97,73 @@ func (c *Client) DeleteSnapshot(ctx context.Context, id, snapshot string) error 
 	return providerError(c.p.DeleteSnapshot(ctx, id, snapshot))
 }
 
+// ExportSnapshot streams the snapshot's archive. The device counts as busy
+// until the caller closes the stream, since the provider refuses other
+// operations on it while the copy runs.
+func (c *Client) ExportSnapshot(ctx context.Context, id, snapshot string) (io.ReadCloser, Snapshot, error) {
+	s, err := c.FindSnapshot(ctx, id, snapshot)
+	if err != nil {
+		return nil, Snapshot{}, err
+	}
+	if err := c.markBusy(id, BusyExport); err != nil {
+		return nil, Snapshot{}, err
+	}
+	rc, err := c.p.ExportSnapshot(ctx, id, snapshot)
+	if err != nil {
+		c.clearBusy(id)
+		return nil, Snapshot{}, providerError(err)
+	}
+	return &busyStream{ReadCloser: rc, done: func() { c.clearBusy(id) }}, s, nil
+}
+
+// FindSnapshot is the device's snapshot by id.
+func (c *Client) FindSnapshot(ctx context.Context, id, snapshot string) (Snapshot, error) {
+	list, err := c.Snapshots(ctx, id)
+	if err != nil {
+		return Snapshot{}, err
+	}
+	for _, s := range list {
+		if s.ID == snapshot {
+			return s, nil
+		}
+	}
+	return Snapshot{}, ErrNotFound
+}
+
+type busyStream struct {
+	io.ReadCloser
+	once sync.Once
+	done func()
+}
+
+func (b *busyStream) Close() error {
+	err := b.ReadCloser.Close()
+	b.once.Do(b.done)
+	return err
+}
+
+// ImportSnapshot creates a snapshot of the device from an exported archive,
+// streamed to the provider as it arrives. An empty label keeps the
+// archive's.
+func (c *Client) ImportSnapshot(ctx context.Context, id, label string, archive io.Reader) (Snapshot, error) {
+	label = strings.TrimSpace(label)
+	if utf8.RuneCountInString(label) > MaxSnapshotLabelLen {
+		return Snapshot{}, fmt.Errorf("%w: a label has at most %d characters", ErrInvalid, MaxSnapshotLabelLen)
+	}
+	if _, err := c.get(ctx, id); err != nil {
+		return Snapshot{}, err
+	}
+	if err := c.markBusy(id, BusyImport); err != nil {
+		return Snapshot{}, err
+	}
+	defer c.clearBusy(id)
+	s, err := c.p.ImportSnapshot(ctx, id, contract.ImportSnapshot{Label: label}, archive)
+	if err != nil {
+		return Snapshot{}, providerError(err)
+	}
+	return Snapshot{ID: s.ID, Label: s.Label, Size: s.Size, CreatedAt: s.CreatedAt}, nil
+}
+
 // whileStopped runs op on a stopped device with the device's lock held and
 // the device marked busy, so neither reconcile nor idle sleep nor the owner's
 // wake starts it meanwhile. The copy outlives the caller's request: the
@@ -149,8 +220,13 @@ func (c *Client) busyNow(id string) Busy {
 }
 
 func busyError(b Busy) error {
-	if b == BusyRestore {
+	switch b {
+	case BusyRestore:
 		return fmt.Errorf("%w: a snapshot is being restored", ErrBusy)
+	case BusyExport:
+		return fmt.Errorf("%w: a snapshot is being downloaded", ErrBusy)
+	case BusyImport:
+		return fmt.Errorf("%w: a snapshot is being uploaded", ErrBusy)
 	}
 	return fmt.Errorf("%w: a snapshot is being taken", ErrBusy)
 }

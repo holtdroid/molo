@@ -1,14 +1,22 @@
-import { CameraIcon, History, Trash2Icon } from "lucide-react"
+import { CameraIcon, DownloadIcon, History, Trash2Icon, UploadIcon } from "lucide-react"
 import { useId, useState, type ReactNode } from "react"
+import { api } from "@/api"
 import type { Device, DeviceSnapshot } from "@/api/types"
-import { useCreateSnapshot, useDeleteSnapshot, useRestoreSnapshot } from "@/api/queries"
+import {
+  useCheckSnapshotExport,
+  useCreateSnapshot,
+  useDeleteSnapshot,
+  useImportSnapshot,
+  useRestoreSnapshot,
+} from "@/api/queries"
 import { ConfirmItsYou, needsRecentSignIn } from "@/components/confirm-its-you"
 import { icon, Muted, tap } from "@/components/kit"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Progress } from "@/components/ui/progress"
 import { errorMessage } from "@/lib/errors"
-import { busyNote, needsSleep, snapshotMeta, snapshotName } from "@/lib/snapshots"
+import { busyNote, needsSleep, snapshotArchiveAccept, snapshotMeta, snapshotName, startDownload } from "@/lib/snapshots"
 import { cn } from "@/lib/utils"
 
 type Ask = { kind: "take" } | { kind: "restore" | "delete"; snapshot: DeviceSnapshot }
@@ -53,10 +61,68 @@ function Confirm({
   )
 }
 
+function UploadSnapshot({ device, disabled }: { device: Device; disabled: boolean }) {
+  const upload = useImportSnapshot(device.id)
+  const inputId = useId()
+  const [progress, setProgress] = useState(0)
+  const start = (file: File | undefined) => {
+    if (!file || upload.isPending) return
+    setProgress(0)
+    upload.mutate({ file, label: "", onProgress: setProgress })
+  }
+  const percent = Math.round(progress * 100)
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild variant="outline" className={tap}>
+          <label
+            htmlFor={inputId}
+            className={cn("cursor-pointer", (disabled || upload.isPending) && "pointer-events-none opacity-50")}
+          >
+            <UploadIcon {...icon} />
+            Upload snapshot
+          </label>
+        </Button>
+        <Muted className="text-[13px]">A .tar.zst downloaded from Molo becomes a new snapshot of this device.</Muted>
+        <input
+          id={inputId}
+          type="file"
+          accept={snapshotArchiveAccept}
+          className="sr-only"
+          disabled={disabled || upload.isPending}
+          onChange={(e) => {
+            start(e.target.files?.[0])
+            e.target.value = ""
+          }}
+        />
+      </div>
+      {upload.isPending && (
+        <div className="flex flex-col gap-1.5" role="status">
+          <Progress value={percent} aria-label="Upload progress" />
+          <Muted>{percent < 100 ? `Uploading ${percent}%` : "Unpacking on the server…"}</Muted>
+        </div>
+      )}
+      {upload.isError && (
+        <Muted role="alert" className="text-danger">
+          {errorMessage(upload.error)}
+        </Muted>
+      )}
+      {upload.isSuccess && (
+        <Muted role="status" className="text-ok">
+          Uploaded {snapshotName(upload.data)}.
+        </Muted>
+      )}
+    </div>
+  )
+}
+
 export function SnapshotsTab({ device }: { device: Device }) {
   const create = useCreateSnapshot(device.id)
   const restore = useRestoreSnapshot(device.id)
   const remove = useDeleteSnapshot(device.id)
+  const check = useCheckSnapshotExport(device.id)
+  const download = (snapshot: string) =>
+    check.mutate(snapshot, { onSuccess: () => startDownload(api.snapshotExportUrl(device.id, snapshot)) })
   const [label, setLabel] = useState("")
   const [ask, setAsk] = useState<Ask | null>(null)
   const labelId = useId()
@@ -94,7 +160,8 @@ export function SnapshotsTab({ device }: { device: Device }) {
         <h3 className="m-0 text-[17px] font-semibold">Snapshots</h3>
         <Muted>
           A snapshot copies this device&apos;s data on the server so you can roll back to it later. The device has to
-          sleep while the copy runs, which can take a few minutes.
+          sleep while the copy runs, which can take a few minutes. Download a snapshot to keep it off the server or move
+          it to another device.
         </Muted>
       </div>
       <form
@@ -121,6 +188,7 @@ export function SnapshotsTab({ device }: { device: Device }) {
           Take snapshot
         </Button>
       </form>
+      <UploadSnapshot device={device} disabled={pending} />
       {busyNote(busy) && (
         <Muted role="status" className="text-[15px]">
           {busyNote(busy)}
@@ -155,6 +223,16 @@ export function SnapshotsTab({ device }: { device: Device }) {
                 </div>
                 <div className="flex flex-none gap-1">
                   <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-11 rounded-xl"
+                    aria-label={`Download ${snapshotName(s)}`}
+                    disabled={pending || check.isPending}
+                    onClick={() => download(s.id)}
+                  >
+                    <DownloadIcon className="size-5" {...icon} />
+                  </Button>
+                  <Button
                     variant="outline"
                     className={tap}
                     disabled={pending}
@@ -175,6 +253,15 @@ export function SnapshotsTab({ device }: { device: Device }) {
                   </Button>
                 </div>
               </div>
+              {check.isError &&
+                check.variables === s.id &&
+                (needsRecentSignIn(check.error) ? (
+                  <ConfirmItsYou purpose="download a snapshot" onConfirmed={() => download(s.id)} />
+                ) : (
+                  <Muted role="alert" className="text-danger">
+                    {errorMessage(check.error)}
+                  </Muted>
+                ))}
               {ask?.kind === "restore" && ask.snapshot.id === s.id && (
                 <Confirm
                   title={`Restore ${snapshotName(s)}?`}
