@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 	"github.com/holtdroid/holtdroid/contract"
@@ -91,9 +92,10 @@ func (s *Server) uploadCamera(w http.ResponseWriter, r *http.Request) {
 		writeError(w, huma.Error415UnsupportedMediaType("the camera takes an image/* or video/* file"))
 		return
 	}
-	name := r.URL.Query().Get("file")
-	if len(name) > 200 {
-		name = name[:200]
+	name := strings.ToValidUTF8(r.URL.Query().Get("file"), "")
+	for len(name) > 200 {
+		_, size := utf8.DecodeLastRuneInString(name)
+		name = name[:len(name)-size]
 	}
 	body := http.MaxBytesReader(w, r.Body, contract.CameraFileMaxSize)
 	var c contract.Camera

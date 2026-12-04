@@ -6,6 +6,7 @@ import (
 	"image/png"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -55,6 +56,9 @@ func TestCamera(t *testing.T) {
 		}, http.StatusOK, contract.CameraBlack, ""},
 		{"file source refused", func() *httptest.ResponseRecorder { return b.do(http.MethodPut, base, map[string]any{"source": "file"}) }, http.StatusUnprocessableEntity, "", ""},
 		{"upload", func() *httptest.ResponseRecorder { return b.upload(base+"/file?file=qr.png", "image/png", img.Bytes()) }, http.StatusOK, contract.CameraFile, "qr.png"},
+		{"long name", func() *httptest.ResponseRecorder {
+			return b.upload(base+"/file?file="+url.QueryEscape("a"+strings.Repeat("ж", 150)), "image/png", img.Bytes())
+		}, http.StatusOK, contract.CameraFile, "a" + strings.Repeat("ж", 99)},
 		{"not media", func() *httptest.ResponseRecorder { return b.upload(base+"/file", "text/plain", []byte("hello")) }, http.StatusUnsupportedMediaType, "", ""},
 		{"no device", func() *httptest.ResponseRecorder {
 			return b.upload("/api/v1/devices/nope/camera/file", "image/png", img.Bytes())

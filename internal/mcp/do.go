@@ -445,14 +445,16 @@ func (r *run) resolve(ctx context.Context, t target, timeout time.Duration) (Tar
 	}
 }
 
-// guard refuses a step while a blocked app is in the foreground; going home
-// and confirming stay possible, and launching a blocked app is refused.
+// guard refuses a step while a blocked app is in the foreground; going home,
+// confirming and turning the camera's picture off stay possible, and
+// launching a blocked app is refused.
 func (r *run) guard(ctx context.Context, st step) error {
 	if r.blocks.Empty() {
 		return nil
 	}
 	switch {
-	case st.verb == "home", st.verb == "confirm", st.verb == "wait_for" && len(st.target.sels) == 0:
+	case st.verb == "home", st.verb == "confirm", st.verb == "wait_for" && len(st.target.sels) == 0,
+		st.camera != nil && st.camera.source != "":
 		return nil
 	case st.verb == "launch":
 		if why := r.blocks.Match(st.text); why != "" {

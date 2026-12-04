@@ -80,7 +80,7 @@ confirm: the owner approves or denies it in the panel. The batch waits up to 20 
 status awaiting_owner {approval: "ap_…", completed}: call molo_do again with the same device and steps plus
 approval, and it continues from the confirm step (approved) or ends with denied_by_owner (denied, or no answer
 within 10 minutes). Never retry a denied step another way. At most 5 requests in 10 minutes.
-status app_blocked {app, reason}: a blocked app is in the foreground (molo_help look); only home and confirm run.`},
+status app_blocked {app, reason}: a blocked app is in the foreground (molo_help look); only home, confirm and camera "off" run.`},
 	{"selectors", tokens.CapInput, `Selectors (native UI tree):
   e12                 a ref from the last molo_look ui (positions in the current tree: look again after the screen changes)
   Sign in | text=Sign in   exact text, then case-insensitive, then content description

@@ -58,6 +58,9 @@ func (f *fakeAgent) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case "/v1/device/input":
 		f.inputs = append(f.inputs, "input")
 		_, _ = w.Write([]byte(`{}`))
+	case "/v1/camera", "/v1/camera/file":
+		f.inputs = append(f.inputs, strings.TrimPrefix(r.URL.Path, "/v1/"))
+		_ = json.NewEncoder(w).Encode(contract.Camera{Available: true, Source: contract.CameraBars})
 	case "/v1/adb/run":
 		_ = json.NewEncoder(w).Encode(contract.ADBRunResult{Output: "package:com.revolut.revolut versionCode:3\npackage:com.example.shop versionCode:1\n"})
 	default:
@@ -241,6 +244,8 @@ func TestAppBlocked(t *testing.T) {
 		{"back in a bank app", steps(map[string]any{"back": true}), CodeAppBlocked, 0},
 		{"home leaves it", steps(map[string]any{"home": true}), "", 1},
 		{"launch a password manager", steps(map[string]any{"launch": "com.x8bit.bitwarden"}), CodeAppBlocked, 0},
+		{"a code to a bank app's camera", steps(map[string]any{"camera": map[string]any{"code": map[string]any{"text": "PAY-1"}}}), CodeAppBlocked, 0},
+		{"camera off in a bank app", steps(map[string]any{"camera": "off"}), "", 1},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

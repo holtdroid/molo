@@ -108,7 +108,7 @@
 ```ts
 screen.tree / find / all / exists / wait / dismissIf / tap / swipe / scroll / type / key / shot   // как mcp.md §5.2, но async
 screen.images(): ImageNode[]  ·  barcode.scan({region?}): Code[]  ·  barcode.render(code): Image
-web.*  ·  app.open / restart / clearCache  ·  camera.feed({code} | {upload} | file) / camera.off()
+web.*  ·  app.open / restart / clearCache  ·  camera.feed({code} | {image, name?}) / camera.off()
 step({why, done?, act, verify?, atomic?})  ·  stage(slug, params)  ·  note(text)
 vars.get(name)  ·  secret(name)              // непрозрачный дескриптор
 store.get / set                              // JSON ≤ 256 КБ на скрипт
