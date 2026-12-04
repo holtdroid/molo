@@ -171,7 +171,7 @@ var API = []Binding{
 	},
 	{
 		Name: "web.console", TS: "(opts?: WebLogOptions): Promise<WebConsole[]>",
-		Doc: "Console lines of open pages agents may see, oldest first.", Remote: true,
+		Doc: "Console lines of open pages agents may see, oldest first; empty for now: the device agent keeps them only while a session recording runs.", Remote: true,
 		JS: `async (opts) => call("web.look", Object.assign({}, opts, {op: "console"}))`,
 	},
 	{

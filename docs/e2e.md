@@ -1,6 +1,6 @@
 # Molo end to end в Lima
 
-`scripts/e2e-lima.sh` поднимает настоящий Molo (`deploy/compose.yaml`: `molo server` + `molo provider` на Docker) в Lima-VM на Mac и гоняет по нему smoke-тест: владелец, устройство на контракте Device, wake/sleep, прокси к агенту (SSE, WebSocket экрана, allowlist), сохранность `/data` между sleep и wake, снапшот и restore `/data`, reconcile always-on устройства после рестарта сервера, MCP (`molo_do`, `molo_look`, активность), установка и запуск приложений через ADB-туннель агента, сон без дела. Это проверка всей цепочки на настоящем redroid, а не на `provider/fake`; `make check` её не запускает.
+`scripts/e2e-lima.sh` поднимает настоящий Molo (`deploy/compose.yaml`: `molo server` + `molo provider` на Docker) в Lima-VM на Mac и гоняет по нему smoke-тест: владелец, устройство на контракте Device, wake/sleep, прокси к агенту (SSE, WebSocket экрана, allowlist), сохранность `/data` между sleep и wake, снапшот и restore `/data`, reconcile always-on устройства после рестарта сервера, MCP (`molo_do`, `molo_look`, активность, WebView через DevTools агента), установка и запуск приложений через ADB-туннель агента, сон без дела. Это проверка всей цепочки на настоящем redroid, а не на `provider/fake`; `make check` её не запускает.
 
 ## Что нужно
 
@@ -69,6 +69,18 @@ APK — `internal/e2e/testdata/moloe2e.apk` (`com.example.moloe2e`, «Molo e2e»
 
 Шаг со снапшотом (п. 6 smoke-теста) добавлен позже и в прогоне 2026-12-04 не участвовал.
 
+
+## WebView (`testMCPWeb`, часть `TestMCP`, только с `MOLO_E2E_DOCKER`)
+
+1. `docker exec` в контейнер Android: `am start -n org.chromium.webview_shell/.WebViewBrowserActivity -d 'data:text/html,…'` — страница «Molo e2e» с полем, кнопкой и `fetch` на `http://127.0.0.1:9/molo-e2e-tick` раз в 0,5 с. WebView Shell есть в образе redroid и открывает сокет `webview_devtools_remote_<pid>` без Frida.
+2. `molo_look web op=targets` (до 20 с) — цель с заголовком «Molo e2e» и приложением `org.chromium.webview_shell` в `<untrusted source="web">`.
+3. `molo_do`: `fill css=#q Molo`, `click Go`, `wait {text: "Hello Molo"}`; `observe: diff` в `<untrusted source="web">` содержит «Hello Molo».
+4. `molo_look web op=dom` — `[wN]` и «Hello Molo»; `op=network find=molo-e2e` (до 20 с) — запросы страницы (`net::ERR_UNSAFE_PORT`).
+5. Шаг `eval` у токена `assistant` (без `web.eval`) и `molo_look web` у `viewer` (без `web`) отклоняются; `back`, `home`.
+
+Консоль не проверяется: агент holtdroid держит её только во время записи сессии ([mcp.md](mcp.md) раздел 4).
+
+Прогон 2026-12-04, ветка WebView (holtdroid `06683283`): `scripts/e2e-lima.sh all`, затем `smoke` — все три теста `PASS` (`go test` 357,5 с, `TestMCP` 73,3 с); `fill` + `click` + `wait` с diff — 13,1 с.
 
 ## Последний прогон (2026-12-04)
 
