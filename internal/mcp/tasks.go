@@ -21,7 +21,7 @@ const (
 
 type TaskInput struct {
 	ID          string `json:"id,omitempty" jsonschema:"task.*: the task id t_…"`
-	Title       string `json:"title,omitempty" jsonschema:"task.create, task.update: ≤80 characters"`
+	Title       string `json:"title,omitempty" jsonschema:"task.create, task.update: ≤80 characters; notify: the notification's title, ≤80"`
 	Goal        string `json:"goal,omitempty" jsonschema:"task.create, task.update: what done looks like, ≤2 KB"`
 	Status      string `json:"status,omitempty" jsonschema:"task.update: open | paused | done; task.list: a filter, also all (default: open and paused)"`
 	Text        string `json:"text,omitempty" jsonschema:"task.note: the note, ≤2 KB"`

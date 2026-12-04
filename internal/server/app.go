@@ -27,9 +27,11 @@ import (
 	"github.com/holtdroid/molo/internal/integrations"
 	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/mcp"
+	"github.com/holtdroid/molo/internal/notify"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
 	"github.com/holtdroid/molo/internal/runs"
+	"github.com/holtdroid/molo/internal/scheduler"
 	"github.com/holtdroid/molo/internal/scripthost"
 	"github.com/holtdroid/molo/internal/studio"
 	"github.com/holtdroid/molo/internal/tasks"
@@ -182,11 +184,16 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	}
 	board := widgets.NewStore(st, d, opts.Now)
 	board.AppIcons = &apps.Icons{Devices: dev, DB: d, TempDir: cfg.UploadDir(), Now: opts.Now, Logger: opts.Logger}
-	runner, err := runs.New(ctx, runs.Options{DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Widgets: board, Command: host, Now: opts.Now, Logger: opts.Logger})
+	notes := notify.New(notify.Options{DB: d, Now: opts.Now, Mask: vs.Mask})
+	runner, err := runs.New(ctx, runs.Options{
+		DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Widgets: board, Notify: notes, Command: host, Now: opts.Now, Logger: opts.Logger,
+	})
 	if err != nil {
 		return nil, err
 	}
 	agents.Attach(st, runner)
+	sched := scheduler.New(scheduler.Options{DB: d, Studio: st, Runs: runner, Now: opts.Now, Logger: opts.Logger})
+	agents.AttachScheduler(sched, notes)
 	taskStore := tasks.New(d, opts.Now, vs.Mask)
 	agents.AttachTasks(taskStore)
 	agents.AttachWidgets(board)
@@ -198,6 +205,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
 		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, MaxSnapshotImport: cfg.MaxSnapshotImport(), Tasks: taskStore, Runs: runner, Widgets: board,
+		Scheduler: sched, Notifications: notes,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {
@@ -222,6 +230,9 @@ func (a *App) Run(ctx context.Context) {
 	defer wg.Wait()
 	wg.Go(func() { a.opts.Hub.Run(ctx) })
 	wg.Go(func() { a.opts.Devices.Run(ctx, func(int) { a.RecordGauges(ctx) }) })
+	if a.opts.Scheduler != nil {
+		wg.Go(func() { a.opts.Scheduler.Run(ctx) })
+	}
 	a.RecordGauges(ctx)
 	t := time.NewTicker(time.Hour)
 	defer t.Stop()

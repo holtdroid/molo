@@ -27,8 +27,9 @@ var (
 )
 
 type linted struct {
-	diags []Diagnostic
-	meta  map[string]any
+	diags  []Diagnostic
+	meta   map[string]any
+	stages []string
 }
 
 // lint checks one TypeScript file against the working rules of
@@ -49,7 +50,7 @@ func lint(name, src string) linted {
 	}
 	l := &linter{name: name, src: src, lines: strings.Split(src, "\n"), prog: prog, mutating: scripthost.Mutating()}
 	l.run()
-	out.diags = l.diags
+	out.diags, out.stages = l.diags, l.stages
 	if name == entry {
 		out.meta = l.meta
 		l.entryChecks()
@@ -66,6 +67,7 @@ type linter struct {
 	mutating []string
 	diags    []Diagnostic
 	meta     map[string]any
+	stages   []string
 }
 
 func (l *linter) pos(idx file.Idx) (int, int) {
@@ -90,6 +92,9 @@ func (l *linter) run() {
 				if act := l.step(n); act != nil {
 					acts[act] = true
 				}
+			}
+			if id, ok := n.Callee.(*ast.Identifier); ok && id.Name == "stage" {
+				l.stage(n)
 			}
 		case *ast.NewExpression:
 			if id, ok := n.Callee.(*ast.Identifier); ok && id.Name == "Function" {
@@ -198,6 +203,25 @@ func (l *linter) step(call *ast.CallExpression) ast.Node {
 		l.report(LevelError, "step-done", call.Idx0(), "this step changes the device: add done() so a rerun skips it, or mark it // molo:non-idempotent <reason>")
 	}
 	return act
+}
+
+func (l *linter) stage(call *ast.CallExpression) {
+	var slug string
+	if len(call.ArgumentList) > 0 {
+		if lit, ok := call.ArgumentList[0].(*ast.StringLiteral); ok {
+			slug = string(lit.Value)
+		}
+	}
+	switch {
+	case len(call.ArgumentList) == 0 || len(call.ArgumentList) > 2:
+		l.report(LevelError, "stage", call.Idx0(), `stage takes a script's slug and its params: stage("gm-login", {phone})`)
+	case slug == "":
+		l.report(LevelError, "stage", call.Idx0(), "stage takes the slug as a string literal, so that cycles are checked at save")
+	case !slugRe.MatchString(slug):
+		l.report(LevelError, "stage", call.Idx0(), "stage(%q): not a script slug", slug)
+	case !slices.Contains(l.stages, slug):
+		l.stages = append(l.stages, slug)
+	}
 }
 
 func (l *linter) markedNonIdempotent(call *ast.CallExpression) bool {

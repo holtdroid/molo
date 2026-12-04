@@ -53,22 +53,22 @@ molo/
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities
 │  ├─ tokens/                 MCP-токены mo_… с пресетом capabilities (есть); allowlist устройств (позже)
-│  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_studio: task.*, script.*, history, types, vars.*, widget.*, wallet.*, icon.save, ресурсы ui://molo/* (MCP Apps), molo_look keep (есть), остальное (позже)
+│  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_studio: task.*, script.*, schedule.*, notify, history, types, vars.*, widget.*, wallet.*, icon.save, ресурсы ui://molo/* (MCP Apps), molo_look keep (есть), остальное (позже)
 │  ├─ activity/               поток активности агентов, скриптов и владельца (SSE) в памяти (есть); оверлей (позже)
 │  ├─ studio/                 go-git studio.git: сохранение скриптов (esbuild, линт, lock.json), история, файлы виджетов, карт и иконок (есть); remote, откат (позже)
 │  ├─ scripthost/             `molo script-host`: goja, таблица API → привязки и molo.d.ts, JSON-строки по stdin/stdout, лимиты (есть)
-│  ├─ runs/                   запуски скриптов и журнал в sqlite, widget.set / wallet.update, вопросы владельцу owner.* (есть); stage, needs_repair, дрейф (позже)
+│  ├─ runs/                   запуски скриптов и журнал в sqlite, stage() с глубиной ≤ 3 и результатами этапов, notify(), widget.set / wallet.update, вопросы владельцу owner.* (есть); needs_repair, дрейф (позже)
 │  ├─ tasks/                  задачи, заметки, наблюдения (маскированные ответы molo_look), сравнение, ретенция (есть)
 │  ├─ vars/                   переменные, секреты и логины (AES-GCM от sessionKey), TOTP, импорт CSV, просьбы агентов, резолвер Get/Login(script, name), маскирование ответов MCP, ленты и запусков (есть); привязка к пакетам и хостам (позже)
 │  ├─ lease/                  lease на устройство в sqlite, очередь с приоритетами в памяти, кооперативное вытеснение, пауза/стоп/перехват владельца (есть); глобальная пауза, присутствие владельца по кадрам scrcpy (позже)
-│  ├─ scheduler/              cron и refresh с одобрением по sha коммита
-│  ├─ widgets/                схема блоков, SVG-санитайзер, HTML- и PNG-рендереры, Wallet, определения в studio.git и данные в sqlite (есть); планировщик refresh (позже)
+│  ├─ scheduler/              cron (5 полей, IANA-зона) и интервалы, не чаще 15 мин, одобрение владельца по коммиту studio.git, запуск с приоритетом 10 (есть); refresh виджета или карты — обычное расписание скрипта refresh.run, которое агент добавляет через schedule.add (есть); само по refresh.every расписание не создаётся
+│  ├─ widgets/                схема блоков, SVG-санитайзер, HTML- и PNG-рендереры, Wallet, определения в studio.git и данные в sqlite (есть)
 │  ├─ codes/                  чтение кодов (gozxing) и картинки из UI-дерева для molo_look codes/images (есть); генерация кодов для виджетов — в internal/widgets
 │  ├─ ai/                     адаптеры OpenAI-совместимый и Anthropic, бюджеты
 │  ├─ oauth/                  OAuth 2.1 authorization server для удалённых MCP-клиентов
 │  ├─ link/                   mesh: клиент сокета molo-link, http.RoundTripper, roster
 │  ├─ nodes/                  mesh: реестр узлов, join-строки, enrollment, `molo node`
-│  ├─ notify/                 inbox (устройства и «Agents»), RFC 8291, Web Push (VAPID), UnifiedPush, клиент molo-relay
+│  ├─ notify/                 inbox «Agents»: уведомления агентов и скриптов, лимиты, заглушённые отправители, 90 дней, хук OnSend (есть); inbox устройств, RFC 8291, Web Push (VAPID), UnifiedPush, клиент molo-relay (позже)
 │  ├─ identity/               хранение Molo ID поверх moloid, MOLO_IDENTITY, импорт и слияние
 │  ├─ counters/               суточные UTC-корзины счётчиков и максимумов из hubapi
 │  ├─ hub/                    клиент molo-hub: отправка корзин, бэкофф, кэш состояния, каталога и цен; hubtest — фейковый Hub

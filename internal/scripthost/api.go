@@ -56,6 +56,16 @@ var API = []Binding{
 }`,
 	},
 	{
+		Name: "stage", TS: "(slug: string, params?: Record<string, unknown>): Promise<unknown>",
+		Doc: "Runs another saved script as a stage of this run, on the same device and lease, and returns its result. Its needs are cut to this run's; stages nest at most 3 deep. Pass the slug as a string literal.", Remote: true,
+		JS: `async (slug, params) => call("stage", {slug: String(slug), params: params === undefined ? {} : params})`,
+	},
+	{
+		Name: "notify", TS: "(n: Notify): Promise<void>",
+		Doc: "A notification in the owner's Agents inbox, sent as this script: title up to 80 characters, body up to 1 KiB of markdown without links. 10 an hour; secrets are masked.", Remote: true,
+		JS: `async (n) => { call("notify", n) }`,
+	},
+	{
 		Name: "device.look", TS: "(action: LookAction, opts?: LookOptions): Promise<string>",
 		Doc: "molo_look on the run's device: ui (element tree), state, apps or activity.", Remote: true,
 		JS: `async (action, opts) => call("device.look", Object.assign({}, opts, {action}))`,
@@ -136,6 +146,9 @@ interface Secret { readonly $secret?: string; readonly $totp?: string }
 interface LoginInfo { title: string; username?: string; apps: string[]; sites: string[]; hasTotp: boolean }
 interface OwnerInput { kind: "code" | "text" | "number"; prompt: string }
 interface LoginFields { username?: Target; password?: Target; submit?: boolean; note?: string }
+type NotifyLevel = "info" | "success" | "warning" | "action"
+interface NotifyAction { kind: "open-card" | "run-script" | "open-device" | "open-task"; ref: string; label?: string }
+interface Notify { title: string; body?: string; level?: NotifyLevel; task?: string; actions?: NotifyAction[] }
 interface Meta {
   name: string
   description?: string

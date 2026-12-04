@@ -1,6 +1,7 @@
 import { Link, useMatchRoute } from "@tanstack/react-router"
 import {
   ActivityIcon,
+  CalendarClockIcon,
   CodeXmlIcon,
   DatabaseIcon,
   HeartIcon,
@@ -18,7 +19,17 @@ import {
 import type { ReactNode } from "react"
 import { icon } from "@/components/kit"
 import { Wordmark } from "@/components/molo"
-import { useAchievements, useDevices, useInbox, useIntegrations, useServer, useSignOut } from "@/api/queries"
+import {
+  useAchievements,
+  useAgentInbox,
+  useDevices,
+  useInbox,
+  useIntegrations,
+  useSchedules,
+  useServer,
+  useSignOut,
+} from "@/api/queries"
+import { waitingForApproval } from "@/lib/agents"
 import { agentRunning, isAwake, stateView } from "@/lib/device"
 import { cn } from "@/lib/utils"
 
@@ -27,6 +38,7 @@ type NavTo =
   | "/tasks"
   | "/skills"
   | "/wallet"
+  | "/schedules"
   | "/activity"
   | "/inbox"
   | "/storage"
@@ -105,12 +117,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const server = useServer().data
   const devices = useDevices().data ?? []
   const inbox = useInbox().data ?? []
+  const agentUnread = useAgentInbox().data?.unread ?? 0
+  const approvals = waitingForApproval(useSchedules().data ?? []).length
   const integrations = useIntegrations().data
   const achievements = useAchievements().data
   const signOut = useSignOut()
 
   const agentWorking = devices.some(agentRunning)
-  const unread = inbox.filter((n) => n.unread).length
+  const unread = inbox.filter((n) => n.unread).length + agentUnread
   const achievementsOff = integrations !== undefined && !integrations.enabled
   const onDevice = Boolean(matchRoute({ to: "/devices/$deviceId" }))
 
@@ -133,6 +147,12 @@ export function AppShell({ children }: { children: ReactNode }) {
             <NavItem to="/tasks" label="Tasks" Icon={ListTodoIcon} />
             <NavItem to="/skills" label="Skills" Icon={CodeXmlIcon} />
             <NavItem to="/wallet" label="Wallet" Icon={WalletCardsIcon} />
+            <NavItem
+              to="/schedules"
+              label="Schedules"
+              Icon={CalendarClockIcon}
+              trailing={<Count value={approvals} />}
+            />
             <NavItem
               to="/activity"
               label="Agent activity"

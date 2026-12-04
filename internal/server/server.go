@@ -26,8 +26,10 @@ import (
 	"github.com/holtdroid/molo/internal/integrations"
 	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/mcp"
+	"github.com/holtdroid/molo/internal/notify"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
+	"github.com/holtdroid/molo/internal/scheduler"
 	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/vars"
@@ -63,6 +65,8 @@ type Options struct {
 	Tasks             *tasks.Store
 	Runs              ScriptRuns
 	Widgets           *widgets.Store
+	Scheduler         *scheduler.Scheduler
+	Notifications     *notify.Store
 	Logger            *slog.Logger
 	Now               func() time.Time
 }
@@ -121,6 +125,7 @@ func New(opts Options) *Server {
 	s.registerTasks(api, mux)
 	s.registerWidgets(api, mux)
 	s.registerLogins(api)
+	s.registerSchedules(api)
 	s.registerUI(mux)
 	s.handler = s.withRequest(s.crossOrigin().Handler(mux))
 	return s

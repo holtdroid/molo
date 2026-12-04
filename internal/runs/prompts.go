@@ -180,7 +180,7 @@ func (b *backend) ask(ctx context.Context, raw json.RawMessage) (any, error) {
 		delete(b.r.prompts, pr.prompt.ID)
 		b.r.mu.Unlock()
 	}()
-	b.l.line(now, "log", "asked the owner: "+pr.prompt.Question, "")
+	b.l.line(now, "log", b.prefix+"asked the owner: "+pr.prompt.Question, "")
 	t := time.NewTimer(PromptWait)
 	defer t.Stop()
 	select {

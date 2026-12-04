@@ -242,6 +242,25 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     variableRequests: async () => data(await c.GET("/api/v1/variables/requests")) ?? [],
     dismissVariableRequest: async (requestId) =>
       done(await c.DELETE("/api/v1/variables/requests/{id}", { params: { path: { id: requestId } } })),
+    schedules: async () => data(await c.GET("/api/v1/schedules")) ?? [],
+    approveSchedule: async (scheduleId, rev) =>
+      data(await c.POST("/api/v1/schedules/{id}/approve", { ...id(scheduleId), body: { rev } })),
+    setScheduleEnabled: async (scheduleId, enabled) =>
+      data(await c.PATCH("/api/v1/schedules/{id}", { ...id(scheduleId), body: { enabled } })),
+    deleteSchedule: async (scheduleId) => done(await c.DELETE("/api/v1/schedules/{id}", id(scheduleId))),
+    runScript: async (slug, device) =>
+      data(await c.POST("/api/v1/scripts/{slug}/runs", { params: { path: { slug } }, body: { device } })),
+    agentInbox: async () => data(await c.GET("/api/v1/agent-notifications")),
+    readAgentNotifications: async (ids) =>
+      data(await c.POST("/api/v1/agent-notifications/read", { body: { ids } })).changed,
+    clearAgentNotifications: async (ids) =>
+      data(await c.POST("/api/v1/agent-notifications/clear", { body: { ids } })).changed,
+    muteAgentSender: async (sender, muted) =>
+      done(
+        muted
+          ? await c.PUT("/api/v1/agent-notifications/mutes/{sender}", { params: { path: { sender } } })
+          : await c.DELETE("/api/v1/agent-notifications/mutes/{sender}", { params: { path: { sender } } }),
+      ),
     setAgentControl: async (deviceId, action) =>
       data(await c.POST("/api/v1/devices/{id}/agent-control", { ...id(deviceId), body: { action } })),
     widgets: async (kind) => data(await c.GET("/api/v1/widgets", { params: { query: kind ? { kind } : {} } })) ?? [],

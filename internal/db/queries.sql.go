@@ -54,6 +54,41 @@ func (q *Queries) AddMilestone(ctx context.Context, arg AddMilestoneParams) erro
 	return err
 }
 
+const agentSenderMuted = `-- name: AgentSenderMuted :one
+SELECT count(*) FROM agent_notification_mutes WHERE sender = ?
+`
+
+func (q *Queries) AgentSenderMuted(ctx context.Context, sender string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, agentSenderMuted, sender)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const approveSchedule = `-- name: ApproveSchedule :execrows
+UPDATE schedules SET approved_rev = ?, approved_at = ?, enabled = TRUE, next_at = ?, last_skip = '' WHERE id = ?
+`
+
+type ApproveScheduleParams struct {
+	ApprovedRev string
+	ApprovedAt  *time.Time
+	NextAt      *time.Time
+	ID          string
+}
+
+func (q *Queries) ApproveSchedule(ctx context.Context, arg ApproveScheduleParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, approveSchedule,
+		arg.ApprovedRev,
+		arg.ApprovedAt,
+		arg.NextAt,
+		arg.ID,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const bumpOwnerEpoch = `-- name: BumpOwnerEpoch :exec
 UPDATE owner SET epoch = epoch + 1 WHERE id = 1
 `
@@ -61,6 +96,60 @@ UPDATE owner SET epoch = epoch + 1 WHERE id = 1
 func (q *Queries) BumpOwnerEpoch(ctx context.Context) error {
 	_, err := q.db.ExecContext(ctx, bumpOwnerEpoch)
 	return err
+}
+
+const countSchedules = `-- name: CountSchedules :one
+SELECT count(*) FROM schedules
+`
+
+func (q *Queries) CountSchedules(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSchedules)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countScriptSchedules = `-- name: CountScriptSchedules :one
+SELECT count(*) FROM schedules WHERE slug = ?
+`
+
+func (q *Queries) CountScriptSchedules(ctx context.Context, slug string) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countScriptSchedules, slug)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countSenderActionNotifications = `-- name: CountSenderActionNotifications :one
+SELECT count(*) FROM agent_notifications WHERE sender = ? AND level = 'action' AND created_at > ?
+`
+
+type CountSenderActionNotificationsParams struct {
+	Sender    string
+	CreatedAt time.Time
+}
+
+func (q *Queries) CountSenderActionNotifications(ctx context.Context, arg CountSenderActionNotificationsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSenderActionNotifications, arg.Sender, arg.CreatedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const countSenderNotifications = `-- name: CountSenderNotifications :one
+SELECT count(*) FROM agent_notifications WHERE sender = ? AND created_at > ?
+`
+
+type CountSenderNotificationsParams struct {
+	Sender    string
+	CreatedAt time.Time
+}
+
+func (q *Queries) CountSenderNotifications(ctx context.Context, arg CountSenderNotificationsParams) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countSenderNotifications, arg.Sender, arg.CreatedAt)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
 
 const countTaskNotes = `-- name: CountTaskNotes :one
@@ -83,6 +172,48 @@ func (q *Queries) CountTaskObservations(ctx context.Context, taskID string) (int
 	var count int64
 	err := row.Scan(&count)
 	return count, err
+}
+
+const countUnreadAgentNotifications = `-- name: CountUnreadAgentNotifications :one
+SELECT count(*) FROM agent_notifications WHERE read_at IS NULL
+`
+
+func (q *Queries) CountUnreadAgentNotifications(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countUnreadAgentNotifications)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
+const createAgentNotification = `-- name: CreateAgentNotification :exec
+INSERT INTO agent_notifications (id, sender, sender_kind, title, body, level, task, actions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateAgentNotificationParams struct {
+	ID         string
+	Sender     string
+	SenderKind string
+	Title      string
+	Body       string
+	Level      string
+	Task       string
+	Actions    string
+	CreatedAt  time.Time
+}
+
+func (q *Queries) CreateAgentNotification(ctx context.Context, arg CreateAgentNotificationParams) error {
+	_, err := q.db.ExecContext(ctx, createAgentNotification,
+		arg.ID,
+		arg.Sender,
+		arg.SenderKind,
+		arg.Title,
+		arg.Body,
+		arg.Level,
+		arg.Task,
+		arg.Actions,
+		arg.CreatedAt,
+	)
+	return err
 }
 
 const createMCPToken = `-- name: CreateMCPToken :exec
@@ -161,8 +292,41 @@ func (q *Queries) CreatePasskey(ctx context.Context, arg CreatePasskeyParams) er
 	return err
 }
 
+const createSchedule = `-- name: CreateSchedule :exec
+INSERT INTO schedules (id, slug, kind, expr, tz, params, device, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateScheduleParams struct {
+	ID        string
+	Slug      string
+	Kind      string
+	Expr      string
+	Tz        string
+	Params    string
+	Device    string
+	Note      string
+	CreatedBy string
+	CreatedAt time.Time
+}
+
+func (q *Queries) CreateSchedule(ctx context.Context, arg CreateScheduleParams) error {
+	_, err := q.db.ExecContext(ctx, createSchedule,
+		arg.ID,
+		arg.Slug,
+		arg.Kind,
+		arg.Expr,
+		arg.Tz,
+		arg.Params,
+		arg.Device,
+		arg.Note,
+		arg.CreatedBy,
+		arg.CreatedAt,
+	)
+	return err
+}
+
 const createScriptRun = `-- name: CreateScriptRun :exec
-INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)
+INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at, schedule) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateScriptRunParams struct {
@@ -173,6 +337,7 @@ type CreateScriptRunParams struct {
 	StartedBy string
 	Status    string
 	StartedAt time.Time
+	Schedule  string
 }
 
 func (q *Queries) CreateScriptRun(ctx context.Context, arg CreateScriptRunParams) error {
@@ -184,6 +349,7 @@ func (q *Queries) CreateScriptRun(ctx context.Context, arg CreateScriptRunParams
 		arg.StartedBy,
 		arg.Status,
 		arg.StartedAt,
+		arg.Schedule,
 	)
 	return err
 }
@@ -274,6 +440,30 @@ func (q *Queries) CreateTaskObservation(ctx context.Context, arg CreateTaskObser
 		arg.CreatedAt,
 	)
 	return err
+}
+
+const deleteAgentNotification = `-- name: DeleteAgentNotification :execrows
+DELETE FROM agent_notifications WHERE id = ?
+`
+
+func (q *Queries) DeleteAgentNotification(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAgentNotification, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteAllAgentNotifications = `-- name: DeleteAllAgentNotifications :execrows
+DELETE FROM agent_notifications
+`
+
+func (q *Queries) DeleteAllAgentNotifications(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteAllAgentNotifications)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteCounter = `-- name: DeleteCounter :exec
@@ -403,6 +593,18 @@ DELETE FROM passkeys WHERE id = ?
 
 func (q *Queries) DeletePasskey(ctx context.Context, id []byte) (int64, error) {
 	result, err := q.db.ExecContext(ctx, deletePasskey, id)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteSchedule = `-- name: DeleteSchedule :execrows
+DELETE FROM schedules WHERE id = ?
+`
+
+func (q *Queries) DeleteSchedule(ctx context.Context, id string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteSchedule, id)
 	if err != nil {
 		return 0, err
 	}
@@ -540,7 +742,7 @@ func (q *Queries) DeleteWidgetData(ctx context.Context, arg DeleteWidgetDataPara
 }
 
 const finishScriptRun = `-- name: FinishScriptRun :exec
-UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, finished_at = ? WHERE id = ?
+UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, stages = ?, finished_at = ? WHERE id = ?
 `
 
 type FinishScriptRunParams struct {
@@ -549,6 +751,7 @@ type FinishScriptRunParams struct {
 	Error      string
 	Result     string
 	Log        string
+	Stages     string
 	FinishedAt *time.Time
 	ID         string
 }
@@ -560,6 +763,7 @@ func (q *Queries) FinishScriptRun(ctx context.Context, arg FinishScriptRunParams
 		arg.Error,
 		arg.Result,
 		arg.Log,
+		arg.Stages,
 		arg.FinishedAt,
 		arg.ID,
 	)
@@ -659,8 +863,37 @@ func (q *Queries) GetOwnerToken(ctx context.Context, hash []byte) (OwnerToken, e
 	return i, err
 }
 
+const getSchedule = `-- name: GetSchedule :one
+SELECT id, slug, kind, expr, tz, params, device, note, created_by, created_at, approved_rev, approved_at, enabled, next_at, last_at, last_run, last_skip FROM schedules WHERE id = ?
+`
+
+func (q *Queries) GetSchedule(ctx context.Context, id string) (Schedule, error) {
+	row := q.db.QueryRowContext(ctx, getSchedule, id)
+	var i Schedule
+	err := row.Scan(
+		&i.ID,
+		&i.Slug,
+		&i.Kind,
+		&i.Expr,
+		&i.Tz,
+		&i.Params,
+		&i.Device,
+		&i.Note,
+		&i.CreatedBy,
+		&i.CreatedAt,
+		&i.ApprovedRev,
+		&i.ApprovedAt,
+		&i.Enabled,
+		&i.NextAt,
+		&i.LastAt,
+		&i.LastRun,
+		&i.LastSkip,
+	)
+	return i, err
+}
+
 const getScriptRun = `-- name: GetScriptRun :one
-SELECT id, slug, rev, device_id, started_by, status, reason, error, result, log, started_at, finished_at FROM script_runs WHERE id = ?
+SELECT id, slug, rev, device_id, started_by, status, reason, error, result, log, started_at, finished_at, stages, schedule FROM script_runs WHERE id = ?
 `
 
 func (q *Queries) GetScriptRun(ctx context.Context, id string) (ScriptRun, error) {
@@ -679,6 +912,8 @@ func (q *Queries) GetScriptRun(ctx context.Context, id string) (ScriptRun, error
 		&i.Log,
 		&i.StartedAt,
 		&i.FinishedAt,
+		&i.Stages,
+		&i.Schedule,
 	)
 	return i, err
 }
@@ -858,6 +1093,71 @@ func (q *Queries) LatestTaskObservation(ctx context.Context, arg LatestTaskObser
 	var id string
 	err := row.Scan(&id)
 	return id, err
+}
+
+const listAgentMutes = `-- name: ListAgentMutes :many
+SELECT sender, muted_at FROM agent_notification_mutes ORDER BY sender
+`
+
+func (q *Queries) ListAgentMutes(ctx context.Context) ([]AgentNotificationMute, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentMutes)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentNotificationMute
+	for rows.Next() {
+		var i AgentNotificationMute
+		if err := rows.Scan(&i.Sender, &i.MutedAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listAgentNotifications = `-- name: ListAgentNotifications :many
+SELECT id, sender, sender_kind, title, body, level, task, actions, created_at, read_at FROM agent_notifications ORDER BY created_at DESC, rowid DESC LIMIT ?
+`
+
+func (q *Queries) ListAgentNotifications(ctx context.Context, limit int64) ([]AgentNotification, error) {
+	rows, err := q.db.QueryContext(ctx, listAgentNotifications, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []AgentNotification
+	for rows.Next() {
+		var i AgentNotification
+		if err := rows.Scan(
+			&i.ID,
+			&i.Sender,
+			&i.SenderKind,
+			&i.Title,
+			&i.Body,
+			&i.Level,
+			&i.Task,
+			&i.Actions,
+			&i.CreatedAt,
+			&i.ReadAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
 }
 
 const listCounterDays = `-- name: ListCounterDays :many
@@ -1102,8 +1402,53 @@ func (q *Queries) ListPasskeys(ctx context.Context) ([]Passkey, error) {
 	return items, nil
 }
 
+const listSchedules = `-- name: ListSchedules :many
+SELECT id, slug, kind, expr, tz, params, device, note, created_by, created_at, approved_rev, approved_at, enabled, next_at, last_at, last_run, last_skip FROM schedules ORDER BY slug, created_at
+`
+
+func (q *Queries) ListSchedules(ctx context.Context) ([]Schedule, error) {
+	rows, err := q.db.QueryContext(ctx, listSchedules)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []Schedule
+	for rows.Next() {
+		var i Schedule
+		if err := rows.Scan(
+			&i.ID,
+			&i.Slug,
+			&i.Kind,
+			&i.Expr,
+			&i.Tz,
+			&i.Params,
+			&i.Device,
+			&i.Note,
+			&i.CreatedBy,
+			&i.CreatedAt,
+			&i.ApprovedRev,
+			&i.ApprovedAt,
+			&i.Enabled,
+			&i.NextAt,
+			&i.LastAt,
+			&i.LastRun,
+			&i.LastSkip,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listScriptRuns = `-- name: ListScriptRuns :many
-SELECT id, slug, rev, device_id, started_by, status, reason, error, result, log, started_at, finished_at FROM script_runs WHERE slug = ? ORDER BY started_at DESC LIMIT ?
+SELECT id, slug, rev, device_id, started_by, status, reason, error, result, log, started_at, finished_at, stages, schedule FROM script_runs WHERE slug = ? ORDER BY started_at DESC LIMIT ?
 `
 
 type ListScriptRunsParams struct {
@@ -1133,6 +1478,8 @@ func (q *Queries) ListScriptRuns(ctx context.Context, arg ListScriptRunsParams) 
 			&i.Log,
 			&i.StartedAt,
 			&i.FinishedAt,
+			&i.Stages,
+			&i.Schedule,
 		); err != nil {
 			return nil, err
 		}
@@ -1407,6 +1754,29 @@ func (q *Queries) MarkOnline(ctx context.Context, date string) error {
 	return err
 }
 
+const muteAgentSender = `-- name: MuteAgentSender :exec
+INSERT INTO agent_notification_mutes (sender, muted_at) VALUES (?, ?) ON CONFLICT (sender) DO NOTHING
+`
+
+type MuteAgentSenderParams struct {
+	Sender  string
+	MutedAt time.Time
+}
+
+func (q *Queries) MuteAgentSender(ctx context.Context, arg MuteAgentSenderParams) error {
+	_, err := q.db.ExecContext(ctx, muteAgentSender, arg.Sender, arg.MutedAt)
+	return err
+}
+
+const pruneAgentNotifications = `-- name: PruneAgentNotifications :exec
+DELETE FROM agent_notifications WHERE created_at < ?
+`
+
+func (q *Queries) PruneAgentNotifications(ctx context.Context, createdAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, pruneAgentNotifications, createdAt)
+	return err
+}
+
 const pruneScriptRuns = `-- name: PruneScriptRuns :exec
 DELETE FROM script_runs WHERE started_at < ?
 `
@@ -1646,6 +2016,58 @@ func (q *Queries) RaiseGauge(ctx context.Context, arg RaiseGaugeParams) error {
 	return err
 }
 
+const readAgentNotification = `-- name: ReadAgentNotification :execrows
+UPDATE agent_notifications SET read_at = ? WHERE id = ? AND read_at IS NULL
+`
+
+type ReadAgentNotificationParams struct {
+	ReadAt *time.Time
+	ID     string
+}
+
+func (q *Queries) ReadAgentNotification(ctx context.Context, arg ReadAgentNotificationParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, readAgentNotification, arg.ReadAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const readAllAgentNotifications = `-- name: ReadAllAgentNotifications :execrows
+UPDATE agent_notifications SET read_at = ? WHERE read_at IS NULL
+`
+
+func (q *Queries) ReadAllAgentNotifications(ctx context.Context, readAt *time.Time) (int64, error) {
+	result, err := q.db.ExecContext(ctx, readAllAgentNotifications, readAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const scheduleFired = `-- name: ScheduleFired :exec
+UPDATE schedules SET next_at = ?, last_at = ?, last_run = ?, last_skip = ? WHERE id = ?
+`
+
+type ScheduleFiredParams struct {
+	NextAt   *time.Time
+	LastAt   *time.Time
+	LastRun  string
+	LastSkip string
+	ID       string
+}
+
+func (q *Queries) ScheduleFired(ctx context.Context, arg ScheduleFiredParams) error {
+	_, err := q.db.ExecContext(ctx, scheduleFired,
+		arg.NextAt,
+		arg.LastAt,
+		arg.LastRun,
+		arg.LastSkip,
+		arg.ID,
+	)
+	return err
+}
+
 const setOwnerPassword = `-- name: SetOwnerPassword :exec
 UPDATE owner SET password_hash = ? WHERE id = 1
 `
@@ -1653,6 +2075,24 @@ UPDATE owner SET password_hash = ? WHERE id = 1
 func (q *Queries) SetOwnerPassword(ctx context.Context, passwordHash *string) error {
 	_, err := q.db.ExecContext(ctx, setOwnerPassword, passwordHash)
 	return err
+}
+
+const setScheduleEnabled = `-- name: SetScheduleEnabled :execrows
+UPDATE schedules SET enabled = ?, next_at = ? WHERE id = ?
+`
+
+type SetScheduleEnabledParams struct {
+	Enabled bool
+	NextAt  *time.Time
+	ID      string
+}
+
+func (q *Queries) SetScheduleEnabled(ctx context.Context, arg SetScheduleEnabledParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, setScheduleEnabled, arg.Enabled, arg.NextAt, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const softDeleteTaskNote = `-- name: SoftDeleteTaskNote :execrows
@@ -1727,6 +2167,18 @@ type TouchTaskParams struct {
 func (q *Queries) TouchTask(ctx context.Context, arg TouchTaskParams) error {
 	_, err := q.db.ExecContext(ctx, touchTask, arg.UpdatedAt, arg.ID)
 	return err
+}
+
+const unmuteAgentSender = `-- name: UnmuteAgentSender :execrows
+DELETE FROM agent_notification_mutes WHERE sender = ?
+`
+
+func (q *Queries) UnmuteAgentSender(ctx context.Context, sender string) (int64, error) {
+	result, err := q.db.ExecContext(ctx, unmuteAgentSender, sender)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const updateTask = `-- name: UpdateTask :execrows

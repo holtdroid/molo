@@ -52,6 +52,13 @@ export type TaskComparison = Schemas["Comparison"]
 export type TaskRun = Schemas["Run"]
 export type TaskPatch = { title?: string; goal?: string; status?: TaskStatus }
 export type TaskNotePatch = { text?: string; pinned?: boolean }
+export type Schedule = Schemas["Schedule"]
+export type ScheduleState = Schedule["state"]
+export type AgentInbox = Schemas["AgentInbox"]
+export type AgentNotification = Schemas["AgentNotification"]
+export type AgentAction = Schemas["AgentAction"]
+export type NotifyLevel = AgentNotification["level"]
+export type ScriptRun = Schemas["Run"]
 
 export type SetupInput = { token: string; password: string }
 

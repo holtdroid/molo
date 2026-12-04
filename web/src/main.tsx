@@ -16,6 +16,7 @@ import { DevicePage } from "@/pages/device"
 import { DevicesPage } from "@/pages/devices"
 import { IdentityPage } from "@/pages/identity"
 import { InboxPage } from "@/pages/inbox"
+import { SchedulesPage } from "@/pages/schedules"
 import { LoginPage } from "@/pages/login"
 import { SettingsPage } from "@/pages/settings"
 import { SetupPage } from "@/pages/setup"
@@ -108,6 +109,7 @@ const taskRoute = createRoute({
   },
 })
 
+const schedulesRoute = createRoute({ getParentRoute: () => appRoute, path: "/schedules", component: SchedulesPage })
 const activityRoute = createRoute({ getParentRoute: () => appRoute, path: "/activity", component: ActivityPage })
 const walletRoute = createRoute({ getParentRoute: () => appRoute, path: "/wallet", component: WalletPage })
 const inboxRoute = createRoute({ getParentRoute: () => appRoute, path: "/inbox", component: InboxPage })
@@ -148,6 +150,7 @@ const routeTree = rootRoute.addChildren([
     walletRoute,
     activityRoute,
     inboxRoute,
+    schedulesRoute,
     storageRoute,
     settingsRoute,
     identityRoute,

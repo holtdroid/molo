@@ -163,13 +163,13 @@ DELETE FROM variable_requests WHERE id = ?;
 DELETE FROM variable_requests WHERE scope = ? AND name = ?;
 
 -- name: CreateScriptRun :exec
-INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at, schedule) VALUES (?, ?, ?, ?, ?, ?, ?, ?);
 
 -- name: StartScriptRun :exec
 UPDATE script_runs SET status = 'running' WHERE id = ? AND status = 'queued';
 
 -- name: FinishScriptRun :exec
-UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, finished_at = ? WHERE id = ?;
+UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, stages = ?, finished_at = ? WHERE id = ?;
 
 -- name: GetScriptRun :one
 SELECT * FROM script_runs WHERE id = ?;
@@ -293,3 +293,72 @@ SELECT png, fetched_at FROM app_icons WHERE package = ?;
 -- name: PutAppIcon :exec
 INSERT INTO app_icons (package, png, fetched_at) VALUES (?, ?, ?)
 ON CONFLICT (package) DO UPDATE SET png = excluded.png, fetched_at = excluded.fetched_at;
+
+-- name: CreateSchedule :exec
+INSERT INTO schedules (id, slug, kind, expr, tz, params, device, note, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetSchedule :one
+SELECT * FROM schedules WHERE id = ?;
+
+-- name: ListSchedules :many
+SELECT * FROM schedules ORDER BY slug, created_at;
+
+-- name: CountSchedules :one
+SELECT count(*) FROM schedules;
+
+-- name: CountScriptSchedules :one
+SELECT count(*) FROM schedules WHERE slug = ?;
+
+-- name: ApproveSchedule :execrows
+UPDATE schedules SET approved_rev = ?, approved_at = ?, enabled = TRUE, next_at = ?, last_skip = '' WHERE id = ?;
+
+-- name: SetScheduleEnabled :execrows
+UPDATE schedules SET enabled = ?, next_at = ? WHERE id = ?;
+
+-- name: ScheduleFired :exec
+UPDATE schedules SET next_at = ?, last_at = ?, last_run = ?, last_skip = ? WHERE id = ?;
+
+-- name: DeleteSchedule :execrows
+DELETE FROM schedules WHERE id = ?;
+
+-- name: CreateAgentNotification :exec
+INSERT INTO agent_notifications (id, sender, sender_kind, title, body, level, task, actions, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: ListAgentNotifications :many
+SELECT * FROM agent_notifications ORDER BY created_at DESC, rowid DESC LIMIT ?;
+
+-- name: CountUnreadAgentNotifications :one
+SELECT count(*) FROM agent_notifications WHERE read_at IS NULL;
+
+-- name: CountSenderNotifications :one
+SELECT count(*) FROM agent_notifications WHERE sender = ? AND created_at > ?;
+
+-- name: CountSenderActionNotifications :one
+SELECT count(*) FROM agent_notifications WHERE sender = ? AND level = 'action' AND created_at > ?;
+
+-- name: ReadAgentNotification :execrows
+UPDATE agent_notifications SET read_at = ? WHERE id = ? AND read_at IS NULL;
+
+-- name: ReadAllAgentNotifications :execrows
+UPDATE agent_notifications SET read_at = ? WHERE read_at IS NULL;
+
+-- name: DeleteAgentNotification :execrows
+DELETE FROM agent_notifications WHERE id = ?;
+
+-- name: DeleteAllAgentNotifications :execrows
+DELETE FROM agent_notifications;
+
+-- name: PruneAgentNotifications :exec
+DELETE FROM agent_notifications WHERE created_at < ?;
+
+-- name: MuteAgentSender :exec
+INSERT INTO agent_notification_mutes (sender, muted_at) VALUES (?, ?) ON CONFLICT (sender) DO NOTHING;
+
+-- name: UnmuteAgentSender :execrows
+DELETE FROM agent_notification_mutes WHERE sender = ?;
+
+-- name: ListAgentMutes :many
+SELECT * FROM agent_notification_mutes ORDER BY sender;
+
+-- name: AgentSenderMuted :one
+SELECT count(*) FROM agent_notification_mutes WHERE sender = ?;

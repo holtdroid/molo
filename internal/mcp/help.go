@@ -74,6 +74,14 @@ A list ["id=act", "text=Activate"] tries each in order. css= and web (WebView DO
   vars.list                              → {variables: [{name, kind: var|secret|login, script?, value? (var only), login?: {title, username, apps, sites, hasTotp}}], requests}
   vars.request {name, kind: var|secret|login, why, scope?=server|<slug>, apps?, sites?}   needs studio.write;
               puts a card in front of the owner to fill the value in. You never set values yourself.
+  schedule.list {slug?}                  → {schedules: [{id, slug, kind, expr, tz?, state: pending|active|needs_approval|disabled, nextAt?, lastRun?, lastStatus?, lastSkip?}]}
+  schedule.add {slug, cron: "0 9 * * 1-5" | every: "6h", tz?, params?, device?, note}   needs studio.write; at most every 15 minutes;
+              the schedule runs only after the owner approves it in the web panel; a new save of the script (or of a script it
+              stages) needs a new approval. Runs wait behind the owner, agents and manual runs (priority 10) and skip a paused device.
+  schedule.remove {schedule: "s_…"}      needs studio.write
+  notify {title (≤80), body? (≤1 KiB markdown, no links), level?: info|success|warning|action, task?, actions?: [{kind:
+              open-card|run-script|open-device|open-task, ref, label?}]}   needs notify; goes to the owner's Agents inbox;
+              10 an hour, 5 action notifications in 10 minutes; the owner can mute you. Secrets are masked.
 A script is a folder of .ts files; main.ts exports meta and run:
   export const meta = { name: "Activate promo", description?: "…", icon?: "svg:<name>", needs: ["screen", "input"] } satisfies Meta
   // What the script does and when a rerun is safe
@@ -87,7 +95,8 @@ A script is a folder of .ts files; main.ts exports meta and run:
   }
 API: log(...), sleep(ms), step({why, done?, act, verify?}), params, device.look(action, opts?) (ui|state|apps|activity →
 string), device.do(steps, {observe?, timeoutMs?, note?}) (molo_do steps; rejects when a step fails),
-vars.get(name) (a plain variable or undefined), secret(name) and login.totp(entry) (handles: {type: secret("PIN")} types
+stage(slug, params?) (runs another saved script on the same device and returns its result; slug is a string literal; at most
+3 deep, no cycles), notify({title, body?, level?, actions?}), vars.get(name) (a plain variable or undefined), secret(name) and login.totp(entry) (handles: {type: secret("PIN")} types
 the value; the script never sees it), login.fill(entry, {username?: sel, password?: sel, submit?}), login.info(entry).
 Names must be listed in meta.vars (variables) and meta.secrets (secrets and logins). Secret values, passwords and
 one-time codes are masked as *** in logs, results and everything the device returns to the script.
@@ -194,7 +203,10 @@ func help(tok tokens.Token, name string, scriptsOn, tasksOn, widgetsOn bool) (st
 				actions = append(actions, "task.list, task.get, task.create, task.update, task.link, task.unlink, task.note, task.notes, task.clear, task.observations, task.compare")
 			}
 			if scriptsOn {
-				actions = append(actions, "script.list, script.get, script.save, script.run, script.log, history, types, vars.list, vars.request")
+				actions = append(actions, "script.list, script.get, script.save, script.run, script.log, history, types, vars.list, vars.request, schedule.list, schedule.add, schedule.remove")
+			}
+			if tok.Can(tokens.CapNotify) {
+				actions = append(actions, "notify")
 			}
 			if widgetsOn {
 				actions = append(actions, "widget.list, widget.save, widget.preview, widget.show, wallet.save, wallet.update, wallet.show, icon.save")

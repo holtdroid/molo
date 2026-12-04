@@ -20,8 +20,10 @@ import (
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/mcp"
+	"github.com/holtdroid/molo/internal/notify"
 	"github.com/holtdroid/molo/internal/provider"
 	"github.com/holtdroid/molo/internal/runs"
+	"github.com/holtdroid/molo/internal/scheduler"
 	"github.com/holtdroid/molo/internal/scripthost"
 	"github.com/holtdroid/molo/internal/studio"
 	"github.com/holtdroid/molo/internal/tokens"
@@ -80,6 +82,9 @@ func newStudioEnv(t *testing.T) *env {
 	}
 	t.Cleanup(runner.Close)
 	srv.Attach(st, runner)
+	e.sched = scheduler.New(scheduler.Options{DB: d, Studio: st, Runs: runner, Logger: slog.New(slog.DiscardHandler)})
+	e.notes = notify.New(notify.Options{DB: d, Mask: e.vars.Mask})
+	srv.AttachScheduler(e.sched, e.notes)
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	e.url = ts.URL
@@ -183,5 +188,65 @@ func TestStudio(t *testing.T) {
 		if text, isErr, _ := call(t, viewer, "molo_studio", map[string]any{"action": action, "slug": "sign-in"}); !isErr || !strings.Contains(text, "capability") {
 			t.Fatalf("viewer %s: %s", action, text)
 		}
+	}
+}
+
+func TestStudioSchedulesAndNotify(t *testing.T) {
+	ctx := context.Background()
+	e := newStudioEnv(t)
+	cs := e.connect(e.token(tokens.PresetAssistant))
+	if text, isErr, _ := call(t, cs, "molo_studio", map[string]any{"action": "script.save", "slug": "sign-in", "files": map[string]any{"main.ts": signIn}, "note": "first"}); isErr {
+		t.Fatalf("save: %s", text)
+	}
+	text, isErr, _ := call(t, cs, "molo_studio", map[string]any{"action": "schedule.add", "slug": "sign-in", "cron": "*/5 * * * *"})
+	if !isErr || !strings.Contains(text, "15m") {
+		t.Fatalf("too often: %s", text)
+	}
+	text, isErr, _ = call(t, cs, "molo_studio", map[string]any{
+		"action": "schedule.add", "slug": "sign-in", "cron": "0 9 * * 1-5", "tz": "Europe/Berlin", "params": map[string]any{"email": "me@example.com"}, "note": "weekday sign-in",
+	})
+	if isErr || !strings.Contains(text, `"state":"pending"`) || !strings.Contains(text, "approval") {
+		t.Fatalf("add: %s", text)
+	}
+	sc := decode[struct{ Schedule scheduler.Schedule }](t, text).Schedule
+	if !strings.HasPrefix(sc.CreatedBy, "Claude assistant") || sc.TZ != "Europe/Berlin" {
+		t.Fatalf("schedule %+v", sc)
+	}
+	if _, err := e.sched.Approve(ctx, sc.ID, sc.Rev); err != nil {
+		t.Fatal(err)
+	}
+	text, isErr, _ = call(t, cs, "molo_studio", map[string]any{"action": "script.save", "slug": "sign-in", "files": map[string]any{"main.ts": strings.Replace(signIn, "Sign in", "Sign in again", 1)}, "note": "rename"})
+	if isErr || !strings.Contains(text, "new approval") {
+		t.Fatalf("save with a schedule: %s", text)
+	}
+	text, isErr, _ = call(t, cs, "molo_studio", map[string]any{"action": "schedule.list", "slug": "sign-in"})
+	if isErr || !strings.Contains(text, `"state":"needs_approval"`) {
+		t.Fatalf("list: %s", text)
+	}
+	if text, isErr, _ = call(t, cs, "molo_studio", map[string]any{"action": "schedule.remove", "schedule": sc.ID}); isErr {
+		t.Fatalf("remove: %s", text)
+	}
+
+	if _, err := e.vars.Put(ctx, vars.Input{Name: "PIN", Kind: vars.KindSecret, Value: "4242-secret"}); err != nil {
+		t.Fatal(err)
+	}
+	text, isErr, _ = call(t, cs, "molo_studio", map[string]any{
+		"action": "notify", "title": "Signed in", "body": "PIN 4242-secret, see https://example.dev", "level": "success", "task": "t_5b1e0c9a7d21",
+		"actions": []map[string]any{{"kind": "open-task", "ref": "t_5b1e0c9a7d21"}},
+	})
+	if isErr || !strings.Contains(text, `"sent":"n_`) {
+		t.Fatalf("notify: %s", text)
+	}
+	inbox, err := e.notes.List(ctx, 0)
+	if err != nil || inbox.Unread != 1 {
+		t.Fatalf("inbox %+v, %v", inbox, err)
+	}
+	n := inbox.Notifications[0]
+	if !strings.HasPrefix(n.Sender, "Claude assistant") || n.SenderKind != notify.SenderToken || strings.Contains(n.Body, "4242") || strings.Contains(n.Body, "https") || n.Task != "t_5b1e0c9a7d21" {
+		t.Fatalf("notification %+v", n)
+	}
+	viewer := e.connect(e.token(tokens.PresetViewer))
+	if text, isErr, _ := call(t, viewer, "molo_studio", map[string]any{"action": "notify", "title": "x"}); !isErr || !strings.Contains(text, "capability") {
+		t.Fatalf("viewer notify: %s", text)
 	}
 }
