@@ -1,13 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import type { McpToken, McpTokenOptions } from "@/api/types"
-import { deviceScope, expiryNote, ordered, presetFor, toggle } from "./tokens"
+import { deviceScope, expiryNote, grantOptions, ordered, presetFor, toggle } from "./tokens"
 
 const options: McpTokenOptions = {
-  capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify"],
+  capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify", "traffic"],
   presets: [
     {
       name: "assistant",
-      capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify"],
+      capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify", "traffic"],
       expiresInDays: 0,
     },
     { name: "automation", capabilities: ["screen", "studio.read", "skills.run", "notify"], expiresInDays: 90 },
@@ -23,6 +23,7 @@ const token = (t: Partial<McpToken>): McpToken => ({
   devices: [],
   hint: "mo_…",
   createdAt: "2026-12-01T00:00:00Z",
+  kind: "static",
   ...t,
 })
 
@@ -42,6 +43,13 @@ describe("tokens", () => {
   test("deviceScope", () => {
     expect(deviceScope(token({}), {})).toBe("Every device")
     expect(deviceScope(token({ devices: ["d1", "d2"] }), { d1: "Pixel" })).toBe("Pixel, d2")
+  })
+
+  test("grantOptions keeps a connector within its preset", () => {
+    expect(grantOptions(token({}), options)).toBe(options)
+    const viewer = grantOptions(token({ kind: "oauth", preset: "viewer" }), options)
+    expect(viewer.capabilities).toEqual(["screen", "studio.read"])
+    expect(viewer.presets.map((p) => p.name)).toEqual(["viewer"])
   })
 
   test("expiryNote", () => {

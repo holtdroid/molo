@@ -98,6 +98,34 @@ func (q *Queries) BumpOwnerEpoch(ctx context.Context) error {
 	return err
 }
 
+const claimOAuthCode = `-- name: ClaimOAuthCode :execrows
+UPDATE oauth_codes SET grant_id = ? WHERE hash = ? AND grant_id IS NULL
+`
+
+type ClaimOAuthCodeParams struct {
+	GrantID *string
+	Hash    []byte
+}
+
+func (q *Queries) ClaimOAuthCode(ctx context.Context, arg ClaimOAuthCodeParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, claimOAuthCode, arg.GrantID, arg.Hash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const countOAuthClients = `-- name: CountOAuthClients :one
+SELECT COUNT(*) FROM oauth_clients
+`
+
+func (q *Queries) CountOAuthClients(ctx context.Context) (int64, error) {
+	row := q.db.QueryRowContext(ctx, countOAuthClients)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
+}
+
 const countSchedules = `-- name: CountSchedules :one
 SELECT count(*) FROM schedules
 `
@@ -242,6 +270,112 @@ func (q *Queries) CreateMCPToken(ctx context.Context, arg CreateMCPTokenParams) 
 		arg.CreatedAt,
 		arg.Capabilities,
 		arg.Devices,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const createOAuthClient = `-- name: CreateOAuthClient :exec
+INSERT INTO oauth_clients (id, name, redirect_uris, created_at, used_at) VALUES (?, ?, ?, ?, ?)
+`
+
+type CreateOAuthClientParams struct {
+	ID           string
+	Name         string
+	RedirectUris string
+	CreatedAt    time.Time
+	UsedAt       time.Time
+}
+
+func (q *Queries) CreateOAuthClient(ctx context.Context, arg CreateOAuthClientParams) error {
+	_, err := q.db.ExecContext(ctx, createOAuthClient,
+		arg.ID,
+		arg.Name,
+		arg.RedirectUris,
+		arg.CreatedAt,
+		arg.UsedAt,
+	)
+	return err
+}
+
+const createOAuthCode = `-- name: CreateOAuthCode :exec
+INSERT INTO oauth_codes (hash, client_id, redirect_uri, challenge, resource, preset, capabilities, devices, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateOAuthCodeParams struct {
+	Hash         []byte
+	ClientID     string
+	RedirectUri  string
+	Challenge    string
+	Resource     string
+	Preset       string
+	Capabilities string
+	Devices      string
+	ExpiresAt    time.Time
+}
+
+func (q *Queries) CreateOAuthCode(ctx context.Context, arg CreateOAuthCodeParams) error {
+	_, err := q.db.ExecContext(ctx, createOAuthCode,
+		arg.Hash,
+		arg.ClientID,
+		arg.RedirectUri,
+		arg.Challenge,
+		arg.Resource,
+		arg.Preset,
+		arg.Capabilities,
+		arg.Devices,
+		arg.ExpiresAt,
+	)
+	return err
+}
+
+const createOAuthGrant = `-- name: CreateOAuthGrant :exec
+INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at, client_id, capabilities, devices) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+`
+
+type CreateOAuthGrantParams struct {
+	ID           string
+	Name         string
+	Preset       string
+	Hash         []byte
+	Hint         string
+	CreatedAt    time.Time
+	ClientID     *string
+	Capabilities string
+	Devices      string
+}
+
+func (q *Queries) CreateOAuthGrant(ctx context.Context, arg CreateOAuthGrantParams) error {
+	_, err := q.db.ExecContext(ctx, createOAuthGrant,
+		arg.ID,
+		arg.Name,
+		arg.Preset,
+		arg.Hash,
+		arg.Hint,
+		arg.CreatedAt,
+		arg.ClientID,
+		arg.Capabilities,
+		arg.Devices,
+	)
+	return err
+}
+
+const createOAuthToken = `-- name: CreateOAuthToken :exec
+INSERT INTO oauth_tokens (hash, grant_id, kind, expires_at) VALUES (?, ?, ?, ?)
+`
+
+type CreateOAuthTokenParams struct {
+	Hash      []byte
+	GrantID   string
+	Kind      string
+	ExpiresAt time.Time
+}
+
+func (q *Queries) CreateOAuthToken(ctx context.Context, arg CreateOAuthTokenParams) error {
+	_, err := q.db.ExecContext(ctx, createOAuthToken,
+		arg.Hash,
+		arg.GrantID,
+		arg.Kind,
 		arg.ExpiresAt,
 	)
 	return err
@@ -540,6 +674,67 @@ func (q *Queries) DeleteDeviceTraffic(ctx context.Context, deviceID string) erro
 	return err
 }
 
+const deleteExpiredOAuthCodes = `-- name: DeleteExpiredOAuthCodes :exec
+DELETE FROM oauth_codes WHERE expires_at <= ?
+`
+
+func (q *Queries) DeleteExpiredOAuthCodes(ctx context.Context, expiresAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredOAuthCodes, expiresAt)
+	return err
+}
+
+const deleteExpiredOAuthTokens = `-- name: DeleteExpiredOAuthTokens :exec
+DELETE FROM oauth_tokens WHERE expires_at <= ?
+`
+
+func (q *Queries) DeleteExpiredOAuthTokens(ctx context.Context, expiresAt time.Time) error {
+	_, err := q.db.ExecContext(ctx, deleteExpiredOAuthTokens, expiresAt)
+	return err
+}
+
+const deleteIdleOAuthClients = `-- name: DeleteIdleOAuthClients :execrows
+DELETE FROM oauth_clients WHERE used_at < ? AND NOT EXISTS (
+    SELECT 1 FROM mcp_tokens WHERE mcp_tokens.client_id = oauth_clients.id
+)
+`
+
+func (q *Queries) DeleteIdleOAuthClients(ctx context.Context, usedAt time.Time) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteIdleOAuthClients, usedAt)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
+const deleteLapsedOAuthGrants = `-- name: DeleteLapsedOAuthGrants :many
+DELETE FROM mcp_tokens WHERE client_id IS NOT NULL AND created_at < ?1 AND NOT EXISTS (
+    SELECT 1 FROM oauth_tokens WHERE oauth_tokens.grant_id = mcp_tokens.id AND oauth_tokens.expires_at > ?1
+) RETURNING id
+`
+
+func (q *Queries) DeleteLapsedOAuthGrants(ctx context.Context, now time.Time) ([]string, error) {
+	rows, err := q.db.QueryContext(ctx, deleteLapsedOAuthGrants, now)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		items = append(items, id)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const deleteMCPToken = `-- name: DeleteMCPToken :execrows
 DELETE FROM mcp_tokens WHERE id = ?
 `
@@ -586,6 +781,22 @@ DELETE FROM reminder_milestones WHERE variant = ?
 func (q *Queries) DeleteMilestone(ctx context.Context, variant int64) error {
 	_, err := q.db.ExecContext(ctx, deleteMilestone, variant)
 	return err
+}
+
+const deleteOldestIdleOAuthClient = `-- name: DeleteOldestIdleOAuthClient :execrows
+DELETE FROM oauth_clients WHERE id = (
+    SELECT c.id FROM oauth_clients c WHERE NOT EXISTS (
+        SELECT 1 FROM mcp_tokens WHERE mcp_tokens.client_id = c.id
+    ) ORDER BY c.used_at, c.id LIMIT 1
+)
+`
+
+func (q *Queries) DeleteOldestIdleOAuthClient(ctx context.Context) (int64, error) {
+	result, err := q.db.ExecContext(ctx, deleteOldestIdleOAuthClient)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const deleteOnlineDay = `-- name: DeleteOnlineDay :exec
@@ -858,7 +1069,7 @@ func (q *Queries) GetIdentity(ctx context.Context) (MoloIdentity, error) {
 }
 
 const getMCPToken = `-- name: GetMCPToken :one
-SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at FROM mcp_tokens WHERE id = ?
+SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at, client_id FROM mcp_tokens WHERE id = ?
 `
 
 func (q *Queries) GetMCPToken(ctx context.Context, id string) (McpToken, error) {
@@ -875,12 +1086,13 @@ func (q *Queries) GetMCPToken(ctx context.Context, id string) (McpToken, error) 
 		&i.Capabilities,
 		&i.Devices,
 		&i.ExpiresAt,
+		&i.ClientID,
 	)
 	return i, err
 }
 
 const getMCPTokenByHash = `-- name: GetMCPTokenByHash :one
-SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at FROM mcp_tokens WHERE hash = ?
+SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at, client_id FROM mcp_tokens WHERE hash = ?
 `
 
 func (q *Queries) GetMCPTokenByHash(ctx context.Context, hash []byte) (McpToken, error) {
@@ -897,6 +1109,63 @@ func (q *Queries) GetMCPTokenByHash(ctx context.Context, hash []byte) (McpToken,
 		&i.Capabilities,
 		&i.Devices,
 		&i.ExpiresAt,
+		&i.ClientID,
+	)
+	return i, err
+}
+
+const getOAuthClient = `-- name: GetOAuthClient :one
+SELECT id, name, redirect_uris, created_at, used_at FROM oauth_clients WHERE id = ?
+`
+
+func (q *Queries) GetOAuthClient(ctx context.Context, id string) (OauthClient, error) {
+	row := q.db.QueryRowContext(ctx, getOAuthClient, id)
+	var i OauthClient
+	err := row.Scan(
+		&i.ID,
+		&i.Name,
+		&i.RedirectUris,
+		&i.CreatedAt,
+		&i.UsedAt,
+	)
+	return i, err
+}
+
+const getOAuthCode = `-- name: GetOAuthCode :one
+SELECT hash, client_id, redirect_uri, challenge, resource, preset, capabilities, devices, expires_at, grant_id FROM oauth_codes WHERE hash = ?
+`
+
+func (q *Queries) GetOAuthCode(ctx context.Context, hash []byte) (OauthCode, error) {
+	row := q.db.QueryRowContext(ctx, getOAuthCode, hash)
+	var i OauthCode
+	err := row.Scan(
+		&i.Hash,
+		&i.ClientID,
+		&i.RedirectUri,
+		&i.Challenge,
+		&i.Resource,
+		&i.Preset,
+		&i.Capabilities,
+		&i.Devices,
+		&i.ExpiresAt,
+		&i.GrantID,
+	)
+	return i, err
+}
+
+const getOAuthToken = `-- name: GetOAuthToken :one
+SELECT hash, grant_id, kind, expires_at, used_at FROM oauth_tokens WHERE hash = ?
+`
+
+func (q *Queries) GetOAuthToken(ctx context.Context, hash []byte) (OauthToken, error) {
+	row := q.db.QueryRowContext(ctx, getOAuthToken, hash)
+	var i OauthToken
+	err := row.Scan(
+		&i.Hash,
+		&i.GrantID,
+		&i.Kind,
+		&i.ExpiresAt,
+		&i.UsedAt,
 	)
 	return i, err
 }
@@ -1374,7 +1643,7 @@ func (q *Queries) ListDeviceTraffic(ctx context.Context) ([]DeviceTraffic, error
 }
 
 const listMCPTokens = `-- name: ListMCPTokens :many
-SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at FROM mcp_tokens ORDER BY created_at, id
+SELECT id, name, preset, hash, hint, created_at, last_used_at, capabilities, devices, expires_at, client_id FROM mcp_tokens ORDER BY created_at, id
 `
 
 func (q *Queries) ListMCPTokens(ctx context.Context) ([]McpToken, error) {
@@ -1397,6 +1666,7 @@ func (q *Queries) ListMCPTokens(ctx context.Context) ([]McpToken, error) {
 			&i.Capabilities,
 			&i.Devices,
 			&i.ExpiresAt,
+			&i.ClientID,
 		); err != nil {
 			return nil, err
 		}
@@ -2439,6 +2709,37 @@ type UseMCPTokenParams struct {
 func (q *Queries) UseMCPToken(ctx context.Context, arg UseMCPTokenParams) error {
 	_, err := q.db.ExecContext(ctx, useMCPToken, arg.LastUsedAt, arg.ID)
 	return err
+}
+
+const useOAuthClient = `-- name: UseOAuthClient :exec
+UPDATE oauth_clients SET used_at = ? WHERE id = ?
+`
+
+type UseOAuthClientParams struct {
+	UsedAt time.Time
+	ID     string
+}
+
+func (q *Queries) UseOAuthClient(ctx context.Context, arg UseOAuthClientParams) error {
+	_, err := q.db.ExecContext(ctx, useOAuthClient, arg.UsedAt, arg.ID)
+	return err
+}
+
+const useOAuthToken = `-- name: UseOAuthToken :execrows
+UPDATE oauth_tokens SET used_at = ? WHERE hash = ? AND used_at IS NULL
+`
+
+type UseOAuthTokenParams struct {
+	UsedAt *time.Time
+	Hash   []byte
+}
+
+func (q *Queries) UseOAuthToken(ctx context.Context, arg UseOAuthTokenParams) (int64, error) {
+	result, err := q.db.ExecContext(ctx, useOAuthToken, arg.UsedAt, arg.Hash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 const usePasskey = `-- name: UsePasskey :exec

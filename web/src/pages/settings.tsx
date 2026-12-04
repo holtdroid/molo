@@ -334,8 +334,8 @@ function TokensPanel({ url }: { url: string }) {
                     title={t.name}
                     meta={
                       <>
-                        <span className="font-mono">{t.hint}</span> · {presetInfo[t.preset].label} · Last used{" "}
-                        {t.lastUsedAt ? formatDate(t.lastUsedAt) : "never"}
+                        {t.kind === "oauth" ? "Connector (OAuth)" : <span className="font-mono">{t.hint}</span>} ·{" "}
+                        {presetInfo[t.preset].label} · Last used {t.lastUsedAt ? formatDate(t.lastUsedAt) : "never"}
                         {expiryNote(t) ? ` · ${expiryNote(t)}` : ""}
                         <br />
                         {deviceScope(t, names)}
@@ -376,8 +376,9 @@ function TokensPanel({ url }: { url: string }) {
         }
       </QueryView>
       <Muted>
-        Tokens are stored hashed. A token works on every device unless you pick some. Revoking one cuts its agent off at
-        the next call.
+        Tokens are stored hashed. Connectors added by URL in claude.ai or ChatGPT sign in through OAuth and show up here
+        too; their access stays within the preset you approved. A token works on every device unless you pick some.
+        Revoking one cuts its agent off at the next call.
       </Muted>
     </Panel>
   )
@@ -402,8 +403,9 @@ function McpSection({ s }: { s: Settings }) {
         <span className="font-semibold">Client setup</span>
         <ClientSetup url={s.mcpUrl} />
         <Muted>
-          Tools: molo_look, molo_do, molo_help. Each call takes an optional note shown to you while the agent works;
-          pause or stop it from the device&apos;s Agent tab.
+          claude.ai, Claude Desktop and ChatGPT: add a custom connector with the endpoint above and leave authentication
+          on OAuth; Molo asks you to sign in and choose what it may do. Tools: molo_look, molo_do, molo_help. Each call
+          takes an optional note shown to you while the agent works; pause or stop it from the device&apos;s Agent tab.
         </Muted>
       </div>
     </Section>

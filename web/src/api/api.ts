@@ -24,6 +24,10 @@ import type {
   Integrations,
   LastBatch,
   IntegrationsPatch,
+  McpPreset,
+  OAuthDecision,
+  OAuthParams,
+  OAuthRequest,
   McpToken,
   McpTokenAccess,
   McpTokenOptions,
@@ -123,6 +127,8 @@ export interface MoloApi {
   revokeMcpToken(id: string): Promise<void>
   revokeAllMcpTokens(): Promise<number>
   dismissMcpTokensReview(): Promise<void>
+  oauthRequest(params: OAuthParams): Promise<OAuthRequest>
+  decideOAuth(decision: OAuthDecision): Promise<string>
   variables(): Promise<Variable[]>
   putVariable(input: VariableInput): Promise<Variable>
   deleteVariable(name: string, script?: string): Promise<void>

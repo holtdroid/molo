@@ -91,6 +91,7 @@ type McpToken struct {
 	Capabilities string
 	Devices      string
 	ExpiresAt    *time.Time
+	ClientID     *string
 }
 
 type MoloIdentity struct {
@@ -98,6 +99,35 @@ type MoloIdentity struct {
 	PublicID  string
 	PhraseEnc []byte
 	CreatedAt time.Time
+}
+
+type OauthClient struct {
+	ID           string
+	Name         string
+	RedirectUris string
+	CreatedAt    time.Time
+	UsedAt       time.Time
+}
+
+type OauthCode struct {
+	Hash         []byte
+	ClientID     string
+	RedirectUri  string
+	Challenge    string
+	Resource     string
+	Preset       string
+	Capabilities string
+	Devices      string
+	ExpiresAt    time.Time
+	GrantID      *string
+}
+
+type OauthToken struct {
+	Hash      []byte
+	GrantID   string
+	Kind      string
+	ExpiresAt time.Time
+	UsedAt    *time.Time
 }
 
 type OnlineDay struct {

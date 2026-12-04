@@ -54,7 +54,7 @@ func TestCreate(t *testing.T) {
 			if !strings.HasPrefix(secret, tokens.Prefix) || len(secret) < 40 || strings.Contains(tok.Hint, secret[8:len(secret)-4]) {
 				t.Fatalf("secret %q hint %q", secret, tok.Hint)
 			}
-			if tok.Name != strings.TrimSpace(tt.in) || len(tok.Capabilities) != len(tt.caps) {
+			if tok.Name != strings.TrimSpace(tt.in) || len(tok.Capabilities) != len(tt.caps) || tok.Kind != "static" || tok.Client != "" || len(tok.Devices) != 0 {
 				t.Fatalf("token = %+v", tok)
 			}
 			for _, c := range tt.caps {

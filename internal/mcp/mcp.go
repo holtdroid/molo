@@ -17,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/holtdroid/holtdroid/contract"
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/time/rate"
 
@@ -67,6 +68,9 @@ type Devices interface {
 
 type Options struct {
 	Tokens      *tokens.Store
+	// ResourceMetadataURL goes into the WWW-Authenticate challenge of a 401
+	// so that OAuth clients find the authorization server (RFC 9728).
+	ResourceMetadataURL string
 	Devices     Devices
 	Activity    *activity.Hub
 	Leases      *lease.Manager
@@ -131,37 +135,30 @@ func New(opts Options) *Server {
 		c, _ := r.Context().Value(callerKey{}).(caller)
 		return s.server(c)
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: opts.Logger})
-	s.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok {
-			unauthorized(w)
-			return
-		}
-		tok, err := opts.Tokens.Authenticate(r.Context(), strings.TrimSpace(secret))
+	verify := func(ctx context.Context, secret string, _ *http.Request) (*auth.TokenInfo, error) {
+		tok, err := opts.Tokens.Authenticate(ctx, secret)
 		if errors.Is(err, tokens.ErrUnauthorized) {
-			unauthorized(w)
-			return
+			return nil, auth.ErrInvalidToken
 		}
 		if err != nil {
 			opts.Logger.Error("mcp token", "err", err)
-			http.Error(w, "token lookup failed", http.StatusInternalServerError)
-			return
+			return nil, errors.New("token lookup failed")
 		}
+		return &auth.TokenInfo{Scopes: capStrings(tok.Capabilities), UserID: "owner", Extra: map[string]any{"token": tok}}, nil
+	}
+	bearer := auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{ResourceMetadataURL: opts.ResourceMetadataURL, AllowMissingExpiration: true})
+	s.handler = bearer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, _ := auth.TokenInfoFromContext(r.Context()).Extra["token"].(tokens.Token)
 		c := caller{token: tok, name: tok.Name}
 		if client := clip(r.Header.Get("X-Molo-Client"), 40); client != "" {
 			c.name += " · " + client
 		}
 		inner.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
-	})
+	}))
 	return s
 }
 
 func (s *Server) Handler() http.Handler { return s.handler }
-
-func unauthorized(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", `Bearer realm="molo"`)
-	http.Error(w, "an MCP token is required: Authorization: Bearer mo_…", http.StatusUnauthorized)
-}
 
 type callerKey struct{}
 
@@ -382,6 +379,12 @@ func (s *Server) pick(ctx context.Context, c caller, ref string) (devices.Device
 		}
 	}
 	return devices.Device{}, fmt.Errorf("%w %q; %s", ErrNoDevice, ref, names(list))
+}
+
+// mayUse reports whether a record bound to device is the caller's to see;
+// a record without a device is only for unrestricted tokens.
+func (c caller) mayUse(device string) bool {
+	return c.script || len(c.token.Devices) == 0 || device != "" && c.token.AllowsDevice(device)
 }
 
 func names(list []devices.Device) string {

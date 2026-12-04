@@ -215,7 +215,7 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 	case "script.log":
 		if in.Run != "" {
 			r, err := s.opts.Runs.Get(ctx, in.Run)
-			if err == nil && !c.token.AllowsDevice(r.Device) {
+			if err == nil && !c.mayUse(r.Device) {
 				err = runs.ErrNotFound
 			}
 			if err != nil {
@@ -230,7 +230,7 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 		if err != nil {
 			return nil, err
 		}
-		list = slices.DeleteFunc(list, func(r runs.Run) bool { return !c.token.AllowsDevice(r.Device) })
+		list = slices.DeleteFunc(list, func(r runs.Run) bool { return !c.mayUse(r.Device) })
 		return s.jsonResult(false, map[string]any{"runs": list}), nil
 	}
 	return nil, fmt.Errorf("unknown molo_studio action %q", action)

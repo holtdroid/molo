@@ -29,6 +29,7 @@ import (
 	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/notify"
+	"github.com/holtdroid/molo/internal/oauth"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
 	"github.com/holtdroid/molo/internal/scheduler"
@@ -73,6 +74,7 @@ type Options struct {
 	Traffic           *traffic.Service
 	Approvals         *approvals.Store
 	AppBlocks         *appblock.Store
+	OAuth             *oauth.Server
 	Logger            *slog.Logger
 	Now               func() time.Time
 }
@@ -83,10 +85,11 @@ type Server struct {
 	wakesMu sync.Mutex
 	wakes   map[string]time.Time
 
-	installsMu sync.Mutex
-	installs   map[string]bool
-	api        huma.API
-	handler    http.Handler
+	installsMu    sync.Mutex
+	installs      map[string]bool
+	registrations *owner.Limiter
+	api           huma.API
+	handler       http.Handler
 }
 
 func New(opts Options) *Server {
@@ -112,7 +115,10 @@ func New(opts Options) *Server {
 		"session": {Type: "apiKey", In: "cookie", Name: owner.CookieName},
 	}
 	api := humago.New(mux, cfg)
-	s := &Server{opts: opts, api: api, uptime: newUptime(opts.Now()), wakes: map[string]time.Time{}, installs: map[string]bool{}}
+	s := &Server{
+		opts: opts, api: api, uptime: newUptime(opts.Now()), wakes: map[string]time.Time{}, installs: map[string]bool{},
+		registrations: owner.NewLimiter(6*time.Second, 10, opts.Now),
+	}
 	s.registerServer(api)
 	s.registerSettings(api)
 	s.registerAuth(api)
@@ -127,6 +133,7 @@ func New(opts Options) *Server {
 	s.registerApps(api, mux)
 	s.registerAgent(mux)
 	s.registerMCP(api, mux)
+	s.registerOAuth(api, mux)
 	s.registerVariables(api)
 	s.registerTasks(api, mux)
 	s.registerWidgets(api, mux)
@@ -142,6 +149,9 @@ func New(opts Options) *Server {
 func (s *Server) crossOrigin() *http.CrossOriginProtection {
 	c := http.NewCrossOriginProtection()
 	c.AddInsecureBypassPattern(mcp.Path)
+	for _, p := range []string{oauth.TokenPath, oauth.RegisterPath, oauth.RevokePath} {
+		c.AddInsecureBypassPattern(p)
+	}
 	if s.opts.Origin != "" {
 		if err := c.AddTrustedOrigin(s.opts.Origin); err != nil {
 			s.opts.Logger.Warn("trusted origin", "origin", s.opts.Origin, "err", err)

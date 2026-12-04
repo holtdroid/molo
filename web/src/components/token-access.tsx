@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
 import { errorMessage } from "@/lib/errors"
-import { capabilityInfo, ordered, presetFor, presetInfo, toggle } from "@/lib/tokens"
+import { capabilityInfo, grantOptions, ordered, presetFor, presetInfo, toggle } from "@/lib/tokens"
 
 export function CapabilityPicker({
   options,
@@ -79,6 +79,7 @@ export function TokenAccessForm({
   const [caps, setCaps] = useState<McpCapability[]>(token.capabilities)
   const [devices, setDevices] = useState<string[]>(token.devices)
   const submit = () => save.mutate({ id: token.id, access: { capabilities: caps, devices } }, { onSuccess: onDone })
+  const allowed = grantOptions(token, options)
   return (
     <form
       className="flex flex-col gap-3 rounded-xl bg-surface-2 p-4"
@@ -87,9 +88,12 @@ export function TokenAccessForm({
         submit()
       }}
     >
-      <CapabilityPicker options={options} value={caps} onChange={setCaps} />
+      <CapabilityPicker options={allowed} value={caps} onChange={setCaps} />
       <DeviceScopePicker value={devices} onChange={setDevices} />
-      <Muted>The agent gets the new access at its next call.</Muted>
+      <Muted>
+        The agent gets the new access at its next call.
+        {token.kind === "oauth" && " A connector keeps to the preset you approved it with."}
+      </Muted>
       {save.error &&
         (needsRecentSignIn(save.error) ? (
           <ConfirmItsYou purpose="change the token's access" onConfirmed={submit} />

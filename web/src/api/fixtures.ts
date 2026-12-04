@@ -705,6 +705,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       hint: "mo_7f3a…c21e",
       createdAt: "2026-11-20T09:00:00Z",
       lastUsedAt: new Date().toISOString(),
+      kind: "static",
     },
     {
       id: "t2",
@@ -714,6 +715,18 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       devices: [],
       hint: "mo_19b0…4d7a",
       createdAt: "2026-11-28T09:00:00Z",
+      kind: "static",
+    },
+    {
+      id: "t4",
+      name: "Claude",
+      preset: "viewer",
+      capabilities: ["screen"],
+      hint: "OAuth",
+      createdAt: "2026-12-01T09:00:00Z",
+      kind: "oauth",
+      client: "mc_fixture",
+      devices: devices.slice(0, 1).map((d) => d.id),
     },
     {
       id: "t3",
@@ -724,6 +737,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       hint: "mo_a4c2…90fe",
       createdAt: "2026-12-01T09:00:00Z",
       expiresAt: "2027-03-01T09:00:00Z",
+      kind: "static",
     },
   ]
   let variables: Variable[] = [
@@ -1102,6 +1116,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         hint: `${secret.slice(0, 7)}…${secret.slice(-4)}`,
         createdAt: new Date().toISOString(),
         ...(days > 0 ? { expiresAt: new Date(Date.now() + days * 86_400_000).toISOString() } : {}),
+        kind: "static",
       }
       tokens = [...tokens, token]
       return { token, secret }
@@ -1112,10 +1127,13 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       if (!t) throw new ApiError(404, "tokens: no such token")
       if (access.capabilities.length === 0)
         throw new ApiError(422, "tokens: invalid: a token needs at least one capability")
+      const granted = tokenOptions.presets.find((p) => p.name === t.preset)?.capabilities ?? []
+      if (t.kind === "oauth" && access.capabilities.some((c) => !granted.includes(c)))
+        throw new ApiError(422, `tokens: invalid: a connector keeps to the ${t.preset} preset`)
       const next: McpToken = {
         ...t,
         capabilities: access.capabilities,
-        preset: presetOf(access.capabilities),
+        preset: t.kind === "oauth" ? t.preset : presetOf(access.capabilities),
         devices: access.devices,
       }
       tokens = tokens.map((x) => (x.id === id ? next : x))
@@ -1135,6 +1153,28 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     async dismissMcpTokensReview() {
       await delay()
       tokensReview = null
+    },
+    async oauthRequest(params) {
+      await delay()
+      if (!params.client_id)
+        throw new ApiError(400, "unknown client: add the connector again so that it registers anew")
+      const assistant = ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify"]
+      return {
+        clientId: params.client_id,
+        client: "Claude",
+        redirectHost: new URL(params.redirect_uri || "https://claude.ai/api/mcp/auth_callback").hostname,
+        loopback: false,
+        requested: (params.scope ?? "").split(" ").filter((c) => assistant.includes(c)),
+        presets: { assistant, viewer: ["screen", "studio.read"] },
+      }
+    },
+    async decideOAuth(decision) {
+      await delay()
+      const back = new URL(decision.request.redirect_uri || "https://claude.ai/api/mcp/auth_callback")
+      if (decision.approve) back.searchParams.set("code", "fixture")
+      else back.searchParams.set("error", "access_denied")
+      if (decision.request.state) back.searchParams.set("state", decision.request.state)
+      return back.toString()
     },
     async variables() {
       await delay()

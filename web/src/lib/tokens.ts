@@ -54,3 +54,10 @@ export function expiryNote(token: McpToken, now = Date.now()): string | undefine
   const days = Math.ceil(left / 86_400_000)
   return days === 1 ? "Expires in 1 day" : `Expires in ${days} days`
 }
+
+export function grantOptions(token: McpToken, options: McpTokenOptions): McpTokenOptions {
+  if (token.kind !== "oauth") return options
+  const preset = options.presets.filter((p) => p.name === token.preset)
+  const allowed = preset[0]?.capabilities ?? []
+  return { capabilities: options.capabilities.filter((c) => allowed.includes(c)), presets: preset }
+}

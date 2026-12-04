@@ -52,9 +52,9 @@ molo/
 │  ├─ proxy/                  прокси к агенту поверх holtdroid agentproxy + allowlist маршрутов (web — есть; native/MCP — позже)
 │  ├─ owner/                  auth owner: passkey (go-webauthn), запасной пароль argon2id, first-admin link
 │  ├─ pairing/                QR-pairing нативных клиентов, ключи P-256, DPoP-JWT 15 мин, capabilities
-│  ├─ tokens/                 MCP-токены mo_…: пресеты assistant, viewer, automation или свой набор capabilities, список устройств, срок жизни (есть); пресет «Разработчик» (позже)
+│  ├─ tokens/                 MCP-токены mo_… и OAuth-гранты с одной моделью доступа: пресеты assistant, viewer, automation, часть пресета (грант) или свой набор capabilities, список устройств, срок жизни; access moa_… и ротируемые refresh mor_… у грантов (есть); пресет «Разработчик» (позже)
 │  ├─ approvals/              подтверждения владельца для шага confirm в molo_do и скриптах, в памяти, 10 минут (есть); push (позже)
-│  ├─ appblock/               список запрета приложений устройства: категории banking, passwords, molo и правки владельца, в sqlite (есть)
+│  ├─ appblock/               список запрета приложений устройства: категории banking, passwords, molo и правки владельца, в sqlite; закрывает и трафик (есть)
 │  ├─ mcp/                    molo_look / molo_do / molo_help поверх holtdroid mcpfmt (есть, MVP); molo_studio: task.*, script.*, schedule.*, notify, history, types, vars.*, widget.*, wallet.*, icon.save, ресурсы ui://molo/* (MCP Apps), molo_look keep (есть), остальное (позже)
 │  ├─ activity/               поток активности агентов, скриптов и владельца (SSE) в памяти (есть); оверлей (позже)
 │  ├─ studio/                 go-git studio.git: сохранение скриптов (esbuild, линт, lock.json), история, файлы виджетов, карт и иконок (есть); remote, откат (позже)
@@ -68,7 +68,7 @@ molo/
 │  ├─ traffic/                трафик приложений для агентов: режим устройства off / on-demand / always в sqlite, окна захвата до 30 мин, SetMITM агента, чтение кольца потоков, сводки и тела для MCP и скриптов, хук Hide для списка запрета (есть)
 │  ├─ codes/                  чтение кодов (gozxing) и картинки из UI-дерева для molo_look codes/images (есть); генерация кодов для виджетов — в internal/widgets
 │  ├─ ai/                     адаптеры OpenAI-совместимый и Anthropic, бюджеты
-│  ├─ oauth/                  OAuth 2.1 authorization server для удалённых MCP-клиентов
+│  ├─ oauth/                  OAuth 2.1 authorization server для удалённых MCP-клиентов: метаданные RFC 9728/8414, DCR, PKCE, resource, refresh, revoke (есть); CIMD (позже)
 │  ├─ link/                   mesh: клиент сокета molo-link, http.RoundTripper, roster
 │  ├─ nodes/                  mesh: реестр узлов, join-строки, enrollment, `molo node`
 │  ├─ notify/                 inbox «Agents»: уведомления агентов и скриптов, лимиты, заглушённые отправители, 90 дней, хук OnSend (есть); inbox устройств, RFC 8291, Web Push (VAPID), UnifiedPush, клиент molo-relay (позже)

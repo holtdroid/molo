@@ -378,6 +378,7 @@ ON CONFLICT (device_id) DO UPDATE SET mode = excluded.mode;
 
 -- name: DeleteDeviceTraffic :exec
 DELETE FROM device_traffic WHERE device_id = ?;
+
 -- name: GetAppBlocks :one
 SELECT * FROM app_blocks WHERE device_id = ?;
 
@@ -387,3 +388,59 @@ ON CONFLICT (device_id) DO UPDATE SET categories = excluded.categories, blocked 
 
 -- name: DeleteAppBlocks :exec
 DELETE FROM app_blocks WHERE device_id = ?;
+
+-- name: CreateOAuthGrant :exec
+INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at, client_id, capabilities, devices) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: CreateOAuthToken :exec
+INSERT INTO oauth_tokens (hash, grant_id, kind, expires_at) VALUES (?, ?, ?, ?);
+
+-- name: GetOAuthToken :one
+SELECT * FROM oauth_tokens WHERE hash = ?;
+
+-- name: UseOAuthToken :execrows
+UPDATE oauth_tokens SET used_at = ? WHERE hash = ? AND used_at IS NULL;
+
+-- name: DeleteLapsedOAuthGrants :many
+DELETE FROM mcp_tokens WHERE client_id IS NOT NULL AND created_at < sqlc.arg(now) AND NOT EXISTS (
+    SELECT 1 FROM oauth_tokens WHERE oauth_tokens.grant_id = mcp_tokens.id AND oauth_tokens.expires_at > sqlc.arg(now)
+) RETURNING id;
+
+-- name: DeleteExpiredOAuthTokens :exec
+DELETE FROM oauth_tokens WHERE expires_at <= ?;
+
+-- name: CreateOAuthClient :exec
+INSERT INTO oauth_clients (id, name, redirect_uris, created_at, used_at) VALUES (?, ?, ?, ?, ?);
+
+-- name: GetOAuthClient :one
+SELECT * FROM oauth_clients WHERE id = ?;
+
+-- name: UseOAuthClient :exec
+UPDATE oauth_clients SET used_at = ? WHERE id = ?;
+
+-- name: CountOAuthClients :one
+SELECT COUNT(*) FROM oauth_clients;
+
+-- name: DeleteIdleOAuthClients :execrows
+DELETE FROM oauth_clients WHERE used_at < ? AND NOT EXISTS (
+    SELECT 1 FROM mcp_tokens WHERE mcp_tokens.client_id = oauth_clients.id
+);
+
+-- name: DeleteOldestIdleOAuthClient :execrows
+DELETE FROM oauth_clients WHERE id = (
+    SELECT c.id FROM oauth_clients c WHERE NOT EXISTS (
+        SELECT 1 FROM mcp_tokens WHERE mcp_tokens.client_id = c.id
+    ) ORDER BY c.used_at, c.id LIMIT 1
+);
+
+-- name: CreateOAuthCode :exec
+INSERT INTO oauth_codes (hash, client_id, redirect_uri, challenge, resource, preset, capabilities, devices, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?);
+
+-- name: GetOAuthCode :one
+SELECT * FROM oauth_codes WHERE hash = ?;
+
+-- name: ClaimOAuthCode :execrows
+UPDATE oauth_codes SET grant_id = ? WHERE hash = ? AND grant_id IS NULL;
+
+-- name: DeleteExpiredOAuthCodes :exec
+DELETE FROM oauth_codes WHERE expires_at <= ?;

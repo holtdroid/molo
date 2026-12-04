@@ -250,3 +250,58 @@ func TestStudioSchedulesAndNotify(t *testing.T) {
 		t.Fatalf("viewer notify: %s", text)
 	}
 }
+
+func TestDeviceRestrictedStudio(t *testing.T) {
+	e := newStudioEnv(t)
+	allowed, other := e.device(devices.ModeOnDemand), e.device(devices.ModeOnDemand)
+	owner := e.connect(e.token(tokens.PresetAssistant))
+	_, pair, err := e.tokens.CreateGrant(context.Background(), tokens.GrantInput{
+		Name: "Claude", Client: "mc_1", Preset: tokens.PresetAssistant, Capabilities: tokens.PresetAssistant.Capabilities(), Devices: []string{allowed.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	grant := e.connect(pair.Access)
+	if text, isErr, _ := call(t, owner, "molo_studio", map[string]any{"action": "script.save", "slug": "sign-in", "files": map[string]any{"main.ts": signIn}, "note": "first"}); isErr {
+		t.Fatalf("save: %s", text)
+	}
+	text, isErr, _ := call(t, owner, "molo_studio", map[string]any{"action": "schedule.add", "slug": "sign-in", "every": "6h", "device": other.ID})
+	if isErr {
+		t.Fatalf("add: %s", text)
+	}
+	theirs := decode[struct{ Schedule scheduler.Schedule }](t, text).Schedule
+	text, isErr, _ = call(t, grant, "molo_studio", map[string]any{"action": "schedule.add", "slug": "sign-in", "every": "6h"})
+	if isErr || !strings.Contains(text, allowed.ID) {
+		t.Fatalf("add on the allowed device: %s", text)
+	}
+	text, isErr, _ = call(t, grant, "molo_studio", map[string]any{"action": "schedule.list", "slug": "sign-in"})
+	if isErr || strings.Contains(text, theirs.ID) || !strings.Contains(text, allowed.ID) {
+		t.Fatalf("list: %s", text)
+	}
+	if text, isErr, _ := call(t, grant, "molo_studio", map[string]any{"action": "schedule.remove", "schedule": theirs.ID}); !isErr || !strings.Contains(text, "may not use") {
+		t.Fatalf("remove another device's schedule: %s", text)
+	}
+	if text, isErr, _ := call(t, owner, "molo_studio", map[string]any{"action": "schedule.list", "slug": "sign-in"}); isErr || !strings.Contains(text, theirs.ID) {
+		t.Fatalf("owner list: %s", text)
+	}
+
+	text, isErr, _ = call(t, owner, "molo_studio", map[string]any{"action": "script.run", "slug": "sign-in", "params": map[string]any{"email": "me@example.com"}, "device": other.ID})
+	if isErr {
+		t.Fatalf("run: %s", text)
+	}
+	var out struct {
+		Run runs.Run `json:"run"`
+	}
+	if err := json.Unmarshal([]byte(strings.SplitN(text, "\n", 2)[0]), &out); err != nil {
+		t.Fatalf("%v: %s", err, text)
+	}
+	if text, isErr, _ := call(t, grant, "molo_studio", map[string]any{"action": "script.log", "run": out.Run.ID}); !isErr || !strings.Contains(text, "no such run") {
+		t.Fatalf("log of another device's run: %s", text)
+	}
+	if text, isErr, _ := call(t, grant, "molo_studio", map[string]any{"action": "script.log", "slug": "sign-in"}); isErr || strings.Contains(text, out.Run.ID) {
+		t.Fatalf("runs of another device listed: %s", text)
+	}
+	if text, isErr, _ := call(t, owner, "molo_studio", map[string]any{"action": "script.log", "slug": "sign-in"}); isErr || !strings.Contains(text, out.Run.ID) {
+		t.Fatalf("owner runs: %s", text)
+	}
+}
