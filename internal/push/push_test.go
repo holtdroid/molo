@@ -255,3 +255,71 @@ func TestKeyPersists(t *testing.T) {
 		t.Fatalf("subscriptions under the old key survived: %v", list)
 	}
 }
+
+func TestSendSlowServiceDoesNotDelayOthers(t *testing.T) {
+	stop := make(chan struct{})
+	hang := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-r.Context().Done():
+		case <-stop:
+		}
+	}))
+	defer hang.Close()
+	defer close(stop)
+	b := newBrowser(http.StatusCreated)
+	good := httptest.NewTLSServer(b.serve(t))
+	defer good.Close()
+	var mu sync.Mutex
+	now := time.Unix(1e9, 0)
+	tick := func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		now = now.Add(time.Second)
+		return now
+	}
+	s, err := push.New(context.Background(), push.Options{DB: openDB(t), AtRestKey: key(1), HTTP: good.Client(), Now: tick})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Subscribe(context.Background(), newBrowser(201).input(hang.URL+"/slow")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Subscribe(context.Background(), b.input(good.URL+"/fast")); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	res, err := s.Send(ctx, push.Message{Kind: push.KindTest, Title: "hi", URL: "/"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res != (push.Delivery{Sent: 1, Failed: 1}) {
+		t.Fatalf("result = %+v", res)
+	}
+}
+
+func TestSendDropsAfterFailures(t *testing.T) {
+	ctx := context.Background()
+	b := newBrowser(http.StatusBadRequest)
+	ts := httptest.NewTLSServer(b.serve(t))
+	defer ts.Close()
+	s, err := push.New(ctx, push.Options{DB: openDB(t), AtRestKey: key(1), HTTP: ts.Client()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Subscribe(ctx, b.input(ts.URL+"/x")); err != nil {
+		t.Fatal(err)
+	}
+	var last push.Delivery
+	for range 5 {
+		if last, err = s.Send(ctx, push.Message{Kind: push.KindTest, Title: "hi", URL: "/"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if last != (push.Delivery{Dropped: 1}) {
+		t.Fatalf("fifth send = %+v", last)
+	}
+	if list, _ := s.List(ctx); len(list) != 0 {
+		t.Fatalf("left %+v", list)
+	}
+}

@@ -2,7 +2,8 @@ export type PushPayload = { kind: string; title: string; body: string; url: stri
 
 export function safePath(url: unknown): string {
   if (typeof url !== "string" || !url.startsWith("/") || url.startsWith("//") || url.includes("\\")) return "/"
-  return url
+  const base = "https://molo.invalid"
+  return new URL(url, base).origin === base ? url : "/"
 }
 
 export function parsePayload(text: string | null | undefined): PushPayload {

@@ -316,28 +316,53 @@ func (s *Service) Send(ctx context.Context, m Message) (Delivery, error) {
 		return Delivery{}, err
 	}
 	var res Delivery
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 	for _, r := range rows {
-		status, err := s.deliver(ctx, r, payload, m.Kind)
-		switch {
-		case status == http.StatusNotFound || status == http.StatusGone:
-			res.Dropped++
-			_, _ = s.opts.DB.DeletePushSubscription(ctx, r.ID)
-		case err != nil:
-			res.Failed++
-			s.opts.Logger.Warn("web push", "subscription", r.ID, "status", status, "err", err)
-			if r.Failures+1 >= maxFailures && status >= 400 && status < 500 {
-				_, _ = s.opts.DB.DeletePushSubscription(ctx, r.ID)
+		wg.Go(func() {
+			outcome := s.sendOne(ctx, r, payload, m.Kind)
+			mu.Lock()
+			defer mu.Unlock()
+			switch outcome {
+			case sent:
+				res.Sent++
+			case dropped:
 				res.Dropped++
-				continue
+			default:
+				res.Failed++
 			}
-			_ = s.opts.DB.MarkPushFailed(ctx, r.ID)
-		default:
-			res.Sent++
-			now := s.opts.Now().UTC()
-			_ = s.opts.DB.MarkPushSent(ctx, db.MarkPushSentParams{SentAt: &now, ID: r.ID})
-		}
+		})
 	}
+	wg.Wait()
 	return res, nil
+}
+
+type outcome int
+
+const (
+	sent outcome = iota
+	dropped
+	failed
+)
+
+func (s *Service) sendOne(ctx context.Context, r db.PushSubscription, payload []byte, kind string) outcome {
+	status, err := s.deliver(ctx, r, payload, kind)
+	switch {
+	case status == http.StatusNotFound || status == http.StatusGone:
+		_, _ = s.opts.DB.DeletePushSubscription(ctx, r.ID)
+		return dropped
+	case err != nil:
+		s.opts.Logger.Warn("web push", "subscription", r.ID, "status", status, "err", err)
+		if r.Failures+1 >= maxFailures && status >= 400 && status < 500 {
+			_, _ = s.opts.DB.DeletePushSubscription(ctx, r.ID)
+			return dropped
+		}
+		_ = s.opts.DB.MarkPushFailed(context.WithoutCancel(ctx), r.ID)
+		return failed
+	}
+	now := s.opts.Now().UTC()
+	_ = s.opts.DB.MarkPushSent(ctx, db.MarkPushSentParams{SentAt: &now, ID: r.ID})
+	return sent
 }
 
 // Notify sends m in the background; Wait waits for the sends in flight.

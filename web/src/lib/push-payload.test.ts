@@ -8,6 +8,8 @@ describe("safePath", () => {
     ["//evil.example.dev/x", "/"],
     ["https://evil.example.dev", "/"],
     ["/\\evil.example.dev", "/"],
+    ["/\t/evil.example.dev", "/"],
+    ["/\n/evil.example.dev", "/"],
     ["javascript:alert(1)", "/"],
     [42, "/"],
     [undefined, "/"],
