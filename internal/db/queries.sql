@@ -139,7 +139,10 @@ ON CONFLICT (scope, name) DO UPDATE SET kind = excluded.kind, ciphertext = exclu
 DELETE FROM variables WHERE scope = ? AND name = ?;
 
 -- name: CreateScriptRun :exec
-INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?);
+INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?);
+
+-- name: StartScriptRun :exec
+UPDATE script_runs SET status = 'running' WHERE id = ? AND status = 'queued';
 
 -- name: FinishScriptRun :exec
 UPDATE script_runs SET status = ?, reason = ?, error = ?, result = ?, log = ?, finished_at = ? WHERE id = ?;
@@ -151,7 +154,21 @@ SELECT * FROM script_runs WHERE id = ?;
 SELECT * FROM script_runs WHERE slug = ? ORDER BY started_at DESC LIMIT ?;
 
 -- name: AbandonScriptRuns :execrows
-UPDATE script_runs SET status = 'failed', reason = 'canceled', error = 'the server stopped during the run', finished_at = ? WHERE status = 'running';
+UPDATE script_runs SET status = 'failed', reason = 'canceled', error = 'the server stopped during the run', finished_at = ? WHERE status IN ('running', 'queued');
 
 -- name: PruneScriptRuns :exec
 DELETE FROM script_runs WHERE started_at < ?;
+
+-- name: ListDeviceLeases :many
+SELECT * FROM device_lease;
+
+-- name: UpsertDeviceLease :exec
+INSERT INTO device_lease (device_id, holder_kind, holder_id, holder_name, holder_token, priority, since, expires_at, paused, stopped, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (device_id) DO UPDATE SET
+    holder_kind = excluded.holder_kind, holder_id = excluded.holder_id, holder_name = excluded.holder_name,
+    holder_token = excluded.holder_token, priority = excluded.priority, since = excluded.since,
+    expires_at = excluded.expires_at, paused = excluded.paused, stopped = excluded.stopped, updated_at = excluded.updated_at;
+
+-- name: DeleteDeviceLease :exec
+DELETE FROM device_lease WHERE device_id = ?;

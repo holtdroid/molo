@@ -31,23 +31,27 @@ var API = []Binding{
 	},
 	{
 		Name: "step", TS: "(spec: Step): Promise<StepResult>",
-		Doc: "One idempotent unit of work: skipped when done() is true, otherwise act() and then verify() must be truthy.",
+		Doc: "One idempotent unit of work: skipped when done() is true, otherwise act() and then verify() must be truthy. When another executor takes the device in between, it starts over from done(); atomic: true keeps the device for up to 30 s.",
 		JS: `async (spec) => {
   if (!spec || typeof spec.why !== "string" || !spec.why.trim()) throw new Error("step needs why: what it does and why, in plain words");
   if (typeof spec.act !== "function") throw new Error("step needs act()");
-  const id = call("step.begin", {why: spec.why.slice(0, 1000)});
-  try {
-    if (typeof spec.done === "function" && await spec.done()) {
-      call("step.end", {id, status: "skipped"});
-      return {status: "skipped"};
+  const id = call("step.begin", {why: spec.why.slice(0, 1000), atomic: spec.atomic === true});
+  for (let attempt = 0; ; attempt++) {
+    try {
+      if (typeof spec.done === "function" && await spec.done()) {
+        call("step.end", {id, status: "skipped"});
+        return {status: "skipped"};
+      }
+      await spec.act();
+      if (typeof spec.verify === "function" && !(await spec.verify())) throw new Error("verify failed: " + spec.why);
+      call("step.end", {id, status: "ok"});
+      return {status: "ok"};
+    } catch (e) {
+      const msg = String(e && e.message || e);
+      if (msg.startsWith("preempted:") && attempt < 5) continue;
+      call("step.end", {id, status: "failed", error: msg.slice(0, 4000)});
+      throw e;
     }
-    await spec.act();
-    if (typeof spec.verify === "function" && !(await spec.verify())) throw new Error("verify failed: " + spec.why);
-    call("step.end", {id, status: "ok"});
-    return {status: "ok"};
-  } catch (e) {
-    call("step.end", {id, status: "failed", error: String(e && e.message || e).slice(0, 4000)});
-    throw e;
   }
 }`,
 	},
@@ -75,6 +79,7 @@ interface Step {
   done?: () => unknown | Promise<unknown>
   act: () => unknown | Promise<unknown>
   verify?: () => unknown | Promise<unknown>
+  atomic?: boolean
 }
 interface StepResult { status: "ok" | "skipped" }
 interface Meta {
@@ -84,6 +89,7 @@ interface Meta {
   app?: string
   needs?: Capability[]
   timeout?: number
+  maxWait?: number
 }
 declare const params: Record<string, unknown>
 `

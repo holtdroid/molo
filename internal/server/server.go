@@ -24,6 +24,7 @@ import (
 	"github.com/holtdroid/molo/internal/hub"
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
+	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
@@ -51,6 +52,7 @@ type Options struct {
 	Tokens       *tokens.Store
 	Variables    *vars.Store
 	Activity     *activity.Hub
+	Leases       *lease.Manager
 	MCP          http.Handler
 	Uploads      *apps.Uploads
 	Logger       *slog.Logger
@@ -75,6 +77,9 @@ func New(opts Options) *Server {
 	}
 	if opts.Now == nil {
 		opts.Now = time.Now
+	}
+	if opts.Leases == nil {
+		opts.Leases = lease.New(lease.Options{Now: opts.Now, Logger: opts.Logger})
 	}
 	if opts.Limiter == nil {
 		opts.Limiter = owner.NewLimiter(12*time.Second, 5, opts.Now)

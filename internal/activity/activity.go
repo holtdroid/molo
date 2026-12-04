@@ -1,7 +1,6 @@
-// Package activity is what MCP agents do on each device, as a ring of
-// recent events per device with live subscribers, and the owner's pause and
-// stop switch. It lives in memory: a restart empties it and resumes every
-// device.
+// Package activity is what MCP agents, scripts and the owner do on each
+// device, as a ring of recent events per device with live subscribers. It
+// lives in memory: a restart empties it.
 package activity
 
 import (
@@ -33,6 +32,7 @@ const (
 	TypeStep    Type = "step"
 	TypeControl Type = "control"
 	TypePower   Type = "power"
+	TypeLease   Type = "lease"
 )
 
 type Status string
@@ -61,7 +61,7 @@ type Event struct {
 	At     time.Time `json:"at"`
 	Device string    `json:"device"`
 	Actor  Actor     `json:"actor"`
-	Type   Type      `json:"type" enum:"call,step,control,power"`
+	Type   Type      `json:"type" enum:"call,step,control,power,lease"`
 	Tool   string    `json:"tool,omitempty"`
 	Action string    `json:"action,omitempty"`
 	Task   string    `json:"task,omitempty"`
@@ -72,18 +72,9 @@ type Event struct {
 	MS     int64     `json:"ms,omitempty"`
 }
 
-type Control string
-
-const (
-	Running Control = "running"
-	Paused  Control = "paused"
-	Stopped Control = "stopped"
-)
-
 type device struct {
-	events  []Event
-	control Control
-	subs    map[chan Event]struct{}
+	events []Event
+	subs   map[chan Event]struct{}
 }
 
 type Hub struct {
@@ -108,7 +99,7 @@ func New(size int, now func() time.Time) *Hub {
 func (h *Hub) dev(id string) *device {
 	d := h.devices[id]
 	if d == nil {
-		d = &device{control: Running, subs: map[chan Event]struct{}{}}
+		d = &device{subs: map[chan Event]struct{}{}}
 		h.devices[id] = d
 	}
 	return d
@@ -186,30 +177,9 @@ func (h *Hub) Subscribe(device string, since int64) ([]Event, <-chan Event, func
 	}
 }
 
-// Forget drops a deleted device's events and switch.
+// Forget drops a deleted device's events.
 func (h *Hub) Forget(device string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	delete(h.devices, device)
-}
-
-func (h *Hub) Control(device string) Control {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	return h.dev(device).control
-}
-
-// SetControl switches the device and records who did it.
-func (h *Hub) SetControl(device string, c Control, by Actor) Event {
-	h.mu.Lock()
-	h.dev(device).control = c
-	h.mu.Unlock()
-	status := StatusRunning
-	switch c {
-	case Paused:
-		status = StatusPaused
-	case Stopped:
-		status = StatusStopped
-	}
-	return h.Publish(Event{Device: device, Actor: by, Type: TypeControl, Status: status})
 }

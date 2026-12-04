@@ -95,19 +95,27 @@ func TestAgentControl(t *testing.T) {
 		action string
 		status int
 		state  string
+		holder string
 	}{
-		{base, "pause", http.StatusOK, "paused"},
-		{base, "resume", http.StatusOK, "running"},
-		{base, "stop", http.StatusOK, "stopped"},
-		{base, "takeover", http.StatusUnprocessableEntity, ""},
-		{"/api/v1/devices/nope/agent-control", "pause", http.StatusNotFound, ""},
+		{base, "pause", http.StatusOK, "paused", ""},
+		{base, "resume", http.StatusOK, "running", ""},
+		{base, "takeover", http.StatusOK, "running", "owner"},
+		{base, "release", http.StatusOK, "running", ""},
+		{base, "stop", http.StatusOK, "stopped", ""},
+		{base, "evict", http.StatusUnprocessableEntity, "", ""},
+		{"/api/v1/devices/nope/agent-control", "pause", http.StatusNotFound, "", ""},
 	}
 	for _, tt := range tests {
 		rec := b.do(http.MethodPost, tt.path, map[string]any{"action": tt.action})
 		b.expect(rec, tt.status)
 		if tt.state != "" {
-			if got := decode[AgentControl](t, rec); string(got.State) != tt.state {
-				t.Fatalf("%s: %s", tt.action, got.State)
+			got := decode[AgentControl](t, rec)
+			holder := ""
+			if got.Lease.Holder != nil {
+				holder = string(got.Lease.Holder.Kind)
+			}
+			if got.State != tt.state || holder != tt.holder || got.Lease.Queue == nil {
+				t.Fatalf("%s: %+v", tt.action, got)
 			}
 		}
 	}
@@ -147,13 +155,18 @@ func TestAgentControl(t *testing.T) {
 	}
 	sc := bufio.NewScanner(res.Body)
 	var data []string
-	for sc.Scan() && len(data) < 2 {
+	for sc.Scan() && len(data) < 4 {
 		if line, ok := strings.CutPrefix(sc.Text(), "data: "); ok {
 			data = append(data, line)
 		}
 	}
-	if len(data) != 2 || !strings.Contains(data[0], `"status":"running"`) || !strings.Contains(data[1], `"status":"stopped"`) ||
-		!strings.Contains(data[1], `"kind":"owner"`) {
+	want := []string{"resumed", "takeover", "released_by_owner", "stopped"}
+	if len(data) != len(want) {
 		t.Fatalf("events after the first: %v", data)
+	}
+	for i, action := range want {
+		if !strings.Contains(data[i], `"type":"lease"`) || !strings.Contains(data[i], `"action":"`+action+`"`) || !strings.Contains(data[i], `"kind":"owner"`) {
+			t.Fatalf("event %d: %s, want %s", i, data[i], action)
+		}
 	}
 }

@@ -15,6 +15,7 @@ import (
 	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/runs"
 	"github.com/holtdroid/molo/internal/scripthost"
 	"github.com/holtdroid/molo/internal/studio"
@@ -39,10 +40,17 @@ func self(ctx context.Context) *exec.Cmd {
 }
 
 type fakeDevice struct {
-	mu    sync.Mutex
-	does  []string
-	gate  chan struct{}
-	fails bool
+	mu      sync.Mutex
+	does    []string
+	gate    chan struct{}
+	blocked int
+	fails   bool
+}
+
+func (f *fakeDevice) blockedNow() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.blocked
 }
 
 func (f *fakeDevice) ScriptDevice(_ context.Context, ref string) (devices.Device, error) {
@@ -66,6 +74,9 @@ func (f *fakeDevice) ScriptLook(_ context.Context, actor activity.Actor, device 
 
 func (f *fakeDevice) ScriptDo(_ context.Context, _ activity.Actor, _ string, params json.RawMessage) (any, error) {
 	if f.gate != nil {
+		f.mu.Lock()
+		f.blocked++
+		f.mu.Unlock()
 		<-f.gate
 	}
 	if f.fails {
@@ -97,6 +108,7 @@ type env struct {
 	studio *studio.Studio
 	device *fakeDevice
 	act    *activity.Hub
+	leases *lease.Manager
 	runner *runs.Runner
 }
 
@@ -117,8 +129,8 @@ func setup(t *testing.T, scripts map[string]string) *env {
 			t.Fatalf("save %s: %+v, %v", slug, res, err)
 		}
 	}
-	e := &env{db: d, studio: st, device: &fakeDevice{}, act: activity.New(0, nil)}
-	e.runner, err = runs.New(ctx, runs.Options{DB: d, Studio: st, Device: e.device, Activity: e.act, Command: self, Logger: slog.New(slog.DiscardHandler)})
+	e := &env{db: d, studio: st, device: &fakeDevice{}, act: activity.New(0, nil), leases: lease.New(lease.Options{Poll: 5 * time.Millisecond})}
+	e.runner, err = runs.New(ctx, runs.Options{DB: d, Studio: st, Device: e.device, Activity: e.act, Leases: e.leases, Command: self, Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,8 +229,11 @@ func TestStartRejects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	second, err := e.runner.Start(ctx, runs.StartInput{Slug: "promo", Params: json.RawMessage(`{"code":"X"}`), Caps: []string{"screen", "input"}})
+	if err != nil || second.Status != runs.StatusQueued {
+		t.Fatalf("second run %+v, %v", second, err)
+	}
 	for name, in := range map[string]runs.StartInput{
-		"busy":       {Slug: "promo"},
 		"no script":  {Slug: "nope"},
 		"bad params": {Slug: "promo", Params: json.RawMessage(`[1]`)},
 		"no device":  {Slug: "promo", Device: "Other"},
@@ -227,8 +242,6 @@ func TestStartRejects(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if _, err := e.runner.Start(ctx, in); err == nil {
 				t.Fatal("started")
-			} else if name == "busy" && !errors.Is(err, runs.ErrBusy) {
-				t.Fatalf("err = %v", err)
 			}
 		})
 	}
@@ -250,6 +263,9 @@ func TestStartRejects(t *testing.T) {
 	if done, _ := e.runner.Wait(ctx, first.ID, 30*time.Second); done.Status != runs.StatusOK {
 		t.Fatalf("run %+v", done)
 	}
+	if done, _ := e.runner.Wait(ctx, second.ID, 30*time.Second); done.Status != runs.StatusOK {
+		t.Fatalf("queued run %+v", done)
+	}
 	if _, err := e.runner.Get(ctx, "r_nope"); !errors.Is(err, runs.ErrNotFound) {
 		t.Fatalf("err = %v", err)
 	}
@@ -259,7 +275,7 @@ func TestRestartEndsRunningRuns(t *testing.T) {
 	ctx := context.Background()
 	e := setup(t, nil)
 	now := time.Now().UTC()
-	if err := e.db.CreateScriptRun(ctx, db.CreateScriptRunParams{ID: "r_old", Slug: "promo", Rev: "abc", DeviceID: "d1", StartedBy: "owner", StartedAt: now}); err != nil {
+	if err := e.db.CreateScriptRun(ctx, db.CreateScriptRunParams{ID: "r_old", Slug: "promo", Rev: "abc", DeviceID: "d1", StartedBy: "owner", Status: runs.StatusRun, StartedAt: now}); err != nil {
 		t.Fatal(err)
 	}
 	r, err := runs.New(ctx, runs.Options{DB: e.db, Studio: e.studio, Device: e.device, Command: self, Logger: slog.New(slog.DiscardHandler)})
@@ -270,5 +286,142 @@ func TestRestartEndsRunningRuns(t *testing.T) {
 	run, err := r.Get(ctx, "r_old")
 	if err != nil || run.Status != runs.StatusError || run.Reason != scripthost.ReasonCanceled {
 		t.Fatalf("run %+v, %v", run, err)
+	}
+}
+
+func TestQueueAndPreemption(t *testing.T) {
+	ctx := context.Background()
+	agent := lease.Request{Kind: lease.KindMCP, ID: "t2", Name: "Claude", Token: "t2", Priority: lease.PriorityMCP, Wait: time.Minute}
+	tests := []struct {
+		name     string
+		owner    func(e *env)
+		status   string
+		lastStep string
+		error    string
+	}{
+		{"an agent takes the device between calls and the step starts over", func(e *env) {
+			got := make(chan *lease.Lease, 1)
+			go func() {
+				l, _ := e.leases.Acquire(ctx, "d1", agent)
+				got <- l
+			}()
+			waitQueue(t, e.leases, 1)
+			close(e.device.gate)
+			(<-got).Release()
+		}, runs.StatusOK, "skipped", ""},
+		{"the owner takes over and releases", func(e *env) {
+			e.leases.Takeover("d1")
+			close(e.device.gate)
+			waitQueue(t, e.leases, 1)
+			e.leases.Release("d1")
+		}, runs.StatusOK, "skipped", ""},
+		{"the owner pauses and resumes", func(e *env) {
+			e.leases.Pause("d1")
+			close(e.device.gate)
+			waitQueue(t, e.leases, 1)
+			e.leases.Resume("d1")
+		}, runs.StatusOK, "skipped", ""},
+		{"the owner stops", func(e *env) {
+			e.leases.Stop("d1")
+			close(e.device.gate)
+		}, runs.StatusError, "failed", lease.CodeStopped},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			e := setup(t, map[string]string{"promo": promo})
+			e.device.gate = make(chan struct{})
+			run, err := e.runner.Start(ctx, runs.StartInput{Slug: "promo", Params: json.RawMessage(`{"code":"X"}`), Caps: []string{"screen", "input"}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			waitFor(t, func() bool { return e.device.blockedNow() == 1 })
+			tt.owner(e)
+			run, _ = e.runner.Wait(ctx, run.ID, 30*time.Second)
+			last := run.Log[len(run.Log)-1]
+			if run.Status != tt.status || last.Status != tt.lastStep || !strings.Contains(run.Error, tt.error) {
+				t.Fatalf("run %+v", run)
+			}
+			if tt.status == runs.StatusOK && len(e.device.does) != 1 {
+				t.Fatalf("device.do ran %d times", len(e.device.does))
+			}
+			if st := e.leases.State("d1"); st.Holder != nil && st.Holder.Kind == lease.KindRun {
+				t.Fatalf("the run kept the device: %+v", st)
+			}
+		})
+	}
+}
+
+func TestQueuedRunSkipped(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, map[string]string{"promo": strings.Replace(promo, `needs: ["screen", "input"]`, `needs: ["screen", "input"], maxWait: 1`, 1)})
+	if _, err := e.leases.Acquire(ctx, "d1", lease.Request{Kind: lease.KindRun, ID: "r_other", Priority: lease.PriorityRun, TTL: time.Hour}); err != nil {
+		t.Fatal(err)
+	}
+	run, err := e.runner.Start(ctx, runs.StartInput{Slug: "promo", Params: json.RawMessage(`{"code":"X"}`)})
+	if err != nil || run.Status != runs.StatusQueued {
+		t.Fatalf("run %+v, %v", run, err)
+	}
+	run, _ = e.runner.Wait(ctx, run.ID, 30*time.Second)
+	if run.Status != runs.StatusSkipped || !strings.Contains(run.Error, "device busy") {
+		t.Fatalf("run %+v", run)
+	}
+	if saved, _ := e.db.GetScriptRun(ctx, run.ID); saved.Status != runs.StatusSkipped {
+		t.Fatalf("journal %+v", saved)
+	}
+	e.leases.Stop("d1")
+	if _, err := e.runner.Start(ctx, runs.StartInput{Slug: "promo"}); !lease.IsCode(err, lease.CodeStopped) {
+		t.Fatalf("start on a stopped device: %v", err)
+	}
+}
+
+func waitQueue(t *testing.T, m *lease.Manager, n int) {
+	t.Helper()
+	waitFor(t, func() bool { return len(m.State("d1").Queue) == n })
+}
+
+func waitFor(t *testing.T, ok func() bool) {
+	t.Helper()
+	deadline := time.Now().Add(15 * time.Second)
+	for !ok() {
+		if time.Now().After(deadline) {
+			t.Fatal("timed out")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+}
+
+func TestAtomicStepOutlivesInnerSteps(t *testing.T) {
+	ctx := context.Background()
+	e := setup(t, map[string]string{"atomic": `export const meta = { name: "Atomic", needs: ["input"] } as const satisfies Meta
+
+// Taps Promo inside one atomic step that wraps a plain inner step
+export async function run() {
+  await step({
+    why: "Tap Promo without interruption",
+    atomic: true,
+    done: async () => false,
+    act: async () => {
+      await step({ why: "Nothing to do first", act: async () => {} })
+      await device.do([{ tap: "text~=Promo" }])
+    },
+    verify: async () => true,
+  })
+  return {}
+}
+`})
+	e.device.gate = make(chan struct{})
+	run, err := e.runner.Start(ctx, runs.StartInput{Slug: "atomic", Caps: []string{"input"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	waitFor(t, func() bool { return e.device.blockedNow() == 1 })
+	atomic := e.leases.State("d1").Atomic
+	close(e.device.gate)
+	run, _ = e.runner.Wait(ctx, run.ID, 30*time.Second)
+	if !atomic || run.Status != runs.StatusOK {
+		t.Fatalf("atomic %v after the inner step, run %+v", atomic, run)
+	}
+	if e.leases.State("d1").Atomic {
+		t.Fatal("atomic outlived its step")
 	}
 }

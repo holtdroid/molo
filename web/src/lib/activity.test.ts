@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import type { ActivityEvent } from "@/api/types"
-import { appendEvent, controlOf, currentTask, feedNotes, maxEvents } from "./activity"
+import { appendEvent, currentTask, feedNotes, leaseChanged, maxEvents } from "./activity"
 
 const agent = { kind: "agent" as const, name: "Claude · laptop", token: "t1" }
 const owner = { kind: "owner" as const, name: "owner" }
@@ -51,20 +51,25 @@ describe("feedNotes", () => {
     ])
   })
 
-  test("skips the owner's controls", () => {
-    expect(feedNotes([ev(1, { type: "control", actor: owner, status: "paused" })])).toEqual([])
+  test("skips the owner's controls and lease changes", () => {
+    expect(
+      feedNotes([
+        ev(1, { type: "lease", action: "paused", actor: owner, status: "paused" }),
+        ev(2, { type: "lease", action: "acquired", actor: agent, status: "ok" }),
+      ]),
+    ).toEqual([])
   })
 })
 
-describe("controlOf", () => {
-  const cases: [string, ActivityEvent, string | undefined][] = [
-    ["a step", run[1]!, undefined],
-    ["paused", ev(7, { type: "control", actor: owner, status: "paused" }), "paused"],
-    ["stopped", ev(7, { type: "control", actor: owner, status: "stopped" }), "stopped"],
-    ["resumed", ev(8, { type: "control", actor: owner, status: "running" }), "running"],
+describe("leaseChanged", () => {
+  const cases: [string, ActivityEvent, boolean][] = [
+    ["a step", run[1]!, false],
+    ["a call", run[0]!, false],
+    ["the owner paused", ev(7, { type: "lease", action: "paused", actor: owner, status: "paused" }), true],
+    ["an agent took the device", ev(8, { type: "lease", action: "acquired", actor: agent, status: "ok" }), true],
   ]
   test.each(cases)("%s", (_, e, want) => {
-    expect(controlOf(e)).toBe(want as never)
+    expect(leaseChanged(e)).toBe(want)
   })
 })
 

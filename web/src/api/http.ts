@@ -186,9 +186,9 @@ export function createHttpApi(baseUrl = ""): MoloApi {
       data(await c.PUT("/api/v1/variables/{name}", { params: { path: { name } }, body: { kind, value, script } })),
     deleteVariable: async (name, script) =>
       done(await c.DELETE("/api/v1/variables/{name}", { params: { path: { name }, query: script ? { script } : {} } })),
-    agentControl: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/agent-control", id(deviceId))).state,
+    agentControl: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/agent-control", id(deviceId))),
     setAgentControl: async (deviceId, action) =>
-      data(await c.POST("/api/v1/devices/{id}/agent-control", { ...id(deviceId), body: { action } })).state,
+      data(await c.POST("/api/v1/devices/{id}/agent-control", { ...id(deviceId), body: { action } })),
     watchActivity: (deviceId, onEvent, onOpen) =>
       watchEvents(`${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/activity`, onEvent, onOpen),
 

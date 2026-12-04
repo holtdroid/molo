@@ -25,11 +25,11 @@ var topics = []topic{
                                     region: a selector (e12, id=qr) or "x,y,w,h" in device pixels. DataMatrix and Aztec are
                                     read only inside an image node or a region; PDF417 is not read. Rate-limited like screen
   images                          → {images: [{ref?, class, id?, desc?, bounds}]}: ImageView-like nodes and large empty leaves, largest first
-  state                           → screen size and rotation, dark mode, battery, wifi, volume, control (running|paused|stopped)
+  state                           → screen size and rotation, dark mode, battery, wifi, volume, lease {holder?, active, queue, paused, stopped}
   apps    {find?}                 → {apps: [{package, versionCode}]}: apps the owner installed, no system apps
   activity {limit?=30}            → what agents and the owner did on the device recently
 device is an id or a name; omit it when there is one device. ui, screen, codes, images, state and apps wake a sleeping device first (up to ~45 s).`},
-	{"steps", tokens.CapInput, `molo_do {device?, task?, note?, steps: [...], observe?=diff|tree|none, timeoutMs?=30000 (≤50000)}
+	{"steps", tokens.CapInput, `molo_do {device?, task?, note?, steps: [...], observe?=diff|tree|none, timeoutMs?=30000 (≤50000), waitMs?=10000 (≤30000)}
 Each step has one verb key plus options; every step takes note?, optional? (a failure does not stop the batch), timeoutMs?.
   {"tap": T, "count"?: 1..3, "holdMs"?: ms|true}
   {"long_press": T, "holdMs"?: 700}
@@ -44,7 +44,10 @@ Each step has one verb key plus options; every step takes note?, optional? (a fa
 T is a target: a selector string, a list of fallback selectors, [x, y] or {"x", "y"} in device pixels.
 Selectors wait up to 5 s for their element (timeoutMs per step changes it).
 Result: {ok, completed, failedStep?, error?, hint?, status?, device, activityId} and the observed screen
-(diff against the screen before the batch, or the whole tree). status paused_by_owner or stopped_by_owner:
+(diff against the screen before the batch, or the whole tree). One executor drives a device at a time: the owner,
+then MCP agents, then script runs. A batch waits up to waitMs in the device's queue and keeps the device for 120 s
+after it ends so that scripts do not slip in between your calls. status device_busy {holder, position, retryAfterMs}:
+call again after retryAfterMs. paused_by_owner, preempted_by_owner (the owner took over) or stopped_by_owner:
 stop and wait for the owner. A sleeping device is woken first; status "starting" means call again.`},
 	{"selectors", tokens.CapInput, `Selectors (native UI tree):
   e12                 a ref from the last molo_look ui (positions in the current tree: look again after the screen changes)

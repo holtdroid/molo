@@ -19,6 +19,20 @@ type DeviceIdle struct {
 	TimeoutSeconds int64
 }
 
+type DeviceLease struct {
+	DeviceID    string
+	HolderKind  string
+	HolderID    string
+	HolderName  string
+	HolderToken string
+	Priority    int64
+	Since       *time.Time
+	ExpiresAt   *time.Time
+	Paused      bool
+	Stopped     bool
+	UpdatedAt   time.Time
+}
+
 type DeviceSleep struct {
 	DeviceID string
 	Since    time.Time

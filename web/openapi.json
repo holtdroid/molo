@@ -269,6 +269,9 @@
             "readOnly": true,
             "type": "string"
           },
+          "lease": {
+            "$ref": "#/components/schemas/DeviceLease"
+          },
           "state": {
             "enum": [
               "running",
@@ -279,7 +282,8 @@
           }
         },
         "required": [
-          "state"
+          "state",
+          "lease"
         ],
         "type": "object"
       },
@@ -296,10 +300,13 @@
             "type": "string"
           },
           "action": {
+            "description": "pause: the queue starts nothing new and the current executor pauses at its next call; resume lifts a pause or a stop; stop ends the current executor and empties the queue; takeover gives the device to the owner with no timer; release hands it back to the queue",
             "enum": [
               "pause",
               "resume",
-              "stop"
+              "stop",
+              "takeover",
+              "release"
             ],
             "type": "string"
           }
@@ -554,6 +561,50 @@
         ],
         "type": "object"
       },
+      "DeviceLease": {
+        "additionalProperties": false,
+        "properties": {
+          "active": {
+            "description": "the holder is inside a call or a run; false while an agent's lease lingers between its calls",
+            "type": "boolean"
+          },
+          "atomic": {
+            "description": "the holder is inside an atomic step and is not preempted",
+            "type": "boolean"
+          },
+          "expiresAt": {
+            "description": "when the lease lapses; absent while the owner holds it",
+            "format": "date-time",
+            "type": "string"
+          },
+          "holder": {
+            "$ref": "#/components/schemas/Holder"
+          },
+          "paused": {
+            "type": "boolean"
+          },
+          "queue": {
+            "items": {
+              "$ref": "#/components/schemas/QueueEntry"
+            },
+            "type": "array"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stopped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "active",
+          "queue",
+          "paused",
+          "stopped"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "properties": {
@@ -686,7 +737,8 @@
               "call",
               "step",
               "control",
-              "power"
+              "power",
+              "lease"
             ],
             "type": "string"
           }
@@ -777,6 +829,41 @@
           "phrase",
           "id",
           "env"
+        ],
+        "type": "object"
+      },
+      "Holder": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "MCP token id, run id, or owner",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "owner",
+              "mcp",
+              "run"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "token": {
+            "description": "MCP token behind the executor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "name",
+          "priority"
         ],
         "type": "object"
       },
@@ -1082,6 +1169,51 @@
         "required": [
           "kind",
           "value"
+        ],
+        "type": "object"
+      },
+      "QueueEntry": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "MCP token id, run id, or owner",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "owner",
+              "mcp",
+              "run"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priority": {
+            "format": "int64",
+            "type": "integer"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "token": {
+            "description": "MCP token behind the executor",
+            "type": "string"
+          },
+          "until": {
+            "description": "when the caller gives up waiting",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since",
+          "kind",
+          "id",
+          "name",
+          "priority"
         ],
         "type": "object"
       },
@@ -2712,7 +2844,7 @@
     },
     "/api/v1/devices/{id}/activity": {
       "get": {
-        "description": "Kept in memory: recent events are replayed on connect, a restart loses them.",
+        "description": "Kept in memory: recent events are replayed on connect, a restart loses them. Lease changes arrive as type lease with action acquired, released, expired, queued, left, skipped, preempted, paused, resumed, stopped, takeover or released_by_owner.",
         "operationId": "deviceActivity",
         "parameters": [
           {
@@ -2907,7 +3039,7 @@
             "session": []
           }
         ],
-        "summary": "Pause, resume or stop MCP agents on a device",
+        "summary": "Pause, resume or stop the device's queue of agents and scripts, take the device over or release it",
         "tags": [
           "mcp"
         ]

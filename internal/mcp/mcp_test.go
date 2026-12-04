@@ -17,6 +17,7 @@ import (
 	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/provider"
 	"github.com/holtdroid/molo/internal/tokens"
@@ -28,6 +29,7 @@ type env struct {
 	tokens  *tokens.Store
 	devices *devices.Client
 	hub     *activity.Hub
+	leases  *lease.Manager
 	woken   int
 	agent   *recorder
 }
@@ -66,10 +68,10 @@ func newEnv(t *testing.T) *env {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e := &env{t: t, tokens: tokens.New(d, nil, nil), hub: activity.New(0, nil), agent: &recorder{}}
+	e := &env{t: t, tokens: tokens.New(d, nil, nil), hub: activity.New(0, nil), leases: lease.New(lease.Options{DB: d, Poll: 5 * time.Millisecond}), agent: &recorder{}}
 	e.devices = devices.New(contract.NewProviderClient(base, nil), devices.Options{})
 	srv := mcp.New(mcp.Options{
-		Tokens: e.tokens, Devices: e.devices, Activity: e.hub, Poll: 10 * time.Millisecond, CodeBudget: 20 * time.Second, HTTP: &http.Client{Transport: e.agent},
+		Tokens: e.tokens, Devices: e.devices, Activity: e.hub, Leases: e.leases, Poll: 10 * time.Millisecond, CodeBudget: 20 * time.Second, HTTP: &http.Client{Transport: e.agent},
 		OnWake: func(context.Context, devices.Device, devices.Device) { e.woken++ },
 	})
 	ts := httptest.NewServer(srv.Handler())
@@ -297,27 +299,75 @@ func TestOwnerControl(t *testing.T) {
 	e := newEnv(t)
 	d := e.device(devices.ModeAlwaysOn)
 	cs := e.connect(e.token(tokens.PresetAssistant))
-	owner := activity.Actor{Kind: activity.ActorOwner, Name: "owner"}
 	tests := []struct {
-		control activity.Control
-		status  string
-		isErr   bool
+		name   string
+		action func(string) lease.DeviceLease
+		status string
+		isErr  bool
 	}{
-		{activity.Paused, "paused_by_owner", true},
-		{activity.Stopped, "stopped_by_owner", true},
-		{activity.Running, "", false},
+		{"pause", e.leases.Pause, "paused_by_owner", true},
+		{"stop", e.leases.Stop, "stopped_by_owner", true},
+		{"resume", e.leases.Resume, "", false},
+		{"takeover", e.leases.Takeover, `"holder":{"kind":"owner","name":"owner"},"ok":false,"position":1,"retryAfterMs":60000,"status":"device_busy"`, true},
+		{"release", e.leases.Release, "", false},
 	}
 	for _, tt := range tests {
-		t.Run(string(tt.control), func(t *testing.T) {
-			e.hub.SetControl(d.ID, tt.control, owner)
+		t.Run(tt.name, func(t *testing.T) {
+			tt.action(d.ID)
 			text, isErr, _ := call(t, cs, "molo_do", map[string]any{"steps": []any{map[string]any{"back": true}}, "observe": "none"})
 			if isErr != tt.isErr || !strings.Contains(text, tt.status) {
-				t.Fatalf("%s: %s", tt.control, text)
+				t.Fatalf("%s: %s", tt.name, text)
 			}
 			if _, isErr, _ := call(t, cs, "molo_look", map[string]any{"action": "state"}); isErr {
 				t.Fatal("molo_look works while paused")
 			}
 		})
+	}
+}
+
+func TestDeviceQueue(t *testing.T) {
+	e := newEnv(t)
+	d := e.device(devices.ModeAlwaysOn)
+	first := e.connect(e.token(tokens.PresetAssistant))
+	second := e.connect(e.token(tokens.PresetAssistant))
+	back := []any{map[string]any{"back": true}}
+	if text, isErr, _ := call(t, first, "molo_do", map[string]any{"steps": back, "observe": "none"}); isErr {
+		t.Fatalf("first agent: %s", text)
+	}
+	text, isErr, _ := call(t, second, "molo_do", map[string]any{"steps": back, "observe": "none", "waitMs": 50.0})
+	var out struct {
+		Status       string
+		Holder       struct{ Kind, Name string }
+		Position     int
+		RetryAfterMs int64
+		Hint         string
+	}
+	_ = json.Unmarshal([]byte(text), &out)
+	if !isErr || out.Status != "device_busy" || out.Holder.Kind != "mcp" || out.Position != 1 || out.RetryAfterMs <= 0 || out.RetryAfterMs > 120000 || out.Hint == "" {
+		t.Fatalf("second agent: %s", text)
+	}
+	if text, _, _ := call(t, first, "molo_look", map[string]any{"action": "state"}); !strings.Contains(text, `"lease":{"holder":{"kind":"mcp"`) {
+		t.Fatalf("state: %s", text)
+	}
+	if text, isErr, _ := call(t, first, "molo_do", map[string]any{"steps": back, "observe": "none"}); isErr {
+		t.Fatalf("the holder's next call: %s", text)
+	}
+
+	done := make(chan string, 1)
+	go func() {
+		text, _, _ := call(t, first, "molo_do", map[string]any{"steps": []any{map[string]any{"wait_for": map[string]any{"ms": 2000.0}}}, "observe": "none"})
+		done <- text
+	}()
+	deadline := time.Now().Add(5 * time.Second)
+	for st := e.leases.State(d.ID); !st.Active; st = e.leases.State(d.ID) {
+		if time.Now().After(deadline) {
+			t.Fatal("the batch never took the device")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	e.leases.Takeover(d.ID)
+	if text := <-done; !strings.Contains(text, "preempted_by_owner") {
+		t.Fatalf("taken over mid-batch: %s", text)
 	}
 }
 

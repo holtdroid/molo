@@ -150,7 +150,7 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 			"screen":   map[string]int{"width": st.ScreenWidth, "height": st.ScreenHeight, "rotation": st.Rotation},
 			"darkMode": st.DarkMode, "battery": st.BatteryLevel, "charging": st.Charging,
 			"wifi": st.WiFi, "airplaneMode": st.AirplaneMode, "volume": st.Volume, "muted": st.Muted,
-			"control": s.opts.Activity.Control(d.ID),
+			"lease": s.opts.Leases.State(d.ID),
 		}), d.ID, nil
 	}
 	return nil, d.ID, fmt.Errorf("unknown molo_look action %q", action)

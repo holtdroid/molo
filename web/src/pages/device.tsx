@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { HandIcon, MoonIcon, PauseIcon, PlayIcon, SquareIcon, SunIcon } from "lucide-react"
+import { HandIcon, LogOutIcon, MoonIcon, PauseIcon, PlayIcon, SquareIcon, SunIcon } from "lucide-react"
 import { useEffect, useEffectEvent, useRef, useState } from "react"
 import type { Device } from "@/api/types"
 import { mode } from "@/api"
@@ -25,6 +25,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { currentTask, feedNotes } from "@/lib/activity"
+import { actionLabel, queueView } from "@/lib/lease"
 import {
   agentRunning,
   deviceSubtitle,
@@ -64,74 +65,86 @@ function ControlToggle({ value, onChange }: { value: ControlMode; onChange: (v: 
   )
 }
 
-function AgentTab({ device }: { device: Device }) {
-  const events = useDeviceActivity(device.id)
+const actionIcons = { pause: PauseIcon, resume: PlayIcon, takeover: HandIcon, release: LogOutIcon, stop: SquareIcon }
+
+function QueueStrip({ device }: { device: Device }) {
   const stored = useAgentControl(device.id)
   const setControl = useSetAgentControl(device.id)
-  const state = stored.data ?? "running"
+  if (!stored.data) return null
+  const view = queueView(stored.data)
+  return (
+    <section aria-label="Device queue" className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[13px] font-semibold tracking-[0.06em] text-muted-foreground uppercase">Queue</span>
+        <Pill tone={view.tone} dot>
+          {view.status}
+        </Pill>
+      </div>
+      <ol className="m-0 flex list-none flex-col gap-1.5 p-0">
+        <li className="flex items-center justify-between gap-3">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="text-[13px] text-muted-foreground">Now</span>
+            <span className="truncate text-[15px] font-medium">{view.holder?.who ?? "Nobody"}</span>
+          </span>
+          {view.holder && <Pill tone={view.holder.kind === "You" ? "accent" : "agent"}>{view.holder.kind}</Pill>}
+        </li>
+        {view.waiting.map((w, i) => (
+          <li key={w.key} className="flex items-center justify-between gap-3">
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="w-8 text-[13px] text-muted-foreground">{i + 1}.</span>
+              <span className="truncate text-[15px]">{w.who}</span>
+            </span>
+            <Pill>{w.kind}</Pill>
+          </li>
+        ))}
+      </ol>
+      <div className="flex flex-wrap gap-2">
+        {view.actions.map((a) => {
+          const Icon = actionIcons[a]
+          return (
+            <Button
+              key={a}
+              variant={a === "stop" ? "destructive" : "outline"}
+              className={tap}
+              disabled={setControl.isPending}
+              onClick={() => setControl.mutate(a)}
+            >
+              <Icon {...icon} />
+              {actionLabel[a]}
+            </Button>
+          )
+        })}
+      </div>
+      {setControl.isError && (
+        <Muted role="alert" className="text-danger">
+          {errorMessage(setControl.error)}
+        </Muted>
+      )}
+    </section>
+  )
+}
+
+function AgentTab({ device }: { device: Device }) {
+  const events = useDeviceActivity(device.id)
   const notes = feedNotes(events)
   const task = currentTask(events)
   const agent = notes.at(-1)?.agent
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h3 className="m-0 text-[17px] font-semibold">{task ?? "Agent activity"}</h3>
-          <Muted>{agent ? `by ${agent}` : "What MCP agents do here shows up live."}</Muted>
-        </div>
-        <Pill tone={state === "running" ? "agent" : "warn"} dot>
-          {state === "running" ? "Agents allowed" : state === "paused" ? "Paused" : "Stopped"}
-        </Pill>
+      <div className="flex flex-col gap-1">
+        <h3 className="m-0 text-[17px] font-semibold">{task ?? "Agent activity"}</h3>
+        <Muted>{agent ? `by ${agent}` : "What MCP agents and scripts do here shows up live."}</Muted>
       </div>
+      <QueueStrip device={device} />
       {notes.length === 0 ? (
         <Muted className="text-[15px]">No agent has acted on this device since the server started.</Muted>
       ) : (
         <AgentFeed notes={notes} />
       )}
-      <div className="flex flex-wrap gap-2">
-        {state === "running" ? (
-          <>
-            <Button
-              variant="outline"
-              className={tap}
-              disabled={setControl.isPending}
-              onClick={() => setControl.mutate("pause")}
-            >
-              <PauseIcon {...icon} />
-              Pause
-            </Button>
-            <Button
-              variant="outline"
-              className={tap}
-              disabled={setControl.isPending}
-              onClick={() => setControl.mutate("pause")}
-            >
-              <HandIcon {...icon} />
-              Take over
-            </Button>
-          </>
-        ) : (
-          <Button
-            variant="outline"
-            className={tap}
-            disabled={setControl.isPending}
-            onClick={() => setControl.mutate("resume")}
-          >
-            <PlayIcon {...icon} />
-            Resume
-          </Button>
-        )}
-        <Button
-          variant="destructive"
-          className={tap}
-          disabled={setControl.isPending || state === "stopped"}
-          onClick={() => setControl.mutate("stop")}
-        >
-          <SquareIcon {...icon} />
-          Stop
-        </Button>
-      </div>
-      <Muted>Activity lives in the server&apos;s memory: a restart clears it and lets agents act again.</Muted>
+      <Muted>
+        One executor drives the device at a time: you, then agents, then scripts. Pause and take over survive a restart;
+        the activity feed does not.
+      </Muted>
     </div>
   )
 }

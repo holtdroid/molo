@@ -52,7 +52,10 @@ type Meta struct {
 	App         string   `json:"app,omitempty" doc:"package whose icon stands for the script"`
 	Needs       []string `json:"needs,omitempty"`
 	Timeout     int      `json:"timeout,omitempty" doc:"seconds, at most 900"`
+	MaxWait     int      `json:"maxWait,omitempty" doc:"seconds a run waits in the device's queue, at most 3600; default 600"`
 }
+
+const maxQueueWait = 3600
 
 type Studio struct {
 	mu   sync.Mutex
@@ -225,6 +228,14 @@ func checkMeta(raw map[string]any, caps []string) (Meta, []Diagnostic) {
 			bad("meta.timeout is seconds, 1 to %d", int(scripthost.MaxTimeout.Seconds()))
 		} else {
 			m.Timeout = int(f)
+		}
+	}
+	if v, ok := raw["maxWait"]; ok {
+		f, ok := v.(float64)
+		if !ok || f < 1 || f > maxQueueWait {
+			bad("meta.maxWait is seconds, 1 to %d", maxQueueWait)
+		} else {
+			m.MaxWait = int(f)
 		}
 	}
 	if v, ok := raw["needs"]; ok {

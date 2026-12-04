@@ -1,6 +1,7 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
-import { appendEvent, controlOf } from "@/lib/activity"
+import { appendEvent, leaseChanged } from "@/lib/activity"
+import { leasePoll } from "@/lib/lease"
 import { api } from "./index"
 import type {
   DevicePatch,
@@ -70,7 +71,11 @@ export const useReminder = () => useQuery({ queryKey: keys.reminder, queryFn: ()
 export const useMcpTokens = () => useQuery({ queryKey: keys.mcpTokens, queryFn: () => api.mcpTokens() })
 export const useVariables = () => useQuery({ queryKey: keys.variables, queryFn: () => api.variables() })
 export const useAgentControl = (id: string) =>
-  useQuery({ queryKey: keys.agentControl(id), queryFn: () => api.agentControl(id) })
+  useQuery({
+    queryKey: keys.agentControl(id),
+    queryFn: () => api.agentControl(id),
+    refetchInterval: (q) => leasePoll(q.state.data),
+  })
 
 export const useApps = (id: string, enabled: boolean) =>
   useQuery({ queryKey: keys.apps(id), queryFn: () => api.apps(id), enabled })
@@ -160,8 +165,7 @@ export function useDeviceActivity(id: string): ActivityEvent[] {
         id,
         (e) => {
           setEvents((list) => appendEvent(list, e))
-          const control = controlOf(e)
-          if (control) qc.setQueryData(keys.agentControl(id), control)
+          if (leaseChanged(e)) void qc.invalidateQueries({ queryKey: keys.agentControl(id) })
         },
         () => void qc.invalidateQueries({ queryKey: keys.agentControl(id) }),
       ),

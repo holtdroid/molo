@@ -2,7 +2,7 @@ import type {
   AchievementsView,
   ActivityEvent,
   AgentControlAction,
-  AgentControlState,
+  AgentControl,
   AgentNote,
   AppAction,
   CreatedMcpToken,
@@ -85,8 +85,8 @@ export interface MoloApi {
   variables(): Promise<Variable[]>
   putVariable(input: VariableInput): Promise<Variable>
   deleteVariable(name: string, script?: string): Promise<void>
-  agentControl(deviceId: string): Promise<AgentControlState>
-  setAgentControl(deviceId: string, action: AgentControlAction): Promise<AgentControlState>
+  agentControl(deviceId: string): Promise<AgentControl>
+  setAgentControl(deviceId: string, action: AgentControlAction): Promise<AgentControl>
   watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void, onOpen?: () => void): () => void
 
   integrations(): Promise<Integrations>

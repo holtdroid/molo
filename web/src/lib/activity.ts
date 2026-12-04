@@ -1,4 +1,4 @@
-import type { ActivityEvent, AgentControlState, AgentNote } from "@/api/types"
+import type { ActivityEvent, AgentNote } from "@/api/types"
 
 export const maxEvents = 200
 
@@ -23,6 +23,7 @@ export function feedNotes(events: ActivityEvent[]): AgentNote[] {
   const out: AgentNote[] = []
   for (const e of events) {
     if (e.actor.kind !== "agent" && e.actor.kind !== "script") continue
+    if (e.type !== "call" && e.type !== "step") continue
     if (e.type === "step" && e.status === "running") continue
     if (e.type === "call" && e.status === "running" && !e.note) continue
     if (e.type === "call" && e.status !== "running") continue
@@ -37,10 +38,8 @@ export function feedNotes(events: ActivityEvent[]): AgentNote[] {
   return out
 }
 
-export function controlOf(e: ActivityEvent): AgentControlState | undefined {
-  if (e.type !== "control") return undefined
-  if (e.status === "paused" || e.status === "stopped") return e.status
-  return "running"
+export function leaseChanged(e: ActivityEvent): boolean {
+  return e.type === "lease" || e.type === "control"
 }
 
 export function currentTask(events: ActivityEvent[]): string | undefined {

@@ -11,7 +11,7 @@ import (
 )
 
 const abandonScriptRuns = `-- name: AbandonScriptRuns :execrows
-UPDATE script_runs SET status = 'failed', reason = 'canceled', error = 'the server stopped during the run', finished_at = ? WHERE status = 'running'
+UPDATE script_runs SET status = 'failed', reason = 'canceled', error = 'the server stopped during the run', finished_at = ? WHERE status IN ('running', 'queued')
 `
 
 func (q *Queries) AbandonScriptRuns(ctx context.Context, finishedAt *time.Time) (int64, error) {
@@ -140,7 +140,7 @@ func (q *Queries) CreatePasskey(ctx context.Context, arg CreatePasskeyParams) er
 }
 
 const createScriptRun = `-- name: CreateScriptRun :exec
-INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at) VALUES (?, ?, ?, ?, ?, 'running', ?)
+INSERT INTO script_runs (id, slug, rev, device_id, started_by, status, started_at) VALUES (?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateScriptRunParams struct {
@@ -149,6 +149,7 @@ type CreateScriptRunParams struct {
 	Rev       string
 	DeviceID  string
 	StartedBy string
+	Status    string
 	StartedAt time.Time
 }
 
@@ -159,6 +160,7 @@ func (q *Queries) CreateScriptRun(ctx context.Context, arg CreateScriptRunParams
 		arg.Rev,
 		arg.DeviceID,
 		arg.StartedBy,
+		arg.Status,
 		arg.StartedAt,
 	)
 	return err
@@ -184,6 +186,15 @@ DELETE FROM device_idle WHERE device_id = ?
 
 func (q *Queries) DeleteDeviceIdle(ctx context.Context, deviceID string) error {
 	_, err := q.db.ExecContext(ctx, deleteDeviceIdle, deviceID)
+	return err
+}
+
+const deleteDeviceLease = `-- name: DeleteDeviceLease :exec
+DELETE FROM device_lease WHERE device_id = ?
+`
+
+func (q *Queries) DeleteDeviceLease(ctx context.Context, deviceID string) error {
+	_, err := q.db.ExecContext(ctx, deleteDeviceLease, deviceID)
 	return err
 }
 
@@ -508,6 +519,45 @@ func (q *Queries) ListDeviceIdle(ctx context.Context) ([]DeviceIdle, error) {
 	for rows.Next() {
 		var i DeviceIdle
 		if err := rows.Scan(&i.DeviceID, &i.TimeoutSeconds); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+const listDeviceLeases = `-- name: ListDeviceLeases :many
+SELECT device_id, holder_kind, holder_id, holder_name, holder_token, priority, since, expires_at, paused, stopped, updated_at FROM device_lease
+`
+
+func (q *Queries) ListDeviceLeases(ctx context.Context) ([]DeviceLease, error) {
+	rows, err := q.db.QueryContext(ctx, listDeviceLeases)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeviceLease
+	for rows.Next() {
+		var i DeviceLease
+		if err := rows.Scan(
+			&i.DeviceID,
+			&i.HolderKind,
+			&i.HolderID,
+			&i.HolderName,
+			&i.HolderToken,
+			&i.Priority,
+			&i.Since,
+			&i.ExpiresAt,
+			&i.Paused,
+			&i.Stopped,
+			&i.UpdatedAt,
+		); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -879,6 +929,15 @@ func (q *Queries) SetOwnerPassword(ctx context.Context, passwordHash *string) er
 	return err
 }
 
+const startScriptRun = `-- name: StartScriptRun :exec
+UPDATE script_runs SET status = 'running' WHERE id = ? AND status = 'queued'
+`
+
+func (q *Queries) StartScriptRun(ctx context.Context, id string) error {
+	_, err := q.db.ExecContext(ctx, startScriptRun, id)
+	return err
+}
+
 const subtractCounter = `-- name: SubtractCounter :exec
 UPDATE counter_days SET value = value - ? WHERE date = ? AND key = ?
 `
@@ -891,6 +950,46 @@ type SubtractCounterParams struct {
 
 func (q *Queries) SubtractCounter(ctx context.Context, arg SubtractCounterParams) error {
 	_, err := q.db.ExecContext(ctx, subtractCounter, arg.Value, arg.Date, arg.Key)
+	return err
+}
+
+const upsertDeviceLease = `-- name: UpsertDeviceLease :exec
+INSERT INTO device_lease (device_id, holder_kind, holder_id, holder_name, holder_token, priority, since, expires_at, paused, stopped, updated_at)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+ON CONFLICT (device_id) DO UPDATE SET
+    holder_kind = excluded.holder_kind, holder_id = excluded.holder_id, holder_name = excluded.holder_name,
+    holder_token = excluded.holder_token, priority = excluded.priority, since = excluded.since,
+    expires_at = excluded.expires_at, paused = excluded.paused, stopped = excluded.stopped, updated_at = excluded.updated_at
+`
+
+type UpsertDeviceLeaseParams struct {
+	DeviceID    string
+	HolderKind  string
+	HolderID    string
+	HolderName  string
+	HolderToken string
+	Priority    int64
+	Since       *time.Time
+	ExpiresAt   *time.Time
+	Paused      bool
+	Stopped     bool
+	UpdatedAt   time.Time
+}
+
+func (q *Queries) UpsertDeviceLease(ctx context.Context, arg UpsertDeviceLeaseParams) error {
+	_, err := q.db.ExecContext(ctx, upsertDeviceLease,
+		arg.DeviceID,
+		arg.HolderKind,
+		arg.HolderID,
+		arg.HolderName,
+		arg.HolderToken,
+		arg.Priority,
+		arg.Since,
+		arg.ExpiresAt,
+		arg.Paused,
+		arg.Stopped,
+		arg.UpdatedAt,
+	)
 	return err
 }
 

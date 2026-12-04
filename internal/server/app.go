@@ -25,6 +25,7 @@ import (
 	"github.com/holtdroid/molo/internal/hub"
 	"github.com/holtdroid/molo/internal/identity"
 	"github.com/holtdroid/molo/internal/integrations"
+	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
@@ -155,8 +156,12 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	}
 	act := activity.New(activity.DefaultSize, opts.Now)
 	act.SetMask(vs.Mask)
+	leases := lease.New(lease.Options{DB: d, Now: opts.Now, Logger: opts.Logger, OnChange: leaseEvents(act)})
+	if err := leases.Load(ctx); err != nil {
+		return nil, err
+	}
 	agents := mcp.New(mcp.Options{
-		Tokens: toks, Devices: dev, Activity: act, Logger: opts.Logger, Version: opts.Version, Mask: vs.Mask,
+		Tokens: toks, Devices: dev, Activity: act, Leases: leases, Logger: opts.Logger, Version: opts.Version, Mask: vs.Mask,
 		OnWake: func(ctx context.Context, before, after devices.Device) { srv.countWake(ctx, before, after) },
 	})
 	st, err := studio.Open(cfg.StudioDir(), opts.Now)
@@ -172,7 +177,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 			return nil, err
 		}
 	}
-	runner, err := runs.New(ctx, runs.Options{DB: d, Studio: st, Device: agents, Activity: act, Command: host, Now: opts.Now, Logger: opts.Logger})
+	runner, err := runs.New(ctx, runs.Options{DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Command: host, Now: opts.Now, Logger: opts.Logger})
 	if err != nil {
 		return nil, err
 	}
@@ -184,7 +189,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	srv = New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
-		Tokens: toks, Variables: vs, Activity: act, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads,
+		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {
