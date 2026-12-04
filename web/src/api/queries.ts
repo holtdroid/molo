@@ -138,8 +138,11 @@ export function useUpdateTask(id: string) {
 }
 
 export function useDeleteTask() {
-  const changed = useTasksChanged()
-  return useMutation({ mutationFn: (id: string) => api.deleteTask(id), onSuccess: changed })
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.deleteTask(id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["tasks", "list"] }),
+  })
 }
 
 export function useAddTaskNote(id: string) {

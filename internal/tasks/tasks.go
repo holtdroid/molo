@@ -185,7 +185,7 @@ func (s *Store) Get(ctx context.Context, id string) (Task, error) {
 
 func (s *Store) fill(ctx context.Context, row db.Task) (Task, error) {
 	t := Task{
-		ID: row.ID, Title: row.Title, Goal: row.Goal, Status: row.Status, CreatedBy: row.CreatedBy,
+		ID: row.ID, Title: s.mask(row.Title), Goal: s.mask(row.Goal), Status: row.Status, CreatedBy: row.CreatedBy,
 		CreatedAt: row.CreatedAt.UTC(), UpdatedAt: row.UpdatedAt.UTC(), Links: []Link{},
 	}
 	notes, err := s.db.CountTaskNotes(ctx, row.ID)
@@ -408,11 +408,11 @@ func (s *Store) note(ctx context.Context, task, id string) (Note, error) {
 	if err != nil {
 		return Note{}, err
 	}
-	return noteOf(n), nil
+	return s.noteOf(n), nil
 }
 
-func noteOf(n db.TaskNote) Note {
-	out := Note{ID: n.ID, Author: n.Author, Text: n.Text, Pinned: n.Pinned, CreatedAt: n.CreatedAt.UTC(), UpdatedAt: n.UpdatedAt.UTC()}
+func (s *Store) noteOf(n db.TaskNote) Note {
+	out := Note{ID: n.ID, Author: n.Author, Text: s.mask(n.Text), Pinned: n.Pinned, CreatedAt: n.CreatedAt.UTC(), UpdatedAt: n.UpdatedAt.UTC()}
 	if n.DeletedAt != nil {
 		d := n.DeletedAt.UTC()
 		out.DeletedAt = &d
@@ -432,7 +432,7 @@ func (s *Store) Notes(ctx context.Context, task string, deleted bool) ([]Note, e
 		if r.DeletedAt != nil && !deleted {
 			continue
 		}
-		out = append(out, noteOf(r))
+		out = append(out, s.noteOf(r))
 	}
 	return out, nil
 }
@@ -646,7 +646,7 @@ func (s *Store) Observation(ctx context.Context, task, ref string) (Observation,
 	}
 	return Observation{
 		ID: r.ID, Label: r.Label, Device: r.DeviceID, Action: r.Action, Author: r.Author, Image: r.ImageMime != "",
-		Bytes: r.Bytes, CreatedAt: r.CreatedAt.UTC(), Text: r.Text,
+		Bytes: r.Bytes, CreatedAt: r.CreatedAt.UTC(), Text: s.mask(r.Text),
 	}, nil
 }
 

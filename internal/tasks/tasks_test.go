@@ -264,3 +264,24 @@ func TestMasking(t *testing.T) {
 		}
 	}
 }
+
+func TestMaskingSecretsAddedLater(t *testing.T) {
+	ctx := context.Background()
+	m := vars.NewMasker(nil)
+	s, _ := open(t, func(text string) string { return m.Mask(text) })
+	task, _ := s.Create(ctx, tasks.CreateInput{Title: "Promo code SPRING-2026"})
+	n, _ := s.Note(ctx, tasks.NoteInput{Task: task.ID, Text: "code SPRING-2026 works"})
+	o, _ := s.Keep(ctx, tasks.KeepInput{Task: task.ID, Label: "promo", Action: "ui", Text: `[e1] txt "SPRING-2026"`})
+	m = vars.NewMasker([]string{"SPRING-2026"})
+	got, _ := s.Get(ctx, task.ID)
+	notes, _ := s.Notes(ctx, task.ID, false)
+	obs, _ := s.Observation(ctx, task.ID, o.ID)
+	for _, text := range []string{got.Title, notes[0].Text, obs.Text} {
+		if strings.Contains(text, "SPRING") {
+			t.Errorf("not masked on read: %q", text)
+		}
+	}
+	if notes[0].ID != n.ID {
+		t.Fatal("wrong note")
+	}
+}
