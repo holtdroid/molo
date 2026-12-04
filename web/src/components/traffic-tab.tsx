@@ -88,12 +88,14 @@ function CaptureStrip({ device, state }: { device: Device; state: TrafficState }
           ))}
         </ul>
       )}
-      {state.mode === "on-demand" && ready && (
+      {state.mode === "on-demand" && (ready || state.windows.length > 0) && (
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" className={tap} disabled={capture.isPending} onClick={() => capture.mutate(true)}>
-            <RadioIcon {...icon} />
-            Capture 10 min
-          </Button>
+          {ready && (
+            <Button variant="outline" className={tap} disabled={capture.isPending} onClick={() => capture.mutate(true)}>
+              <RadioIcon {...icon} />
+              Capture 10 min
+            </Button>
+          )}
           {state.windows.length > 0 && (
             <Button
               variant="outline"

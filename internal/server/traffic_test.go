@@ -30,7 +30,11 @@ func TestTraffic(t *testing.T) {
 	if st := decode[traffic.State](t, rec); st.Mode != traffic.ModeOnDemand || st.Running {
 		t.Fatalf("on-demand while asleep: %+v", st)
 	}
-	b.expect(b.do(http.MethodPost, path+"/capture", nil), http.StatusConflict)
+	rec = b.do(http.MethodPost, path+"/capture", nil)
+	b.expect(rec, http.StatusOK)
+	if st := decode[traffic.State](t, rec); st.Running || st.Inspecting || len(st.Windows) != 1 {
+		t.Fatalf("capture while asleep: %+v", st)
+	}
 
 	b.expect(b.do(http.MethodPost, "/api/v1/devices/"+d.ID+"/wake", nil), http.StatusOK)
 	b.waitDevice(d.ID, devices.StateRunning)

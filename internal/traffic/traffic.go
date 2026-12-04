@@ -85,6 +85,7 @@ type Service struct {
 	modes   map[string]Mode
 	windows map[string][]Window
 	applied map[string]time.Time
+	locks   map[string]*sync.Mutex
 }
 
 func New(ctx context.Context, opts Options) (*Service, error) {
@@ -94,7 +95,7 @@ func New(ctx context.Context, opts Options) (*Service, error) {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
-	s := &Service{opts: opts, modes: map[string]Mode{}, windows: map[string][]Window{}, applied: map[string]time.Time{}}
+	s := &Service{opts: opts, modes: map[string]Mode{}, windows: map[string][]Window{}, applied: map[string]time.Time{}, locks: map[string]*sync.Mutex{}}
 	rows, err := opts.DB.ListDeviceTraffic(ctx)
 	if err != nil {
 		return nil, err
@@ -162,7 +163,7 @@ func (s *Service) State(ctx context.Context, id string) State {
 
 // Open starts or extends by's capture window on the device for d, at most
 // MaxWindow after it first opened, and turns decryption on in on-demand
-// mode. The device must be running.
+// mode; on a sleeping device it comes on when the device runs again.
 func (s *Service) Open(ctx context.Context, id, by string, d time.Duration) (Window, error) {
 	if s.Mode(id) == ModeOff {
 		return Window{}, ErrOff
@@ -186,7 +187,7 @@ func (s *Service) Open(ctx context.Context, id, by string, d time.Duration) (Win
 		s.windows[id] = append(list, w)
 	}
 	s.mu.Unlock()
-	if _, _, err := s.ready(ctx, id); err != nil {
+	if _, _, err := s.ready(ctx, id); err != nil && !errors.Is(err, devices.ErrNotRunning) {
 		s.Close(ctx, id, w.ID)
 		return Window{}, err
 	}
@@ -270,6 +271,7 @@ func (s *Service) Forget(ctx context.Context, id string) {
 	delete(s.modes, id)
 	delete(s.windows, id)
 	delete(s.applied, id)
+	delete(s.locks, id)
 	s.mu.Unlock()
 }
 
@@ -333,6 +335,10 @@ func (s *Service) Run(ctx context.Context) {
 	}
 }
 
+// Sync puts a running device into the state its mode and windows ask for,
+// e.g. right after it woke up.
+func (s *Service) Sync(ctx context.Context, id string) { s.settle(ctx, id) }
+
 func (s *Service) settle(ctx context.Context, id string) {
 	if _, _, err := s.apply(ctx, id); err != nil && !errors.Is(err, devices.ErrNotRunning) && !errors.Is(err, ErrUnavailable) {
 		s.opts.Logger.Warn("traffic mode not applied", "device", id, "err", err)
@@ -358,6 +364,7 @@ func (s *Service) ready(ctx context.Context, id string) (*contract.AgentClient, 
 // apply turns decryption on or off on the device's agent as its mode and
 // open windows ask.
 func (s *Service) apply(ctx context.Context, id string) (contract.MITMState, *contract.AgentClient, error) {
+	defer s.lock(id)()
 	raw, err := s.opts.Agents.AgentURL(ctx, id)
 	if err != nil {
 		return contract.MITMState{}, nil, err
@@ -382,6 +389,18 @@ func (s *Service) apply(ctx context.Context, id string) (contract.MITMState, *co
 		return ms, nil, fmt.Errorf("the agent did not turn HTTPS decryption on: %s", cmp.Or(ms.CAError, "no reason given"))
 	}
 	return ms, a, nil
+}
+
+func (s *Service) lock(id string) func() {
+	s.mu.Lock()
+	l, ok := s.locks[id]
+	if !ok {
+		l = &sync.Mutex{}
+		s.locks[id] = l
+	}
+	s.mu.Unlock()
+	l.Lock()
+	return l.Unlock
 }
 
 func (s *Service) want(id string) bool {

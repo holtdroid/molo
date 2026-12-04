@@ -216,6 +216,28 @@ func TestSweepAppliesOncePerRun(t *testing.T) {
 	}
 }
 
+func TestOpenOnSleepingDevice(t *testing.T) {
+	ctx := context.Background()
+	s, a, f, _, _ := setup(t)
+	if _, err := s.SetMode(ctx, "d1", traffic.ModeOnDemand); err != nil {
+		t.Fatal(err)
+	}
+	f.running = false
+	w, err := s.Open(ctx, "d1", "script · login · r_1", 5*time.Minute)
+	if err != nil || w.ID == "" {
+		t.Fatalf("open on a sleeping device: %+v, %v", w, err)
+	}
+	if got := a.setsNow(); len(got) != 0 {
+		t.Fatalf("a sleeping device was set %v", got)
+	}
+	f.running = true
+	f.started = f.started.Add(time.Hour)
+	s.Sweep(ctx)
+	if got := a.setsNow(); len(got) != 1 || !got[0] {
+		t.Fatalf("the window was not applied on wake: %v", got)
+	}
+}
+
 func TestReads(t *testing.T) {
 	ctx := context.Background()
 	s, a, f, _, _ := setup(t)
@@ -276,6 +298,24 @@ func mustDB(t *testing.T, _ *traffic.Service) *db.DB {
 	}
 	t.Cleanup(func() { _ = d.Close() })
 	return d
+}
+
+func TestMaskedBeforeCut(t *testing.T) {
+	secret := "hunter2-very-secret"
+	f := contract.DevToolsRequest{
+		ID: "f1", Body: strings.Repeat("x", 30) + secret, PostData: "pin=" + secret,
+		RequestHeaders: map[string]string{"Authorization": "Bearer " + secret},
+	}
+	mask := func(s string) string { return strings.ReplaceAll(s, secret, "***") }
+	d := traffic.Details(traffic.Masked(f, mask), 40)
+	for _, s := range []string{d.Body, d.RequestBody, d.RequestHeaders["Authorization"]} {
+		if strings.Contains(s, "hunter2") {
+			t.Fatalf("a cut left the secret's head: %q", s)
+		}
+	}
+	if f.RequestHeaders["Authorization"] != "Bearer "+secret {
+		t.Fatal("Masked changed the caller's headers")
+	}
 }
 
 func TestViews(t *testing.T) {

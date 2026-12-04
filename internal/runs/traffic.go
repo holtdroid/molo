@@ -12,6 +12,7 @@ import (
 
 	"github.com/holtdroid/holtdroid/contract"
 
+	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/traffic"
 )
 
@@ -91,7 +92,10 @@ func (b *backend) traffic(ctx context.Context, method string, raw json.RawMessag
 	switch method {
 	case "traffic.mark":
 		last, err := b.r.opts.Traffic.Last(ctx, device)
-		if err != nil {
+		switch {
+		case errors.Is(err, devices.ErrNotRunning):
+			return 0, nil
+		case err != nil:
 			return nil, b.trafficErr(method, err)
 		}
 		return last, nil

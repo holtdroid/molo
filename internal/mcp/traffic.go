@@ -43,7 +43,11 @@ func (s *Server) trafficBy(c caller) string { return "agent · " + c.name }
 // markTraffic remembers where the caller's molo_do batch on the device
 // started, for since: "task".
 func (s *Server) markTraffic(ctx context.Context, c caller, device string) {
-	if s.opts.Traffic == nil || c.script || !c.token.Can(tokens.CapTraffic) || s.opts.Traffic.Mode(device) == traffic.ModeOff {
+	if s.opts.Traffic == nil || s.opts.Traffic.Mode(device) == traffic.ModeOff {
+		return
+	}
+	if c.script || !c.token.Can(tokens.CapTraffic) {
+		s.opts.Traffic.Sync(ctx, device)
 		return
 	}
 	last, err := s.opts.Traffic.Last(ctx, device)
@@ -81,7 +85,7 @@ func (s *Server) lookTraffic(ctx context.Context, c caller, device string, in Lo
 		out["captureUntil"] = w.Until.UTC().Format(time.RFC3339)
 		hints = append(hints, "on-demand: HTTPS is decrypted only while a capture window is open (this call opened or extended yours, up to 30 min); HTTPS from before it shows as tunnels")
 	}
-	q := contract.MITMQuery{Limit: min(cmp.Or(in.Limit, defaultFlows), maxFlows)}
+	q := contract.MITMQuery{Limit: max(1, min(cmp.Or(in.Limit, defaultFlows), maxFlows))}
 	if in.Filter != nil {
 		f := in.Filter.Query()
 		f.Limit = q.Limit
@@ -133,7 +137,7 @@ func (s *Server) lookFlow(ctx context.Context, device string, in LookInput) (*sd
 	if err != nil {
 		return nil, err
 	}
-	d := traffic.Details(f, maxFlowBody)
+	d := traffic.Details(traffic.Masked(f, s.opts.Mask), maxFlowBody)
 	out := map[string]any{"device": device, "flow": d}
 	if d.Cut {
 		out["hint"] = fmt.Sprintf("the body was cut at %d KB here (or by the agent); scripts read whole bodies with traffic.json(flow)", maxFlowBody>>10)

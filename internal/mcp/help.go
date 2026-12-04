@@ -31,7 +31,7 @@ var topics = []topic{
   apps    {find?}                 → {apps: [{package, versionCode}]}: apps the owner installed, no system apps
   activity {limit?=30}            → what agents and the owner did on the device recently
 device is an id or a name; omit it when there is one device. ui, screen, codes, images, state and apps wake a sleeping device first (up to ~45 s).`},
-	{"traffic", tokens.CapTraffic, `molo_look traffic and traffic.get: the apps' HTTP(S) requests on a device, read from the device agent's proxy.
+	{"traffic", tokens.CapTraffic, `molo_look traffic and traffic.get: the apps' HTTP(S) requests on a device, read from the device agent's proxy; both wake a sleeping device first.
   traffic     {since?, filter?, limit?=50 (≤200), waitMs? (≤30000), captureMinutes?=10 (1..30)}
               → {flows: [{id, seq, at, method, url, status, contentType, size, ms, tunnel?, error?}], last, more?, mode, captureUntil?}
               no headers or bodies; oldest first after since, otherwise the newest limit

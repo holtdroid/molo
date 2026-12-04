@@ -292,6 +292,11 @@ func (s *Server) forget(token string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	delete(s.limits, token)
+	for k := range s.marks {
+		if strings.HasPrefix(k, token+"\x00") {
+			delete(s.marks, k)
+		}
+	}
 }
 
 // allow takes n from lim or says how long to wait.

@@ -85,6 +85,28 @@ func Details(f contract.DevToolsRequest, maxBody int) Detail {
 	return d
 }
 
+// Masked runs mask over a flow's text before Details cuts its bodies, so a
+// cut never leaves the head of a secret behind.
+func Masked(f contract.DevToolsRequest, mask func(string) string) contract.DevToolsRequest {
+	if mask == nil {
+		return f
+	}
+	f.URL, f.PostData, f.Body, f.Redirect, f.Error = mask(f.URL), mask(f.PostData), mask(f.Body), mask(f.Redirect), mask(f.Error)
+	f.RequestHeaders, f.ResponseHeaders = maskHeaders(f.RequestHeaders, mask), maskHeaders(f.ResponseHeaders, mask)
+	return f
+}
+
+func maskHeaders(h map[string]string, mask func(string) string) map[string]string {
+	if h == nil {
+		return nil
+	}
+	out := make(map[string]string, len(h))
+	for k, v := range h {
+		out[mask(k)] = mask(v)
+	}
+	return out
+}
+
 // JSON parses a flow's response body.
 func JSON(f contract.DevToolsRequest) (any, error) {
 	var v any
