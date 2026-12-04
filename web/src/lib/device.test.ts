@@ -30,6 +30,7 @@ describe("deviceSubtitle", () => {
     agentPath: "/d/d/agent",
     mode: "always-on",
     state: "running",
+    screenOff: true,
     snapshots: [],
     createdAt: "2026-12-01T00:00:00Z",
   }
@@ -52,6 +53,7 @@ describe("retryNote", () => {
     agentPath: "/d/d/agent",
     mode: "always-on",
     state: "failed",
+    screenOff: true,
     snapshots: [],
     createdAt: "2026-12-01T00:00:00Z",
   }

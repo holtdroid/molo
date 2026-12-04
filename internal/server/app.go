@@ -129,7 +129,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	var srv *Server
 	dev := devices.New(contract.NewProviderClient(cfg.Provider.URL, nil), devices.Options{
 		Android: cfg.Devices.Android, Screen: cfg.Devices.Screen, Logger: opts.Logger, Now: opts.Now,
-		Sleep: devices.DBSleep{DB: d, Now: opts.Now}, IdleTimeout: cfg.Devices.IdleTimeout, Idle: devices.DBIdle{DB: d},
+		Sleep: devices.DBSleep{DB: d, Now: opts.Now}, IdleTimeout: cfg.Devices.IdleTimeout, Idle: devices.DBIdle{DB: d}, Screens: devices.DBScreen{DB: d},
 		OnIdleSleep: func(ctx context.Context, before devices.Device) { srv.idleSlept(ctx, before) },
 	})
 	integ := integrations.New(d, cfg.IntegrationsOff())
@@ -192,7 +192,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	srv = New(Options{
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
-		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, Tasks: taskStore, Runs: runner,
+		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, MaxSnapshotImport: cfg.MaxSnapshotImport(), Tasks: taskStore, Runs: runner,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {

@@ -48,6 +48,12 @@ describe("apiMessage", () => {
     ["plain text", 409, "device agent unavailable", "Device agent unavailable."],
     ["no body", 418, undefined, "The server answered 418."],
     ["network", 0, undefined, "Can't reach the server. Check your connection and try again."],
+    [
+      "disk full",
+      507,
+      { detail: "not enough free disk space" },
+      "The server is running out of disk space for snapshots. Delete old snapshots or free space on the host, then try again.",
+    ],
   ] as const)("%s", (_, status, body, want) => expect(apiMessage(status, body)).toBe(want))
 })
 

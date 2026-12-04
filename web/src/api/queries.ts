@@ -353,6 +353,19 @@ export function useRestoreSnapshot(id: string) {
   })
 }
 
+export function useCheckSnapshotExport(id: string) {
+  return useMutation({ mutationFn: (snapshot: string) => api.checkSnapshotExport(id, snapshot) })
+}
+
+export function useImportSnapshot(id: string) {
+  const refetch = useDeviceRefetch()
+  return useMutation({
+    mutationFn: ({ file, label, onProgress }: { file: Blob; label: string; onProgress?: (fraction: number) => void }) =>
+      api.importSnapshot(id, file, label, onProgress),
+    onSettled: () => refetch(id),
+  })
+}
+
 export function useDeleteSnapshot(id: string) {
   const refetch = useDeviceRefetch()
   return useMutation({

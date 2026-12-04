@@ -43,6 +43,7 @@ type Options struct {
 	Identity     *identity.Service
 	Integrations *integrations.Service
 	Devices      *devices.Client
+	AgentHTTP    *http.Client
 	Origin       string
 	UI           fs.FS
 	Counters     *counters.Store
@@ -56,10 +57,12 @@ type Options struct {
 	Leases       *lease.Manager
 	MCP          http.Handler
 	Uploads      *apps.Uploads
-	Tasks        *tasks.Store
-	Runs         TaskRuns
-	Logger       *slog.Logger
-	Now          func() time.Time
+	// MaxSnapshotImport caps an uploaded snapshot archive; zero is 16 GiB.
+	MaxSnapshotImport int64
+	Tasks             *tasks.Store
+	Runs              TaskRuns
+	Logger            *slog.Logger
+	Now               func() time.Time
 }
 
 type Server struct {
@@ -105,6 +108,7 @@ func New(opts Options) *Server {
 	s.registerIntegrations(api)
 	s.registerDevices(api)
 	s.registerSnapshots(api)
+	s.registerSnapshotIO(api, mux)
 	s.registerAchievements(api)
 	s.registerSupport(api)
 	s.registerReminders(api)

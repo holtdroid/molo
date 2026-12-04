@@ -424,6 +424,34 @@ func TestDoWakesTheScreen(t *testing.T) {
 	}
 }
 
+func TestLookWakesTheScreen(t *testing.T) {
+	e := newEnv(t)
+	e.device(devices.ModeAlwaysOn)
+	cs := e.connect(e.token(tokens.PresetViewer))
+	tests := []struct {
+		action string
+		want   []string
+	}{
+		{"ui", []string{"device/actions/unlock"}},
+		{"screen", []string{"device/actions/unlock"}},
+		{"images", []string{"device/actions/unlock"}},
+		{"state", nil},
+		{"apps", nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.action, func(t *testing.T) {
+			e.agent.take()
+			if text, isErr, _ := call(t, cs, "molo_look", map[string]any{"action": tt.action}); isErr {
+				t.Fatal(text)
+			}
+			got := slices.DeleteFunc(e.agent.take(), func(p string) bool { return !strings.HasPrefix(p, "device/actions/") })
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("agent action POSTs = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}
+
 func TestLookStateAfterWake(t *testing.T) {
 	e := newEnv(t)
 	e.device(devices.ModeOnDemand)

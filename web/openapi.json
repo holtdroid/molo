@@ -543,10 +543,12 @@
             "type": "boolean"
           },
           "busy": {
-            "description": "a snapshot is being taken or restored: the device can't be woken, put to sleep or deleted until it ends",
+            "description": "a snapshot is being taken, restored, downloaded or uploaded: the device can't be woken, put to sleep or deleted until it ends",
             "enum": [
               "snapshot",
-              "restore"
+              "restore",
+              "export",
+              "import"
             ],
             "type": "string"
           },
@@ -584,6 +586,10 @@
             "description": "the provider's screen the device runs with; empty is its first",
             "type": "string"
           },
+          "screenOff": {
+            "description": "the server turns the screen off 30 s after the last viewer leaves and turns it on before agent calls that need it",
+            "type": "boolean"
+          },
           "snapshots": {
             "description": "oldest first",
             "items": {
@@ -613,6 +619,7 @@
           "state",
           "agentPath",
           "createdAt",
+          "screenOff",
           "snapshots"
         ],
         "type": "object"
@@ -2625,6 +2632,10 @@
             "maxLength": 64,
             "minLength": 1,
             "type": "string"
+          },
+          "screenOff": {
+            "description": "turn the screen off 30 s after the last viewer leaves",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -3590,7 +3601,7 @@
             "session": []
           }
         ],
-        "summary": "Rename a device or change its idle timeout",
+        "summary": "Rename a device or change its idle timeout or screen-off",
         "tags": [
           "devices"
         ]
@@ -4259,6 +4270,131 @@
         ]
       }
     },
+    "/api/v1/devices/{id}/snapshots/import": {
+      "post": {
+        "description": "The archive as the request body, streamed to the provider. Limited by devices.maxImportMb; the device keeps running.",
+        "operationId": "importSnapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "the new snapshot's label; empty keeps the archive's",
+            "in": "query",
+            "name": "label",
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            },
+            "application/zstd": {
+              "schema": {
+                "contentMediaType": "application/octet-stream",
+                "format": "binary",
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Snapshot"
+                }
+              }
+            },
+            "description": "Uploaded"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "No such device"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Another snapshot operation runs on the device"
+          },
+          "413": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "The archive is larger than devices.maxImportMb or the provider's limit"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Not a snapshot archive"
+          },
+          "507": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "The server is short of disk space"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Upload a downloaded snapshot archive as a new snapshot of the device",
+        "tags": [
+          "snapshots"
+        ]
+      }
+    },
     "/api/v1/devices/{id}/snapshots/{snapshot}": {
       "delete": {
         "operationId": "deleteSnapshot",
@@ -4301,6 +4437,93 @@
           }
         ],
         "summary": "Delete a snapshot; needs a recent sign-in",
+        "tags": [
+          "snapshots"
+        ]
+      }
+    },
+    "/api/v1/devices/{id}/snapshots/{snapshot}/export": {
+      "get": {
+        "description": "Streams the provider's archive (a zstd-compressed tar starting with its manifest). HEAD checks the sign-in and the snapshot without copying. The device is busy until the download ends.",
+        "operationId": "exportSnapshot",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "snapshot",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/zstd": {
+                "schema": {
+                  "contentMediaType": "application/octet-stream",
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The archive"
+          },
+          "403": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Needs a recent sign-in"
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "No such device or snapshot"
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Another snapshot operation runs on the device"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Download a snapshot as a .tar.zst; needs a recent sign-in",
         "tags": [
           "snapshots"
         ]

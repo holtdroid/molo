@@ -20,7 +20,7 @@ import (
 )
 
 // SessionImage is the agent image of the holtdroid commit pinned in go.mod.
-const SessionImage = "ghcr.io/holtdroid/holtdroid-session:304ad9483f8c2dbf2fb38e0568ab52b59a111b9f"
+const SessionImage = "ghcr.io/holtdroid/holtdroid-session:39121a7452019212a05c08149d901da90d7a0999"
 
 // DockerConfig is holtdroid's provider/docker configuration with Molo's
 // defaults, overridden by the provider.docker keys.

@@ -33,6 +33,11 @@ type DeviceLease struct {
 	UpdatedAt   time.Time
 }
 
+type DeviceScreen struct {
+	DeviceID  string
+	ScreenOff int64
+}
+
 type DeviceSleep struct {
 	DeviceID string
 	Since    time.Time

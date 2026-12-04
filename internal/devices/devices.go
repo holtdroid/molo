@@ -57,6 +57,8 @@ var (
 	ErrNotRunning  = errors.New("devices: the device is not running")
 	ErrUnsupported = errors.New("devices: the provider keeps no persistent devices")
 	ErrBusy        = errors.New("devices: the device is busy")
+	ErrNoSpace     = errors.New("devices: not enough free disk space on the server")
+	ErrTooLarge    = errors.New("devices: too large")
 )
 
 type Device struct {
@@ -73,7 +75,8 @@ type Device struct {
 	Asleep    bool       `json:"asleep,omitempty" doc:"an always-on device the owner put to sleep: it stays asleep until woken"`
 	Idle      *int64     `json:"idleTimeout,omitempty" doc:"on-demand only: seconds without use after which the server puts the device to sleep; 0 never"`
 	Retry     *Retry     `json:"retry,omitempty" doc:"an always-on device that keeps failing to start: the server retries it with a growing pause"`
-	Busy      Busy       `json:"busy,omitempty" enum:"snapshot,restore" doc:"a snapshot is being taken or restored: the device can't be woken, put to sleep or deleted until it ends"`
+	Busy      Busy       `json:"busy,omitempty" enum:"snapshot,restore,export,import" doc:"a snapshot is being taken, restored, downloaded or uploaded: the device can't be woken, put to sleep or deleted until it ends"`
+	ScreenOff bool       `json:"screenOff" doc:"the server turns the screen off 30 s after the last viewer leaves and turns it on before agent calls that need it"`
 	Snapshots []Snapshot `json:"snapshots" nullable:"false" doc:"oldest first"`
 }
 
@@ -129,6 +132,14 @@ type Options struct {
 	// Idle keeps the owner's idle timeouts per device; nil keeps them in memory.
 	Idle        IdleStore
 	OnIdleSleep func(ctx context.Context, before Device)
+	// Screens keeps the owner's screen-off choice per device; nil keeps it
+	// in memory.
+	Screens ScreenStore
+	// ScreenOff turns the screen of the agent at agentURL off; nil calls the
+	// agent's screen-off action.
+	ScreenOff func(ctx context.Context, agentURL string) error
+	// ScreenAfter times the screen-off; nil is time.After.
+	ScreenAfter func(time.Duration) <-chan time.Time
 }
 
 // Client manages the owner's devices on a provider's /v1/devices.
@@ -141,11 +152,13 @@ type Client struct {
 	retries map[string]*retryState
 	uses    map[string]*use
 	busy    map[string]Busy
+	screens map[string]*screen
 }
 
 type intent struct {
-	asleep bool
-	idle   time.Duration
+	asleep     bool
+	idle       time.Duration
+	keepScreen bool
 }
 
 type agentEntry struct {
@@ -176,9 +189,19 @@ func New(p *contract.ProviderClient, opts Options) *Client {
 	if opts.Idle == nil {
 		opts.Idle = &memoryIdle{ids: map[string]time.Duration{}}
 	}
+	if opts.Screens == nil {
+		opts.Screens = &memoryScreen{ids: map[string]bool{}}
+	}
+	if opts.ScreenOff == nil {
+		opts.ScreenOff = agentScreenOff
+	}
+	if opts.ScreenAfter == nil {
+		opts.ScreenAfter = time.After
+	}
 	return &Client{
 		p: p, opts: opts, locks: map[string]*sync.Mutex{}, agents: map[string]agentEntry{},
 		retries: map[string]*retryState{}, uses: map[string]*use{}, busy: map[string]Busy{},
+		screens: map[string]*screen{},
 	}
 }
 
@@ -238,7 +261,13 @@ func (c *Client) intents(ctx context.Context) (func(id string) intent, error) {
 	if err != nil {
 		return nil, err
 	}
-	return func(id string) intent { return intent{asleep: sleeping[id], idle: c.idleTimeout(id, timeouts)} }, nil
+	screens, err := c.opts.Screens.ScreenOff(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return func(id string) intent {
+		return intent{asleep: sleeping[id], idle: c.idleTimeout(id, timeouts), keepScreen: !screenOffOn(screens, id)}
+	}, nil
 }
 
 func (c *Client) Create(ctx context.Context, spec Spec) (Device, error) {
@@ -359,8 +388,15 @@ func (c *Client) Delete(ctx context.Context, id string) error {
 	c.forget(id)
 	c.mu.Lock()
 	delete(c.uses, id)
+	if s := c.screens[id]; s != nil {
+		s.gen++
+		delete(c.screens, id)
+	}
 	c.mu.Unlock()
 	if err := c.opts.Idle.DeleteIdleTimeout(ctx, id); err != nil {
+		return err
+	}
+	if err := c.opts.Screens.DeleteScreenOff(ctx, id); err != nil {
 		return err
 	}
 	return c.opts.Sleep.SetSleeping(ctx, id, false)
@@ -495,7 +531,7 @@ func backoff(attempts int) time.Duration {
 // Run reconciles until ctx ends: every ReconcileEvery, jittered, while the
 // provider answers, and with a shorter, growing pause while it doesn't, so a
 // provider that comes back is reconciled within seconds. Each pass also puts
-// idle on-demand devices to sleep. onStarted gets the number of devices each
+// idle on-demand devices to sleep and turns unwatched screens off. onStarted gets the number of devices each
 // pass started.
 func (c *Client) Run(ctx context.Context, onStarted func(int)) {
 	down := time.Duration(0)
@@ -510,6 +546,9 @@ func (c *Client) Run(ctx context.Context, onStarted func(int)) {
 		if err == nil {
 			if _, err := c.SleepIdle(ctx); err != nil {
 				c.opts.Logger.Warn("putting idle devices to sleep", "err", err)
+			}
+			if err := c.SweepScreens(ctx); err != nil {
+				c.opts.Logger.Warn("turning unwatched screens off", "err", err)
 			}
 		}
 		wait := ReconcileEvery + time.Duration(mrand.Int64N(int64(ReconcileEvery/5))) - ReconcileEvery/10
@@ -633,6 +672,7 @@ func (c *Client) android(ctx context.Context, asked string) (string, error) {
 func (c *Client) view(d contract.Device, in intent) Device {
 	v := view(d)
 	v.Busy = c.busyNow(d.ID)
+	v.ScreenOff = !in.keepScreen
 	if v.Mode != ModeAlwaysOn {
 		idle := int64(in.idle / time.Second)
 		v.Idle = &idle
@@ -678,6 +718,10 @@ func providerError(err error) error {
 		return ErrUnsupported
 	case errors.Is(err, contract.ErrBusy):
 		return fmt.Errorf("%w: %w", ErrBusy, err)
+	case errors.Is(err, contract.ErrNoSpace):
+		return ErrNoSpace
+	case errors.Is(err, contract.ErrTooLarge):
+		return fmt.Errorf("%w: %w", ErrTooLarge, err)
 	}
 	return err
 }

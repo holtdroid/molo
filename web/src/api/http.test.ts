@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { ApiError } from "./api"
-import { reachableFetch, reminderInputs, watchEvents, webAuthnOptions } from "./http"
+import { exportUrl, importUrl, reachableFetch, reminderInputs, watchEvents, webAuthnOptions } from "./http"
 
 describe("webAuthnOptions", () => {
   test.each([
@@ -111,4 +111,13 @@ describe("reachableFetch", () => {
     const f = reachableFetch(async () => new Response("ok", { status: 503 }))
     expect((await f(new Request("http://molo.example.dev/x"))).status).toBe(503)
   })
+})
+
+describe("snapshot urls", () => {
+  test("export", () => expect(exportUrl("", "d1", "s/1")).toBe("/api/v1/devices/d1/snapshots/s%2F1/export"))
+  test.each([
+    ["no label", "", "/api/v1/devices/d1/snapshots/import"],
+    ["blank label", "  ", "/api/v1/devices/d1/snapshots/import"],
+    ["label", " Before update ", "/api/v1/devices/d1/snapshots/import?label=Before+update"],
+  ])("import with %s", (_, label, want) => expect(importUrl("", "d1", label)).toBe(want))
 })

@@ -251,7 +251,7 @@ export interface paths {
         delete: operations["deleteDevice"];
         options?: never;
         head?: never;
-        /** Rename a device or change its idle timeout */
+        /** Rename a device or change its idle timeout or screen-off */
         patch: operations["updateDevice"];
         trace?: never;
     };
@@ -401,6 +401,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/{id}/snapshots/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload a downloaded snapshot archive as a new snapshot of the device
+         * @description The archive as the request body, streamed to the provider. Limited by devices.maxImportMb; the device keeps running.
+         */
+        post: operations["importSnapshot"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/{id}/snapshots/{snapshot}": {
         parameters: {
             query?: never;
@@ -413,6 +433,26 @@ export interface paths {
         post?: never;
         /** Delete a snapshot; needs a recent sign-in */
         delete: operations["deleteSnapshot"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/snapshots/{snapshot}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download a snapshot as a .tar.zst; needs a recent sign-in
+         * @description Streams the provider's archive (a zstd-compressed tar starting with its manifest). HEAD checks the sign-in and the snapshot without copying. The device is busy until the download ends.
+         */
+        get: operations["exportSnapshot"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -1160,10 +1200,10 @@ export interface components {
             /** @description an always-on device the owner put to sleep: it stays asleep until woken */
             asleep?: boolean;
             /**
-             * @description a snapshot is being taken or restored: the device can't be woken, put to sleep or deleted until it ends
+             * @description a snapshot is being taken, restored, downloaded or uploaded: the device can't be woken, put to sleep or deleted until it ends
              * @enum {string}
              */
-            busy?: "snapshot" | "restore";
+            busy?: "snapshot" | "restore" | "export" | "import";
             /** Format: date-time */
             createdAt: string;
             id: string;
@@ -1181,6 +1221,8 @@ export interface components {
             retry?: components["schemas"]["Retry"];
             /** @description the provider's screen the device runs with; empty is its first */
             screenId?: string;
+            /** @description the server turns the screen off 30 s after the last viewer leaves and turns it on before agent calls that need it */
+            screenOff: boolean;
             /** @description oldest first */
             snapshots: components["schemas"]["Snapshot"][];
             /** Format: date-time */
@@ -1962,6 +2004,8 @@ export interface components {
              */
             idleTimeout?: number;
             name?: string;
+            /** @description turn the screen off 30 s after the last viewer leaves */
+            screenOff?: boolean;
         };
         UpdateTaskInput: {
             /**
@@ -3019,6 +3063,90 @@ export interface operations {
             };
         };
     };
+    importSnapshot: {
+        parameters: {
+            query?: {
+                /** @description the new snapshot's label; empty keeps the archive's */
+                label?: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+                "application/zstd": string;
+            };
+        };
+        responses: {
+            /** @description Uploaded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Snapshot"];
+                };
+            };
+            /** @description No such device */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Another snapshot operation runs on the device */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description The archive is larger than devices.maxImportMb or the provider's limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Not a snapshot archive */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description The server is short of disk space */
+            507: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
     deleteSnapshot: {
         parameters: {
             query?: never;
@@ -3037,6 +3165,65 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    exportSnapshot: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                snapshot: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The archive */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/zstd": string;
+                };
+            };
+            /** @description Needs a recent sign-in */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description No such device or snapshot */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+            /** @description Another snapshot operation runs on the device */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
             };
             /** @description Error */
             default: {

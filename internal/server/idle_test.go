@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -133,4 +134,57 @@ func TestIdleSleep(t *testing.T) {
 	rec = b.do(http.MethodPost, "/api/v1/devices/"+lazy.ID+"/wake", nil)
 	b.expect(rec, http.StatusOK)
 	b.waitDevice(lazy.ID, devices.StateRunning)
+}
+
+type actionRecorder struct {
+	mu    sync.Mutex
+	paths []string
+}
+
+func (r *actionRecorder) RoundTrip(req *http.Request) (*http.Response, error) {
+	r.mu.Lock()
+	r.paths = append(r.paths, req.Method+" "+req.URL.Path)
+	r.mu.Unlock()
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func TestScreenOffSettingAndPanelWake(t *testing.T) {
+	h := newHarness(t, nil)
+	b := signedInBrowser(t, h)
+	rec := b.do(http.MethodPost, "/api/v1/devices", map[string]any{"name": "Pixel"})
+	b.expect(rec, http.StatusCreated)
+	d := decode[devices.Device](t, rec)
+	if !d.ScreenOff {
+		t.Fatalf("screen-off is on by default: %+v", d)
+	}
+	b.waitDevice(d.ID, devices.StateRunning)
+	rec = b.do(http.MethodPatch, "/api/v1/devices/"+d.ID, map[string]any{"screenOff": false})
+	b.expect(rec, http.StatusOK)
+	if got := decode[devices.Device](t, rec); got.ScreenOff || got.Name != "Pixel" {
+		t.Fatalf("after turning it off: %+v", got)
+	}
+	if got := decode[devices.Device](t, b.do(http.MethodGet, "/api/v1/devices/"+d.ID, nil)); got.ScreenOff {
+		t.Fatalf("setting not kept: %+v", got)
+	}
+	b.expect(b.do(http.MethodPatch, "/api/v1/devices/nope", map[string]any{"screenOff": true}), http.StatusNotFound)
+
+	agent := &actionRecorder{}
+	h.app.opts.AgentHTTP = &http.Client{Transport: agent}
+	srv := httptest.NewServer(h.app.Handler())
+	defer srv.Close()
+	header := http.Header{}
+	for _, c := range b.cookies {
+		header.Add("Cookie", c.String())
+	}
+	ws, _, err := websocket.Dial(t.Context(), "ws"+strings.TrimPrefix(srv.URL, "http")+d.AgentPath+"/display/scrcpy", &websocket.DialOptions{HTTPHeader: header})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = ws.CloseNow() }()
+	agent.mu.Lock()
+	paths := agent.paths
+	agent.mu.Unlock()
+	if len(paths) != 1 || !strings.HasPrefix(paths[0], "POST ") || !strings.HasSuffix(paths[0], "/v1/device/actions/unlock") {
+		t.Fatalf("agent calls before the stream = %v", paths)
+	}
 }

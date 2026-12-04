@@ -27,6 +27,8 @@ import (
 
 var lookActions = []string{"devices", "ui", "screen", "codes", "images", "state", "apps", "activity"}
 
+var screenLookActions = []string{"ui", "screen", "codes", "images"}
+
 func (s *Server) look(ctx context.Context, c caller, in LookInput) *sdk.CallToolResult {
 	start := s.opts.Now()
 	action := strings.TrimSpace(in.Action)
@@ -111,6 +113,13 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 	}
 	if err != nil {
 		return nil, d.ID, err
+	}
+	if slices.Contains(screenLookActions, action) {
+		release, err := s.wakeScreen(ctx, a, d.ID)
+		if err != nil {
+			return nil, d.ID, err
+		}
+		defer release()
 	}
 	switch action {
 	case "ui":
