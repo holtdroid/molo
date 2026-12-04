@@ -1,0 +1,3 @@
+{"kind": "wallet", "program": "Parcelo pickup", "icon": {"icon": "svg:box"},
+ "fields": {"number": "PK-7731-0042"},
+ "code": {"format": "qr", "text": "PARCELO:PK-7731-0042", "ecLevel": "H"}}

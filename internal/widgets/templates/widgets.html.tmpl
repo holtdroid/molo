@@ -1,0 +1,94 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{{.}}</title>
+<style>
+:root{--ground:#F6F4EF;--surface:#FFFFFF;--surface-2:#EFECE5;--border:#E3DFD6;--ink:#1A1A1F;--muted:#5F5D57;--accent:#3B4FD8;--accent-soft:#E8EBFC;--agent:#B4500C;--agent-soft:#FCEADB;--ok:#0E7A45;--ok-soft:#E4F5EC;--warn:#8F5C00;--warn-soft:#FCF1DA;--danger:#BF2D2A;--danger-soft:#FCEAEA}
+*{box-sizing:border-box}
+body{margin:0;padding:16px;background:var(--ground);color:var(--ink);font:16px/1.4 'Onest',system-ui,-apple-system,'Segoe UI',sans-serif}
+.w{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px;max-width:360px;margin:0 auto;overflow-wrap:anywhere}
+.w-s{max-width:240px}.w-l{max-width:560px}
+.hd{display:flex;gap:12px;align-items:center}
+.hd h1{font-size:17px;font-weight:600;margin:0;line-height:22px}
+.hd p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.ic{width:24px;height:24px;flex:none;color:var(--ink);display:inline-flex}
+.ic svg,.ic img{width:100%;height:100%;border-radius:6px}
+.ic-l{width:48px;height:48px}
+.ph{background:var(--surface-2);border-radius:6px}
+.tx{font-size:15px;line-height:21px}
+.tx p{margin:0}.tx ul{margin:0;padding-left:18px}.tx h2{font-size:15px;font-weight:600;margin:0}.tx .gap{height:8px}
+.tx code{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;background:var(--surface-2);border-radius:6px;padding:1px 4px}
+.t-muted{color:var(--muted)}.t-accent{color:var(--accent)}.t-agent{color:var(--agent)}.t-ok{color:var(--ok)}.t-warn{color:var(--warn)}.t-danger{color:var(--danger)}
+.lb{font-size:13px;color:var(--muted)}
+.st .v{font-size:28px;font-weight:700;line-height:34px}.st .u{font-size:15px;color:var(--muted);font-weight:400;margin-left:4px}.st .d{font-size:13px}
+.pr .top{display:flex;justify-content:space-between;gap:8px;font-size:15px}.pr .top span:last-child{color:var(--muted);font-size:13px}
+.bar{height:8px;border-radius:999px;background:var(--surface-2);overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--accent);border-radius:999px}
+.ti{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.pill{background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:15px;border-radius:999px;padding:3px 12px}
+.ls{list-style:none;margin:0;padding:0}.ls li{display:flex;align-items:center;gap:12px;min-height:44px;padding:4px 0;border-top:1px solid var(--border)}.ls li:first-child{border-top:0}
+.ls .m{flex:1;min-width:0}.ls .m div:first-child{font-size:15px}.ls .m div+div{font-size:13px;color:var(--muted)}.ls .tr{font-size:15px;font-weight:600}
+.ch svg{display:block;width:100%;height:96px}.ch-spark svg{height:32px}.lg{display:flex;gap:12px;font-size:13px;color:var(--muted);margin-top:4px}.lg i{display:inline-block;width:8px;height:8px;border-radius:999px;margin-right:4px}
+.cd{display:flex;flex-direction:column;align-items:center;gap:6px}.cd svg{display:block;background:#FFFFFF;max-width:100%}.cd .n{font-size:15px;font-weight:600;letter-spacing:.08em}
+.err{font-size:13px;color:var(--danger);background:var(--danger-soft);border-radius:12px;padding:8px 12px}
+.bt{display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;background:var(--accent);color:#FFFFFF;font-size:15px;font-weight:600;padding:0 16px}
+.rw{display:flex;gap:12px}.rw>*{flex:1 1 0;min-width:0}
+hr{border:0;border-top:1px solid var(--border);margin:0}
+.up{font-size:13px;color:var(--muted)}
+.wc{max-width:360px;margin:0 auto;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}
+.card{background:var(--accent);color:#FFFFFF;border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card .hd h1{color:#FFFFFF}.card .ic{color:#FFFFFF}
+.card .bal{font-size:28px;font-weight:700;line-height:34px}.card .lb{color:#E8EBFC}
+.card .pill{background:#FFFFFF;color:var(--accent)}
+.card .num{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:15px;letter-spacing:.08em}
+.card .fs{display:flex;flex-wrap:wrap;gap:12px 24px;font-size:15px}
+.card .cd{background:#FFFFFF;border-radius:12px;padding:12px;color:var(--ink)}
+.acts{display:flex;flex-direction:column;gap:8px}
+</style>
+</head>
+<body>
+{{end}}
+
+{{define "icon"}}{{if .}}{{if .SVG}}<span class="ic" aria-hidden="true">{{svg .SVG}}</span>{{else}}<span class="ic"><img src="{{.PNGData | dataURL}}" alt=""></span>{{end}}{{end}}{{end}}
+
+{{define "walletIcon"}}{{if .}}{{if .SVG}}<span class="ic" aria-hidden="true">{{svgOnAccent .SVG}}</span>{{else}}<span class="ic"><img src="{{.PNGData | dataURL}}" alt=""></span>{{end}}{{end}}{{end}}
+
+{{define "code"}}<div class="cd">{{if .Matrix}}{{codeSVG .}}{{else}}<div class="err">{{.Err}}</div>{{end}}{{if .Number}}<div class="n">{{.Number}}</div>{{end}}{{if .Caption}}<div class="lb">{{.Caption}}</div>{{end}}</div>{{end}}
+
+{{define "block"}}{{if eq .Type "text"}}<div class="tx{{with .Text.Tone}} t-{{.}}{{end}}">{{range .Text.Lines}}{{if .Gap}}<div class="gap"></div>{{else if .Bullet}}<ul><li>{{template "spans" .Spans}}</li></ul>{{else if .Heading}}<h2>{{template "spans" .Spans}}</h2>{{else}}<p>{{template "spans" .Spans}}</p>{{end}}{{end}}</div>
+{{- else if eq .Type "stat"}}<div class="st"><div class="lb">{{.Stat.Label}}</div><div class="v">{{.Stat.Value}}{{with .Stat.Unit}}<span class="u">{{.}}</span>{{end}}</div>{{with .Stat.Delta}}<div class="d t-{{$.Stat.DeltaTone}}">{{.}}</div>{{end}}</div>
+{{- else if eq .Type "progress"}}<div class="pr"><div class="top"><span>{{.Progress.Label}}</span><span>{{.Progress.Text}}</span></div><div class="bar"><i style="width: {{pct .Progress.Frac}}"></i></div></div>
+{{- else if eq .Type "tier"}}<div><div class="ti"><span class="pill">{{.Tier.Name}}</span>{{with .Tier.Next}}<span class="lb">Next: {{.}}</span>{{end}}</div>{{if .Tier.HasFrac}}<div class="bar"><i style="width: {{pct .Tier.Frac}}"></i></div>{{end}}</div>
+{{- else if eq .Type "list"}}<ul class="ls">{{range .List}}<li>{{if .Icon}}{{template "icon" .Icon}}{{end}}<div class="m"><div>{{.Title}}</div>{{with .Subtitle}}<div>{{.}}</div>{{end}}</div>{{with .Trailing}}<div class="tr">{{.}}</div>{{end}}</li>{{end}}</ul>
+{{- else if eq .Type "chart"}}<div class="ch ch-{{.Chart.Kind}}">{{chartSVG .Chart}}{{if legend .Chart}}<div class="lg">{{range .Chart.Series}}<span><i style="background: {{.Color}}"></i>{{.Name}}</span>{{end}}</div>{{end}}</div>
+{{- else if eq .Type "code"}}{{template "code" .Code}}
+{{- else if eq .Type "image"}}{{if .Image}}{{if .Image.SVG}}<span class="ic ic-l" aria-hidden="true">{{svg .Image.SVG}}</span>{{else}}<span class="ic ic-l"><img src="{{.Image.PNGData | dataURL}}" alt=""></span>{{end}}{{else}}<span class="ic ic-l ph"></span>{{end}}
+{{- else if eq .Type "button"}}<div class="bt">{{.Button.Label}}</div>
+{{- else if eq .Type "row"}}<div class="rw">{{range .Row}}<div>{{template "block" .}}</div>{{end}}</div>
+{{- else if eq .Type "divider"}}<hr>
+{{- else if eq .Type "updated"}}<div class="up">{{.Updated}}</div>
+{{- end}}{{end}}
+
+{{define "spans"}}{{range .}}{{if .Bold}}<strong>{{.Text}}</strong>{{else if .Italic}}<em>{{.Text}}</em>{{else if .Code}}<code>{{.Text}}</code>{{else}}{{.Text}}{{end}}{{end}}{{end}}
+
+{{define "widget"}}{{template "head" .Title}}<article class="w w-{{.Size}}">
+<header class="hd">{{template "icon" .Icon}}<div><h1>{{.Title}}</h1>{{with .Description}}<p>{{.}}</p>{{end}}</div></header>
+{{range .Blocks}}{{template "block" .}}
+{{end}}</article>
+</body>
+</html>
+{{end}}
+
+{{define "wallet"}}{{template "head" .Program}}<article class="wc">
+<section class="card">
+<header class="hd">{{template "walletIcon" .Icon}}<h1>{{.Program}}</h1></header>
+{{with .Balance}}<div><div class="lb">Balance</div><div class="bal">{{.}}</div></div>{{end}}
+{{if or .Tier .Fields}}<div class="fs">{{with .Tier}}<span class="pill">{{.}}</span>{{end}}{{range .Fields}}<div><div class="lb">{{.Label}}</div><div>{{.Value}}</div></div>{{end}}</div>{{end}}
+{{with .Code}}{{template "code" .}}{{end}}
+{{with .Number}}<div class="num">{{.}}</div>{{end}}
+</section>
+{{with .Actions}}<div class="acts">{{range .}}<div class="bt">{{.}}</div>{{end}}</div>{{end}}
+</article>
+</body>
+</html>
+{{end}}

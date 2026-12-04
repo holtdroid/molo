@@ -1,0 +1,6 @@
+{"parcels": [
+  {"title": "Headphones", "subtitle": "Out for delivery", "trailing": "Today", "icon": {"icon": "svg:box"}},
+  {"title": "Coffee beans 1 kg", "subtitle": "At the pickup point", "trailing": "Ready"},
+  {"title": "Phone case", "trailing": "Dec 9"},
+  {"title": "Hidden by max"}
+], "delayed": [0, 1, 1, 0, 2, 1, 0]}
