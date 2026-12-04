@@ -60,23 +60,24 @@ func (s *Server) AttachTasks(t *tasks.Store) {
 
 func (s *Server) scriptsOn() bool { return s.opts.Studio != nil && s.opts.Runs != nil }
 
-func (s *Server) studioOn() bool { return s.scriptsOn() || s.opts.Tasks != nil }
+func (s *Server) studioOn() bool { return s.scriptsOn() || s.opts.Tasks != nil || s.widgetsOn() }
 
 type StudioInput struct {
-	Action string `json:"action" jsonschema:"task.list | task.get | task.create | task.update | task.link | task.unlink | task.note | task.notes | task.clear | task.observations | task.compare | script.list | script.get | script.save | script.run | script.log | history | types | vars.list | vars.request"`
+	Action string `json:"action" jsonschema:"task.list | task.get | task.create | task.update | task.link | task.unlink | task.note | task.notes | task.clear | task.observations | task.compare | script.list | script.get | script.save | script.run | script.log | history | types | vars.list | vars.request | widget.list | widget.save | widget.preview | widget.show | wallet.save | wallet.update | wallet.show | icon.save"`
 	TaskInput
+	WidgetInput
 	Slug   string            `json:"slug,omitempty" jsonschema:"the script: lowercase letters, digits and dashes"`
 	Rev    string            `json:"rev,omitempty" jsonschema:"script.get, script.run: a commit from history; empty is the latest"`
 	Files  map[string]string `json:"files,omitempty" jsonschema:"script.save: path → TypeScript source; main.ts is the entry; an empty source deletes a file"`
-	Note   string            `json:"note,omitempty" jsonschema:"script.save: the commit message, what changed and why"`
+	Note   string            `json:"note,omitempty" jsonschema:"script.save, widget.save, wallet.save, icon.save: the commit message, what changed and why"`
 	Find   string            `json:"find,omitempty" jsonschema:"script.list: filter by slug, name or description"`
 	Params map[string]any    `json:"params,omitempty" jsonschema:"script.run: the argument of run(params)"`
 	Device string            `json:"device,omitempty" jsonschema:"script.run: device id or name; may be omitted when there is one device"`
 	Run    string            `json:"run,omitempty" jsonschema:"script.log: a run id; without it the latest runs of slug"`
 	Path   string            `json:"path,omitempty" jsonschema:"history: a path in studio.git such as scripts/<slug>; empty is everything"`
 	WaitMS int               `json:"waitMs,omitempty" jsonschema:"script.run: how long to wait for the result, default 40000, at most 45000"`
-	Name   string            `json:"name,omitempty" jsonschema:"vars.request: the name, A–Z, 0–9 and _, starting with a letter"`
-	Kind   string            `json:"kind,omitempty" jsonschema:"task.link, task.unlink: script (default) | widget | wallet | var; vars.request: var (readable), secret (write-only) or login (username, password, optional TOTP)"`
+	Name   string            `json:"name,omitempty" jsonschema:"vars.request: the name, A–Z, 0–9 and _, starting with a letter; icon.save: the icon's name, used as svg:<name>"`
+	Kind   string            `json:"kind,omitempty" jsonschema:"task.link, task.unlink: script (default) | widget | wallet | var; vars.request: var (readable), secret (write-only) or login (username, password, optional TOTP); widget.preview: widget or wallet"`
 	Why    string            `json:"why,omitempty" jsonschema:"vars.request: what the value is for, shown to the owner"`
 	Scope  string            `json:"scope,omitempty" jsonschema:"vars.request: server (every script, the default) or a script slug"`
 	Apps   []string          `json:"apps,omitempty" jsonschema:"vars.request kind login: packages the login is for"`
@@ -92,10 +93,13 @@ var studioActions = map[string]tokens.Capability{
 	"task.create": tokens.CapStudioWrite, "task.update": tokens.CapStudioWrite, "task.link": tokens.CapStudioWrite,
 	"task.unlink": tokens.CapStudioWrite, "task.note": tokens.CapStudioWrite, "task.clear": tokens.CapStudioWrite,
 	"vars.list": tokens.CapStudioRead, "vars.request": tokens.CapStudioWrite,
+	"widget.list": tokens.CapStudioRead, "widget.preview": tokens.CapStudioRead, "widget.show": tokens.CapStudioRead,
+	"widget.save": tokens.CapStudioWrite, "icon.save": tokens.CapStudioWrite,
+	"wallet.save": tokens.CapWallet, "wallet.update": tokens.CapWallet, "wallet.show": tokens.CapWallet,
 }
 
 func canStudio(tok tokens.Token) bool {
-	return tok.Can(tokens.CapStudioRead) || tok.Can(tokens.CapStudioWrite) || tok.Can(tokens.CapSkillsRun)
+	return tok.Can(tokens.CapStudioRead) || tok.Can(tokens.CapStudioWrite) || tok.Can(tokens.CapSkillsRun) || tok.Can(tokens.CapWallet)
 }
 
 func (s *Server) addStudio(srv *sdk.Server, c caller) {
@@ -105,10 +109,11 @@ func (s *Server) addStudio(srv *sdk.Server, c caller) {
 	falseHint := false
 	sdk.AddTool(srv, &sdk.Tool{
 		Name:  "molo_studio",
-		Title: "Molo studio: tasks and scripts",
-		Description: "Persistent tasks for work over several days (goal, notes, observations saved with molo_look keep, compare) and " +
-			"TypeScript scripts that the Molo server runs on a device without you. Every script save is a git commit. " +
-			"Scripts without why/done/verify on their steps are not saved. Call molo_help tasks or molo_help studio first.",
+		Title: "Molo studio: tasks, scripts, widgets and wallet",
+		Description: "Persistent tasks for work over several days (goal, notes, observations saved with molo_look keep, compare), " +
+			"TypeScript scripts that the Molo server runs on a device without you, and widgets and wallet cards built from blocks " +
+			"whose data scripts fill in. Every save is a git commit. Scripts without why/done/verify on their steps are not saved. " +
+			"Call molo_help tasks, molo_help studio or molo_help widgets first.",
 		Annotations: &sdk.ToolAnnotations{DestructiveHint: new(true), OpenWorldHint: &falseHint},
 	}, func(ctx context.Context, _ *sdk.CallToolRequest, in StudioInput) (*sdk.CallToolResult, any, error) {
 		start := s.opts.Now()
@@ -143,6 +148,9 @@ func (s *Server) studio(ctx context.Context, c caller, in StudioInput) (*sdk.Cal
 			return nil, errors.New("tasks are not available on this server")
 		}
 		return s.task(ctx, c, action, in.Kind, in.TaskInput)
+	}
+	if strings.HasPrefix(action, "widget.") || strings.HasPrefix(action, "wallet.") || action == "icon.save" {
+		return s.widgetAction(ctx, c, action, in)
 	}
 	if !s.scriptsOn() {
 		return nil, errors.New("scripts are not available on this server")

@@ -19,6 +19,9 @@ import type {
   TaskPatch,
   VariableInput,
   LoginInput,
+  PromptAnswer,
+  RunCardInput,
+  WidgetKind,
 } from "./types"
 
 export const keys = {
@@ -44,6 +47,9 @@ export const keys = {
   agentControl: (id: string) => ["agent-control", id] as const,
   apps: (id: string) => ["apps", id] as const,
   snapshotCopy: (id: string) => ["snapshot-copy", id] as const,
+  widgets: ["widgets"] as const,
+  widgetList: (kind?: WidgetKind) => ["widgets", kind ?? "all"] as const,
+  prompts: ["prompts"] as const,
   tasks: ["tasks"] as const,
   taskList: (filter: TaskFilter) => ["tasks", "list", filter] as const,
   task: (id: string) => ["tasks", "detail", id] as const,
@@ -91,6 +97,40 @@ export const useAgentControl = (id: string) =>
 
 export const useApps = (id: string, enabled: boolean) =>
   useQuery({ queryKey: keys.apps(id), queryFn: () => api.apps(id), enabled })
+
+export const useWidgets = (kind?: WidgetKind) =>
+  useQuery({ queryKey: keys.widgetList(kind), queryFn: () => api.widgets(kind), refetchInterval: 15_000 })
+
+export const usePrompts = () =>
+  useQuery({ queryKey: keys.prompts, queryFn: () => api.prompts(), refetchInterval: 3_000 })
+
+export function useRunWidget() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ kind, id, input }: { kind: WidgetKind; id: string; input: RunCardInput }) =>
+      api.runWidget(kind, id, input),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.prompts })
+      setTimeout(() => void qc.invalidateQueries({ queryKey: keys.widgets }), 2_000)
+    },
+  })
+}
+
+export function useDeleteWidget() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ kind, id }: { kind: WidgetKind; id: string }) => api.deleteWidget(kind, id),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.widgets }),
+  })
+}
+
+export function useAnswerPrompt() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ id, answer }: { id: string; answer: PromptAnswer }) => api.answerPrompt(id, answer),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.prompts }),
+  })
+}
 
 export function useAppAction(id: string) {
   const qc = useQueryClient()

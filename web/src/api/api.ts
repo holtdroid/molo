@@ -51,6 +51,12 @@ import type {
   LoginInput,
   TotpCode,
   VariableRequest,
+  OwnerPrompt,
+  PromptAnswer,
+  RunCardInput,
+  TaskRun,
+  WidgetKind,
+  WidgetView,
 } from "./types"
 import type { Milestone, ReminderMemory } from "@/lib/support-card"
 
@@ -126,6 +132,12 @@ export interface MoloApi {
   importLogins(csv: string): Promise<LoginImport>
   variableRequests(): Promise<VariableRequest[]>
   dismissVariableRequest(id: string): Promise<void>
+  widgets(kind?: WidgetKind): Promise<WidgetView[]>
+  deleteWidget(kind: WidgetKind, id: string): Promise<void>
+  runWidget(kind: WidgetKind, id: string, input: RunCardInput): Promise<TaskRun>
+  prompts(): Promise<OwnerPrompt[]>
+  answerPrompt(id: string, answer: PromptAnswer): Promise<void>
+  appIconUrl(pkg: string): string
   watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void, onOpen?: () => void): () => void
 
   integrations(): Promise<Integrations>

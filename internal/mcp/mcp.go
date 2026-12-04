@@ -25,6 +25,7 @@ import (
 	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/tokens"
+	"github.com/holtdroid/molo/internal/widgets"
 )
 
 const (
@@ -40,7 +41,7 @@ const instructions = `Molo MCP drives the owner's Android devices.
 - molo_help: catalog, exact action and step schemas, selector syntax. Call it when unsure.
 - molo_look: read-only: devices, ui (element tree with eN refs), screen (screenshot), codes (QR and barcodes decoded), images, state, apps, activity.
 - molo_do: a batch of steps on one device (tap, type, swipe, keys, launch, wait_for) with observe=diff.
-- molo_studio: persistent tasks for work over days (notes, observations, compare; molo_help tasks) and TypeScript scripts the server runs without you, saved as git commits (molo_help studio).
+- molo_studio: persistent tasks for work over days (notes, observations, compare; molo_help tasks), TypeScript scripts the server runs without you, saved as git commits (molo_help studio), and widgets and wallet cards whose data scripts fill in (molo_help widgets).
 
 Rules:
 1. Prefer molo_look ui over screen; take a screenshot only for canvas, games or layout checks.
@@ -81,6 +82,7 @@ type Options struct {
 	Runs        Runs
 	Tasks       *tasks.Store
 	Vars        Vars
+	Widgets     *widgets.Store
 }
 
 type Server struct {
@@ -204,7 +206,7 @@ func (s *Server) server(c caller) *sdk.Server {
 		Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &falseHint},
 	}, func(_ context.Context, _ *sdk.CallToolRequest, in HelpInput) (*sdk.CallToolResult, any, error) {
 		start := s.opts.Now()
-		text, err := help(c.token, in.Topic, s.scriptsOn(), s.opts.Tasks != nil)
+		text, err := help(c.token, in.Topic, s.scriptsOn(), s.opts.Tasks != nil, s.widgetsOn())
 		s.audit(c, "molo_help", in.Topic, "", start, err)
 		if err != nil {
 			return s.masked(errorResult(err.Error())), nil, nil
@@ -232,6 +234,7 @@ func (s *Server) server(c caller) *sdk.Server {
 		})
 	}
 	s.addStudio(srv, c)
+	s.addWidgetResources(srv, c)
 	return srv
 }
 
@@ -240,8 +243,13 @@ func (s *Server) masked(res *sdk.CallToolResult) *sdk.CallToolResult {
 		return res
 	}
 	for _, c := range res.Content {
-		if t, ok := c.(*sdk.TextContent); ok {
+		switch t := c.(type) {
+		case *sdk.TextContent:
 			t.Text = s.opts.Mask(t.Text)
+		case *sdk.EmbeddedResource:
+			if t.Resource != nil {
+				t.Resource.Text = s.opts.Mask(t.Resource.Text)
+			}
 		}
 	}
 	return res
@@ -306,7 +314,7 @@ func (s *Server) audit(c caller, tool, action, device string, start time.Time, e
 		"result", result, "ms", s.opts.Now().Sub(start).Milliseconds())
 }
 
-var errNoDevice = errors.New("no such device")
+var ErrNoDevice = errors.New("no such device")
 
 // pick finds the device by id or name; empty is the only device.
 func (s *Server) pick(ctx context.Context, ref string) (devices.Device, error) {
@@ -319,7 +327,7 @@ func (s *Server) pick(ctx context.Context, ref string) (devices.Device, error) {
 		if len(list) == 1 {
 			return list[0], nil
 		}
-		return devices.Device{}, fmt.Errorf("%w: pass device (id or name); %s", errNoDevice, names(list))
+		return devices.Device{}, fmt.Errorf("%w: pass device (id or name); %s", ErrNoDevice, names(list))
 	}
 	for _, d := range list {
 		if d.ID == ref {
@@ -331,7 +339,7 @@ func (s *Server) pick(ctx context.Context, ref string) (devices.Device, error) {
 			return d, nil
 		}
 	}
-	return devices.Device{}, fmt.Errorf("%w %q; %s", errNoDevice, ref, names(list))
+	return devices.Device{}, fmt.Errorf("%w %q; %s", ErrNoDevice, ref, names(list))
 }
 
 func names(list []devices.Device) string {

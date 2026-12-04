@@ -31,6 +31,7 @@ import (
 	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/vars"
+	"github.com/holtdroid/molo/internal/widgets"
 	"github.com/holtdroid/molo/moloid"
 )
 
@@ -60,7 +61,8 @@ type Options struct {
 	// MaxSnapshotImport caps an uploaded snapshot archive; zero is 16 GiB.
 	MaxSnapshotImport int64
 	Tasks             *tasks.Store
-	Runs              TaskRuns
+	Runs              ScriptRuns
+	Widgets           *widgets.Store
 	Logger            *slog.Logger
 	Now               func() time.Time
 }
@@ -117,6 +119,7 @@ func New(opts Options) *Server {
 	s.registerMCP(api, mux)
 	s.registerVariables(api)
 	s.registerTasks(api, mux)
+	s.registerWidgets(api, mux)
 	s.registerLogins(api)
 	s.registerUI(mux)
 	s.handler = s.withRequest(s.crossOrigin().Handler(mux))

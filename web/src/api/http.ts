@@ -244,6 +244,15 @@ export function createHttpApi(baseUrl = ""): MoloApi {
       done(await c.DELETE("/api/v1/variables/requests/{id}", { params: { path: { id: requestId } } })),
     setAgentControl: async (deviceId, action) =>
       data(await c.POST("/api/v1/devices/{id}/agent-control", { ...id(deviceId), body: { action } })),
+    widgets: async (kind) => data(await c.GET("/api/v1/widgets", { params: { query: kind ? { kind } : {} } })) ?? [],
+    deleteWidget: async (kind, widgetId) =>
+      done(await c.DELETE("/api/v1/widgets/{kind}/{id}", { params: { path: { kind, id: widgetId } } })),
+    runWidget: async (kind, widgetId, input) =>
+      data(await c.POST("/api/v1/widgets/{kind}/{id}/run", { params: { path: { kind, id: widgetId } }, body: input })),
+    prompts: async () => data(await c.GET("/api/v1/prompts")) ?? [],
+    answerPrompt: async (promptId, answer) =>
+      done(await c.POST("/api/v1/prompts/{id}", { ...id(promptId), body: answer })),
+    appIconUrl: (pkg) => `${baseUrl}/api/v1/icons/app/${encodeURIComponent(pkg)}`,
     watchActivity: (deviceId, onEvent, onOpen) =>
       watchEvents(`${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/activity`, onEvent, onOpen),
 

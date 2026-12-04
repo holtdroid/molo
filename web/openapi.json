@@ -406,6 +406,21 @@
         ],
         "type": "object"
       },
+      "CodeAsset": {
+        "additionalProperties": false,
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "svg": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "Comparison": {
         "additionalProperties": false,
         "properties": {
@@ -1518,6 +1533,112 @@
         ],
         "type": "object"
       },
+      "Prompt": {
+        "additionalProperties": false,
+        "properties": {
+          "askedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "input": {
+            "description": "input: what the owner types; code is decoded from a picture by the server or pasted as text",
+            "enum": [
+              "code",
+              "text",
+              "number"
+            ],
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "choose",
+              "confirm",
+              "input"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "the script's name",
+            "type": "string"
+          },
+          "options": {
+            "description": "choose: what the owner picks from",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "question": {
+            "type": "string"
+          },
+          "run": {
+            "type": "string"
+          },
+          "script": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "run",
+          "script",
+          "name",
+          "device",
+          "kind",
+          "question",
+          "askedAt",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "PromptAnswer": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/PromptAnswer.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "cancel": {
+            "description": "decline to answer: the script's call rejects",
+            "type": "boolean"
+          },
+          "choice": {
+            "description": "choose: the index of the picked option",
+            "format": "int64",
+            "type": "integer"
+          },
+          "confirmed": {
+            "description": "confirm: yes or no",
+            "type": "boolean"
+          },
+          "image": {
+            "contentEncoding": "base64",
+            "description": "input kind code: a PNG or JPEG picture of the code, decoded by the server instead of value",
+            "type": "string"
+          },
+          "value": {
+            "description": "input: the value",
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PutLoginInput": {
         "additionalProperties": false,
         "properties": {
@@ -1820,6 +1941,15 @@
       "Run": {
         "additionalProperties": false,
         "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/Run.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
           "device": {
             "type": "string"
           },
@@ -1875,6 +2005,44 @@
           "startedBy",
           "status",
           "startedAt"
+        ],
+        "type": "object"
+      },
+      "RunCardInput": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/RunCardInput.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "action": {
+            "description": "index of the wallet card's action, or of the widget's button in document order (rows included); -1 runs refresh.run",
+            "format": "int64",
+            "minimum": -1,
+            "type": "integer"
+          },
+          "device": {
+            "description": "device id or name; may be omitted when there is one device",
+            "type": "string"
+          },
+          "image": {
+            "contentEncoding": "base64",
+            "description": "input kind code: a PNG or JPEG picture of the code, decoded by the server instead of input",
+            "type": "string"
+          },
+          "input": {
+            "description": "the value an action with input asks for; passed to the script as params.input",
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
         ],
         "type": "object"
       },
@@ -2845,6 +3013,82 @@
           "name",
           "kind",
           "updatedAt"
+        ],
+        "type": "object"
+      },
+      "WidgetView": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/WidgetView.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "apps": {
+            "description": "packages whose icons GET /api/v1/icons/app/{package} serves",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "codes": {
+            "additionalProperties": {
+              "$ref": "#/components/schemas/CodeAsset"
+            },
+            "description": "codes drawn from the definition and data, keyed blocks.\u003ci\u003e, blocks.\u003ci\u003e.\u003cj\u003e (inside a row) or code (a wallet card)",
+            "type": "object"
+          },
+          "data": {
+            "additionalProperties": {},
+            "description": "what scripts wrote with widget.set or wallet.update",
+            "type": "object"
+          },
+          "icons": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "svg:\u003cname\u003e icons, sanitized SVG with currentColor and var(--accent|--ink|--muted) left for the panel",
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "widget",
+              "wallet"
+            ],
+            "type": "string"
+          },
+          "spec": {
+            "description": "the definition: docs/agent-platform.md §6.1 and §6.4"
+          },
+          "title": {
+            "description": "the widget's title or the card's program",
+            "type": "string"
+          },
+          "updatedAt": {
+            "description": "when the data last changed",
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "codes",
+          "icons",
+          "apps",
+          "kind",
+          "id",
+          "title",
+          "spec",
+          "data"
         ],
         "type": "object"
       }
@@ -5306,6 +5550,94 @@
         ]
       }
     },
+    "/api/v1/prompts": {
+      "get": {
+        "operationId": "listPrompts",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/Prompt"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Questions running scripts ask the owner (owner.choose, owner.confirm, owner.input)",
+        "tags": [
+          "widgets"
+        ]
+      }
+    },
+    "/api/v1/prompts/{id}": {
+      "post": {
+        "operationId": "answerPrompt",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PromptAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Answer or decline a script's question",
+        "tags": [
+          "widgets"
+        ]
+      }
+    },
     "/api/v1/reminders": {
       "get": {
         "operationId": "getReminders",
@@ -6267,6 +6599,237 @@
         "summary": "Create or replace a variable; a secret, or replacing a secret or login, needs a recent sign-in",
         "tags": [
           "variables"
+        ]
+      }
+    },
+    "/api/v1/widgets": {
+      "get": {
+        "operationId": "listWidgets",
+        "parameters": [
+          {
+            "description": "empty: both",
+            "explode": false,
+            "in": "query",
+            "name": "kind",
+            "schema": {
+              "description": "empty: both",
+              "enum": [
+                "widget",
+                "wallet"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/WidgetView"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Widgets and wallet cards agents saved, with their data",
+        "tags": [
+          "widgets"
+        ]
+      }
+    },
+    "/api/v1/widgets/{kind}/{id}": {
+      "delete": {
+        "operationId": "deleteWidget",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "widget",
+                "wallet"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Delete a widget or wallet card and its data (a commit in studio.git)",
+        "tags": [
+          "widgets"
+        ]
+      },
+      "get": {
+        "operationId": "getWidget",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "widget",
+                "wallet"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WidgetView"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "A widget or wallet card with its data",
+        "tags": [
+          "widgets"
+        ]
+      }
+    },
+    "/api/v1/widgets/{kind}/{id}/run": {
+      "post": {
+        "description": "The run waits in the device's queue like any other (docs/agent-platform.md §7) and is started by the owner.",
+        "operationId": "runWidgetAction",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "widget",
+                "wallet"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RunCardInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Run"
+                }
+              }
+            },
+            "description": "Created"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Start the script behind a wallet action, a widget button or refresh",
+        "tags": [
+          "widgets"
         ]
       }
     }

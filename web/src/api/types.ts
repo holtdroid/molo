@@ -193,3 +193,9 @@ export type {
   PublicKeyCredentialRequestOptionsJSON,
   RegistrationResponseJSON,
 }
+export type WidgetView = Schemas["WidgetView"]
+export type WidgetKind = WidgetView["kind"]
+export type CodeAsset = Schemas["CodeAsset"]
+export type OwnerPrompt = Schemas["Prompt"]
+export type PromptAnswer = Omit<Schemas["PromptAnswer"], "$schema">
+export type RunCardInput = Omit<Schemas["RunCardInput"], "$schema">
