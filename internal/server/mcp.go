@@ -12,6 +12,7 @@ import (
 
 	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/tokens"
 )
@@ -31,11 +32,47 @@ type RevokedTokens struct {
 }
 
 type AgentControlInput struct {
-	Action string `json:"action" enum:"pause,resume,stop"`
+	Action string `json:"action" enum:"pause,resume,stop,takeover,release" doc:"pause: the queue starts nothing new and the current executor pauses at its next call; resume lifts a pause or a stop; stop ends the current executor and empties the queue; takeover gives the device to the owner with no timer; release hands it back to the queue"`
 }
 
 type AgentControl struct {
-	State activity.Control `json:"state" enum:"running,paused,stopped"`
+	State string            `json:"state" enum:"running,paused,stopped"`
+	Lease lease.DeviceLease `json:"lease"`
+}
+
+func agentControl(st lease.DeviceLease) AgentControl {
+	state := "running"
+	switch {
+	case st.Stopped:
+		state = "stopped"
+	case st.Paused:
+		state = "paused"
+	}
+	return AgentControl{State: state, Lease: st}
+}
+
+func leaseEvents(act *activity.Hub) func(lease.Change) {
+	return func(c lease.Change) {
+		actor := activity.Actor{Kind: activity.ActorServer, Name: "server"}
+		switch c.By.Kind {
+		case lease.KindOwner:
+			actor = activity.Actor{Kind: activity.ActorOwner, Name: "owner"}
+		case lease.KindMCP:
+			actor = activity.Actor{Kind: activity.ActorAgent, Name: c.By.Name, Token: c.By.Token}
+		case lease.KindRun:
+			actor = activity.Actor{Kind: activity.ActorScript, Name: c.By.Name, Token: c.By.Token}
+		}
+		status := activity.StatusOK
+		switch c.What {
+		case "paused", "preempted":
+			status = activity.StatusPaused
+		case "stopped":
+			status = activity.StatusStopped
+		case "skipped":
+			status = activity.StatusFailed
+		}
+		act.Publish(activity.Event{Device: c.Device, Actor: actor, Type: activity.TypeLease, Action: c.What, Status: status})
+	}
 }
 
 type activityInput struct {
@@ -133,12 +170,12 @@ func (s *Server) registerMCP(api huma.API, mux *http.ServeMux) {
 			if err := s.ownDevice(ctx, in.ID); err != nil {
 				return nil, err
 			}
-			return &struct{ Body AgentControl }{AgentControl{s.opts.Activity.Control(in.ID)}}, nil
+			return &struct{ Body AgentControl }{agentControl(s.opts.Leases.State(in.ID))}, nil
 		})
 
 	huma.Register(api, huma.Operation{
 		OperationID: "setAgentControl", Method: http.MethodPost, Path: "/api/v1/devices/{id}/agent-control", Tags: tags, Security: signedIn,
-		Summary: "Pause, resume or stop MCP agents on a device",
+		Summary: "Pause, resume or stop the device's queue of agents and scripts, take the device over or release it",
 	},
 		func(ctx context.Context, in *struct {
 			ID   string `path:"id"`
@@ -148,16 +185,17 @@ func (s *Server) registerMCP(api huma.API, mux *http.ServeMux) {
 			if err := s.ownDevice(ctx, in.ID); err != nil {
 				return nil, err
 			}
-			state := map[string]activity.Control{"pause": activity.Paused, "resume": activity.Running, "stop": activity.Stopped}[in.Body.Action]
-			s.opts.Activity.SetControl(in.ID, state, activity.Actor{Kind: activity.ActorOwner, Name: "owner"})
-			s.opts.Logger.Info("agent.control", "device", in.ID, "state", state)
-			return &struct{ Body AgentControl }{AgentControl{state}}, nil
+			l := s.opts.Leases
+			op := map[string]func(string) lease.DeviceLease{"pause": l.Pause, "resume": l.Resume, "stop": l.Stop, "takeover": l.Takeover, "release": l.Release}[in.Body.Action]
+			st := op(in.ID)
+			s.opts.Logger.Info("agent.control", "device", in.ID, "action", in.Body.Action)
+			return &struct{ Body AgentControl }{agentControl(st)}, nil
 		})
 
 	sse.Register(api, huma.Operation{
 		OperationID: "deviceActivity", Method: http.MethodGet, Path: "/api/v1/devices/{id}/activity", Tags: tags, Security: signedIn,
 		Summary:     "Live MCP activity on a device",
-		Description: "Kept in memory: recent events are replayed on connect, a restart loses them.",
+		Description: "Kept in memory: recent events are replayed on connect, a restart loses them. Lease changes arrive as type lease with action acquired, released, expired, queued, left, skipped, preempted, paused, resumed, stopped, takeover or released_by_owner.",
 		Middlewares: huma.Middlewares{s.requireOwnDevice(api)},
 	}, map[string]any{"activity": activity.Event{}}, func(ctx context.Context, in *activityInput, send sse.Sender) {
 		since := in.Since

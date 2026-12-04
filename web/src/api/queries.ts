@@ -1,6 +1,6 @@
 import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useEffect, useState } from "react"
-import { appendEvent, controlOf } from "@/lib/activity"
+import { appendEvent, leaseChanged } from "@/lib/activity"
 import { api } from "./index"
 import type {
   DevicePatch,
@@ -160,8 +160,7 @@ export function useDeviceActivity(id: string): ActivityEvent[] {
         id,
         (e) => {
           setEvents((list) => appendEvent(list, e))
-          const control = controlOf(e)
-          if (control) qc.setQueryData(keys.agentControl(id), control)
+          if (leaseChanged(e)) void qc.invalidateQueries({ queryKey: keys.agentControl(id) })
         },
         () => void qc.invalidateQueries({ queryKey: keys.agentControl(id) }),
       ),

@@ -37,7 +37,7 @@ func TestRing(t *testing.T) {
 	}
 }
 
-func TestSubscribeAndControl(t *testing.T) {
+func TestSubscribe(t *testing.T) {
 	h := activity.New(0, nil)
 	h.Publish(activity.Event{Device: "a", Type: activity.TypeCall, Status: activity.StatusRunning})
 	past, ch, cancel := h.Subscribe("a", 0)
@@ -46,30 +46,14 @@ func TestSubscribeAndControl(t *testing.T) {
 		t.Fatalf("past = %+v", past)
 	}
 	owner := activity.Actor{Kind: activity.ActorOwner, Name: "owner"}
-	tests := []struct {
-		set    activity.Control
-		status activity.Status
-	}{
-		{activity.Paused, activity.StatusPaused},
-		{activity.Stopped, activity.StatusStopped},
-		{activity.Running, activity.StatusRunning},
-	}
-	for _, tt := range tests {
-		h.SetControl("a", tt.set, owner)
-		if got := h.Control("a"); got != tt.set {
-			t.Fatalf("control = %s, want %s", got, tt.set)
+	h.Publish(activity.Event{Device: "a", Actor: owner, Type: activity.TypeLease, Action: "paused", Status: activity.StatusPaused})
+	select {
+	case e := <-ch:
+		if e.Type != activity.TypeLease || e.Action != "paused" || e.Actor != owner {
+			t.Fatalf("event = %+v", e)
 		}
-		select {
-		case e := <-ch:
-			if e.Type != activity.TypeControl || e.Status != tt.status || e.Actor != owner {
-				t.Fatalf("event = %+v", e)
-			}
-		case <-time.After(time.Second):
-			t.Fatal("no event")
-		}
-	}
-	if h.Control("b") != activity.Running {
-		t.Fatal("devices start running")
+	case <-time.After(time.Second):
+		t.Fatal("no event")
 	}
 }
 
@@ -111,20 +95,18 @@ func TestIDsSurviveRestart(t *testing.T) {
 func TestForget(t *testing.T) {
 	h := activity.New(0, nil)
 	h.Publish(activity.Event{Device: "a", Type: activity.TypeCall})
-	h.SetControl("a", activity.Stopped, activity.Actor{Kind: activity.ActorOwner})
 	h.Publish(activity.Event{Device: "b", Type: activity.TypeCall})
 	h.Forget("a")
 	tests := []struct {
-		device  string
-		events  int
-		control activity.Control
+		device string
+		events int
 	}{
-		{"a", 0, activity.Running},
-		{"b", 1, activity.Running},
+		{"a", 0},
+		{"b", 1},
 	}
 	for _, tt := range tests {
-		if n := len(h.Since(tt.device, 0)); n != tt.events || h.Control(tt.device) != tt.control {
-			t.Fatalf("%s: %d events, control %s", tt.device, n, h.Control(tt.device))
+		if n := len(h.Since(tt.device, 0)); n != tt.events {
+			t.Fatalf("%s: %d events", tt.device, n)
 		}
 	}
 }

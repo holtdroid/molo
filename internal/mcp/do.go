@@ -19,6 +19,7 @@ import (
 	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/apps"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/lease"
 )
 
 const (
@@ -27,6 +28,8 @@ const (
 	resolveTimeout = 5 * time.Second
 	waitTimeout    = 10 * time.Second
 	maxWait        = 10 * time.Second
+	defaultQueue   = 10 * time.Second
+	maxQueue       = 30 * time.Second
 	defaultHold    = 700
 	defaultSwipeMS = 300
 )
@@ -323,20 +326,43 @@ type run struct {
 	task     string
 	tree     *contract.UIHierarchy
 	deadline time.Time
+	gate     func() error
 }
 
-type halt struct{ status, hint string }
+type halt struct {
+	status, hint string
+	err          *lease.Error
+}
 
 func (h *halt) Error() string { return h.status }
 
-func (r *run) halted() *halt {
-	switch r.s.opts.Activity.Control(r.dev.ID) {
-	case activity.Paused:
-		return &halt{"paused_by_owner", "the owner paused agents on this device; wait for them to resume, check molo_look activity"}
-	case activity.Stopped:
-		return &halt{"stopped_by_owner", "the owner stopped agents on this device; do not continue without a new instruction from the user"}
+func (h *halt) fill(out map[string]any) {
+	out["status"], out["hint"] = h.status, h.hint
+	if h.err == nil {
+		return
 	}
-	return nil
+	if h.err.Holder != nil {
+		out["holder"] = map[string]any{"kind": h.err.Holder.Kind, "name": h.err.Holder.Name}
+	}
+	if h.err.Code == lease.CodeBusy {
+		out["position"] = h.err.Position
+		out["retryAfterMs"] = h.err.RetryAfter.Milliseconds()
+	}
+}
+
+func haltOf(err error) *halt {
+	var e *lease.Error
+	if !errors.As(err, &e) {
+		return nil
+	}
+	return &halt{status: e.Code, hint: e.Hint(), err: e}
+}
+
+func (r *run) halted() *halt {
+	if r.gate == nil {
+		return nil
+	}
+	return haltOf(r.gate())
 }
 
 func (r *run) haltErr() error {
@@ -626,14 +652,31 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 		}
 		return s.jsonResult(status != activity.StatusOK, out, extra), err
 	}
-	if h := r.halted(); h != nil {
-		out["status"], out["hint"] = h.status, h.hint
-		return finish(statusOf(h), h.status, "")
+	if held := lease.From(parent); held != nil {
+		r.gate = held.Held
+	} else {
+		wait := defaultQueue
+		if in.WaitMS > 0 {
+			wait = min(time.Duration(in.WaitMS)*time.Millisecond, maxQueue)
+		}
+		l, err := s.opts.Leases.Acquire(ctx, d.ID, lease.Request{
+			Kind: lease.KindMCP, ID: c.token.ID, Name: c.name, Token: c.token.ID, Priority: lease.PriorityMCP, Wait: min(wait, s.opts.Budget/2), Sticky: lease.Sticky,
+		})
+		if h := haltOf(err); h != nil {
+			h.fill(out)
+			return finish(statusOf(h), h.status, "")
+		}
+		if err != nil {
+			out["error"] = err.Error()
+			return finish(activity.StatusFailed, err.Error(), "")
+		}
+		defer l.Release()
+		r.gate = l.Check
 	}
 	a, err := s.agent(ctx, d, earliest(stepsEnd, start.Add(s.opts.WakeTimeout)), r.haltErr)
 	var h *halt
 	if errors.As(err, &h) {
-		out["status"], out["hint"] = h.status, h.hint
+		h.fill(out)
 		return finish(statusOf(h), h.status, "")
 	}
 	if errors.Is(err, errWaking) {
@@ -698,7 +741,7 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 	}
 	switch {
 	case errors.As(failure, &h):
-		out["status"], out["hint"] = h.status, h.hint
+		h.fill(out)
 	case failure != nil:
 		out["error"] = failure.Error()
 		if errors.Is(failure, context.DeadlineExceeded) {
@@ -733,8 +776,11 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 }
 
 func statusOf(h *halt) activity.Status {
-	if h.status == "stopped_by_owner" {
+	switch h.status {
+	case lease.CodeStopped:
 		return activity.StatusStopped
+	case lease.CodeBusy:
+		return activity.StatusFailed
 	}
 	return activity.StatusPaused
 }

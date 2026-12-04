@@ -12,6 +12,7 @@ import (
 
 	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/lease"
 )
 
 func TestTapPauseHonoursCancellation(t *testing.T) {
@@ -30,7 +31,11 @@ func TestTapPauseHonoursCancellation(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			hub := activity.New(0, nil)
+			srv := New(Options{Activity: activity.New(0, nil)})
+			held, err := srv.opts.Leases.Acquire(ctx, "d1", lease.Request{Kind: lease.KindMCP, ID: "t1", Priority: lease.PriorityMCP})
+			if err != nil {
+				t.Fatal(err)
+			}
 			var mu sync.Mutex
 			taps := 0
 			agent := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -41,14 +46,14 @@ func TestTapPauseHonoursCancellation(t *testing.T) {
 					cancel()
 				}
 				if tt.pause {
-					hub.SetControl("d1", activity.Paused, activity.Actor{Kind: activity.ActorOwner})
+					srv.opts.Leases.Pause("d1")
 				}
 				w.Header().Set("Content-Type", "application/json")
 				_, _ = w.Write([]byte(`{}`))
 			}))
 			defer agent.Close()
-			r := &run{s: New(Options{Activity: hub}), dev: devices.Device{ID: "d1"}, a: contract.NewAgentClient(agent.URL, nil)}
-			err := r.exec(ctx, step{verb: "tap", target: target{point: &[2]int{10, 20}}, count: 3}, &activity.Step{})
+			r := &run{s: srv, dev: devices.Device{ID: "d1"}, a: contract.NewAgentClient(agent.URL, nil), gate: held.Check}
+			err = r.exec(ctx, step{verb: "tap", target: target{point: &[2]int{10, 20}}, count: 3}, &activity.Step{})
 			if tt.err == "" && err != nil || tt.err != "" && (err == nil || !strings.Contains(err.Error(), tt.err)) {
 				t.Fatalf("err = %v, want %q", err, tt.err)
 			}

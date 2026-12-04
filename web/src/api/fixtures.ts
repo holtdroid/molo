@@ -4,7 +4,7 @@ import type {
   Achievement,
   AchievementsView,
   ActivityEvent,
-  AgentControlState,
+  AgentControl,
   AgentNote,
   AuthStatus,
   Device,
@@ -704,7 +704,27 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     { name: "GM_PHONE", kind: "secret", script: "gm-login", updatedAt: "2026-12-01T18:20:00Z" },
   ]
   let tokensReview: string | null = scenario === "tokens-review" ? new Date().toISOString() : null
-  const control = new Map<string, AgentControlState>()
+  const control = new Map<string, AgentControl>()
+  const controlOf = (id: string): AgentControl =>
+    control.get(id) ?? {
+      state: "running",
+      lease: {
+        holder: { kind: "mcp", id: "t1", name: "Claude via MCP", priority: 50 },
+        active: true,
+        since: new Date().toISOString(),
+        queue: [
+          {
+            kind: "run",
+            id: "r_promos",
+            name: "Greenleaf: activate promos · owner",
+            priority: 40,
+            since: new Date().toISOString(),
+          },
+        ],
+        paused: false,
+        stopped: false,
+      },
+    }
   const apps = new Map<string, DeviceApp[]>()
   const appsOf = (id: string) => {
     if (!apps.has(id)) apps.set(id, structuredClone(fixtureApps))
@@ -1020,13 +1040,28 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     },
     async agentControl(id) {
       await delay(40)
-      return control.get(id) ?? "running"
+      return controlOf(id)
     },
     async setAgentControl(id, action) {
       await delay(40)
-      const state = action === "pause" ? "paused" : action === "stop" ? "stopped" : "running"
-      control.set(id, state)
-      return state
+      const cur = structuredClone(controlOf(id))
+      const lease = cur.lease
+      if (action === "pause") lease.paused = true
+      if (action === "resume") lease.paused = lease.stopped = false
+      if (action === "stop") {
+        lease.stopped = true
+        lease.queue = []
+        if (lease.holder?.kind !== "owner") lease.holder = undefined
+      }
+      if (action === "takeover") {
+        lease.holder = { kind: "owner", id: "owner", name: "owner", priority: 100 }
+        lease.active = true
+        lease.expiresAt = undefined
+      }
+      if (action === "release" && lease.holder?.kind === "owner") lease.holder = undefined
+      cur.state = lease.stopped ? "stopped" : lease.paused ? "paused" : "running"
+      control.set(id, cur)
+      return cur
     },
     watchActivity(id, onEvent) {
       const events = scenario === "reminder" ? [] : fixtureActivity(id)

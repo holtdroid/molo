@@ -20,24 +20,26 @@ import (
 	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/scripthost"
 	"github.com/holtdroid/molo/internal/studio"
 )
 
 const (
-	maxLines    = 500
-	maxLine     = 1000
-	maxNote     = 200
-	maxError    = 4000
-	maxParams   = 16 << 10
-	retention   = 30 * 24 * time.Hour
-	StatusRun   = "running"
-	StatusOK    = "ok"
-	StatusError = "failed"
+	maxLines      = 500
+	maxLine       = 1000
+	maxNote       = 200
+	maxError      = 4000
+	maxParams     = 16 << 10
+	retention     = 30 * 24 * time.Hour
+	StatusQueued  = "queued"
+	StatusRun     = "running"
+	StatusOK      = "ok"
+	StatusError   = "failed"
+	StatusSkipped = "skipped"
 )
 
 var (
-	ErrBusy     = errors.New("runs: a script is already running on this device")
 	ErrNotFound = errors.New("runs: no such run")
 	ErrInvalid  = errors.New("runs: invalid")
 )
@@ -58,6 +60,7 @@ type Options struct {
 	Studio   Studio
 	Device   Device
 	Activity *activity.Hub
+	Leases   *lease.Manager
 	Command  func(ctx context.Context) *exec.Cmd
 	Now      func() time.Time
 	Logger   *slog.Logger
@@ -77,7 +80,7 @@ type Run struct {
 	Rev        string          `json:"rev"`
 	Device     string          `json:"device"`
 	StartedBy  string          `json:"startedBy"`
-	Status     string          `json:"status" enum:"running,ok,failed"`
+	Status     string          `json:"status" enum:"queued,running,ok,failed,skipped"`
 	Reason     string          `json:"reason,omitempty"`
 	Error      string          `json:"error,omitempty"`
 	Result     json.RawMessage `json:"result,omitempty"`
@@ -93,7 +96,6 @@ type Runner struct {
 	wg     sync.WaitGroup
 	mu     sync.Mutex
 	live   map[string]*live
-	busy   map[string]string
 }
 
 type live struct {
@@ -110,6 +112,9 @@ func New(ctx context.Context, opts Options) (*Runner, error) {
 	if opts.Logger == nil {
 		opts.Logger = slog.Default()
 	}
+	if opts.Leases == nil {
+		opts.Leases = lease.New(lease.Options{Now: opts.Now, Logger: opts.Logger})
+	}
 	now := opts.Now().UTC()
 	if n, err := opts.DB.AbandonScriptRuns(ctx, &now); err != nil {
 		return nil, err
@@ -117,7 +122,7 @@ func New(ctx context.Context, opts Options) (*Runner, error) {
 		opts.Logger.Warn("script runs ended by the restart", "runs", n)
 	}
 	root, cancel := context.WithCancel(context.Background())
-	return &Runner{opts: opts, root: root, cancel: cancel, live: map[string]*live{}, busy: map[string]string{}}, nil
+	return &Runner{opts: opts, root: root, cancel: cancel, live: map[string]*live{}}, nil
 }
 
 // Close cancels every run and waits for them to stop.
@@ -135,6 +140,10 @@ type StartInput struct {
 	Device string
 	Caps   []string
 	By     string
+	// Token is the MCP token that started the run; its agent's lingering
+	// lease lets the run in.
+	Token    string
+	Priority int
 }
 
 // Start begins a run of the script on one device and returns at once.
@@ -157,43 +166,111 @@ func (r *Runner) Start(ctx context.Context, in StartInput) (Run, error) {
 	if err != nil {
 		return Run{}, err
 	}
+	if r.opts.Leases.State(dev.ID).Stopped {
+		return Run{}, &lease.Error{Code: lease.CodeStopped}
+	}
 	idb := make([]byte, 6)
 	_, _ = rand.Read(idb)
 	run := Run{
 		ID: "r_" + hex.EncodeToString(idb), Slug: sc.Slug, Rev: sc.Rev, Device: dev.ID, StartedBy: cmp.Or(in.By, "owner"),
-		Status: StatusRun, StartedAt: r.opts.Now().UTC(),
+		Status: StatusQueued, StartedAt: r.opts.Now().UTC(),
+	}
+	timeout := scripthost.DefaultTimeout
+	if sc.Meta.Timeout > 0 {
+		timeout = time.Duration(sc.Meta.Timeout) * time.Second
+	}
+	req := lease.Request{
+		Kind: lease.KindRun, ID: run.ID, Name: sc.Meta.Name + " · " + run.StartedBy, Token: in.Token, Priority: cmp.Or(in.Priority, lease.PriorityRun), TTL: timeout + time.Minute,
+	}
+	held, err := r.opts.Leases.Acquire(ctx, dev.ID, req)
+	if lease.IsCode(err, lease.CodeStopped) {
+		return Run{}, err
+	}
+	if held != nil {
+		run.Status = StatusRun
 	}
 	r.mu.Lock()
-	if other, ok := r.busy[dev.ID]; ok {
-		r.mu.Unlock()
-		return Run{}, fmt.Errorf("%w (%s)", ErrBusy, other)
-	}
 	if r.root.Err() != nil {
 		r.mu.Unlock()
+		if held != nil {
+			held.Release()
+		}
 		return Run{}, errors.New("runs: the server is stopping")
 	}
-	r.busy[dev.ID] = run.ID
 	l := &live{run: run, done: make(chan struct{})}
 	r.live[run.ID] = l
 	r.wg.Add(1)
 	r.mu.Unlock()
 	if err := r.opts.DB.CreateScriptRun(ctx, db.CreateScriptRunParams{
-		ID: run.ID, Slug: run.Slug, Rev: run.Rev, DeviceID: run.Device, StartedBy: run.StartedBy, StartedAt: run.StartedAt,
+		ID: run.ID, Slug: run.Slug, Rev: run.Rev, DeviceID: run.Device, StartedBy: run.StartedBy, Status: run.Status, StartedAt: run.StartedAt,
 	}); err != nil {
+		if held != nil {
+			held.Release()
+		}
 		r.release(run)
 		r.wg.Done()
 		return Run{}, err
 	}
 	caps := needs(sc.Meta.Needs, in.Caps)
-	timeout := scripthost.DefaultTimeout
-	if sc.Meta.Timeout > 0 {
-		timeout = time.Duration(sc.Meta.Timeout) * time.Second
+	maxWait := lease.DefaultMaxWait
+	if sc.Meta.MaxWait > 0 {
+		maxWait = time.Duration(sc.Meta.MaxWait) * time.Second
 	}
 	go func() {
 		defer r.wg.Done()
-		r.execute(l, bundle, in.Params, caps, sc.Meta.Name, timeout)
+		if held == nil {
+			req.Wait = maxWait
+			if held = r.wait(l, req); held == nil {
+				return
+			}
+		}
+		defer held.Release()
+		r.execute(l, held, bundle, in.Params, caps, sc.Meta.Name, timeout)
 	}()
 	return run, nil
+}
+
+// wait keeps a queued run in the device's queue until it gets the device,
+// or ends it as skipped.
+func (r *Runner) wait(l *live, req lease.Request) *lease.Lease {
+	run := l.snapshot()
+	actor := activity.Actor{Kind: activity.ActorScript, Name: run.Slug + " · " + run.StartedBy}
+	held, err := r.opts.Leases.Acquire(r.root, run.Device, req)
+	if err == nil {
+		l.mu.Lock()
+		l.run.Status = StatusRun
+		l.mu.Unlock()
+		if err := r.opts.DB.StartScriptRun(context.WithoutCancel(r.root), run.ID); err != nil {
+			r.opts.Logger.Error("script run not saved", "run", run.ID, "err", err)
+		}
+		return held
+	}
+	status, reason, text := StatusSkipped, "device busy", "skipped: device busy after waiting "+req.Wait.String()
+	switch {
+	case lease.IsCode(err, lease.CodeStopped):
+		status, reason, text = StatusError, lease.CodeStopped, "the owner stopped scripts on this device"
+	case r.root.Err() != nil:
+		status, reason, text = StatusError, scripthost.ReasonCanceled, "the server stopped while the run waited for the device"
+	}
+	r.finish(l, actor, run.Slug, status, reason, text)
+	return nil
+}
+
+func (r *Runner) finish(l *live, actor activity.Actor, name, status, reason, text string) {
+	finished := r.opts.Now().UTC()
+	l.mu.Lock()
+	l.run.Status, l.run.Reason, l.run.Error, l.run.FinishedAt = status, reason, text, &finished
+	run := l.run
+	l.mu.Unlock()
+	if err := r.opts.DB.FinishScriptRun(context.WithoutCancel(r.root), db.FinishScriptRunParams{
+		Status: run.Status, Reason: run.Reason, Error: run.Error, Log: "[]", FinishedAt: &finished, ID: run.ID,
+	}); err != nil {
+		r.opts.Logger.Error("script run not saved", "run", run.ID, "err", err)
+	}
+	r.publish(activity.Event{Device: run.Device, Actor: actor, Type: activity.TypeCall, Tool: "script", Action: run.Slug, Task: name, Status: activity.StatusFailed, Error: text})
+	r.opts.Logger.Info("script.run", "run", run.ID, "slug", run.Slug, "device", run.Device, "status", run.Status, "reason", run.Reason)
+	r.release(run)
+	close(l.done)
 }
 
 func needs(declared, granted []string) []string {
@@ -209,17 +286,14 @@ func needs(declared, granted []string) []string {
 func (r *Runner) release(run Run) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if r.busy[run.Device] == run.ID {
-		delete(r.busy, run.Device)
-	}
 	delete(r.live, run.ID)
 }
 
-func (r *Runner) execute(l *live, bundle string, params json.RawMessage, caps []string, name string, timeout time.Duration) {
-	run := l.run
+func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.RawMessage, caps []string, name string, timeout time.Duration) {
+	run := l.snapshot()
 	actor := activity.Actor{Kind: activity.ActorScript, Name: run.Slug + " · " + run.StartedBy}
 	r.publish(activity.Event{Device: run.Device, Actor: actor, Type: activity.TypeCall, Tool: "script", Action: run.Slug, Task: name, Status: activity.StatusRunning})
-	b := &backend{r: r, l: l, actor: actor, caps: caps, whys: map[float64]string{}}
+	b := &backend{r: r, l: l, lease: held, actor: actor, caps: caps, whys: map[float64]string{}}
 	res := scripthost.Run(r.root, scripthost.Options{
 		Command: r.opts.Command, Bundle: bundle, Params: params, Timeout: timeout, MaxCalls: r.opts.MaxCalls, Backend: b,
 	})
@@ -347,6 +421,8 @@ func fromRow(row db.ScriptRun) Run {
 type backend struct {
 	r     *Runner
 	l     *live
+	lease *lease.Lease
+	depth int
 	actor activity.Actor
 	caps  []string
 	mu    sync.Mutex
@@ -364,9 +440,19 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		b.l.line(now, "log", p.Text, "")
 		return nil, nil
 	case "step.begin":
-		var p struct{ Why string }
+		var p struct {
+			Why    string
+			Atomic bool
+		}
 		_ = json.Unmarshal(raw, &p)
+		if err := b.gate(ctx); err != nil {
+			return nil, err
+		}
+		if p.Atomic {
+			b.lease.Atomic(true)
+		}
 		b.mu.Lock()
+		b.depth++
 		b.steps++
 		n := b.steps
 		b.whys[float64(n)] = clip(p.Why, maxLine)
@@ -384,7 +470,9 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		p.Error = clip(p.Error, maxLine)
 		b.mu.Lock()
 		why := b.whys[p.ID]
+		b.depth = max(b.depth-1, 0)
 		b.mu.Unlock()
+		b.lease.Atomic(false)
 		text := why
 		status := activity.StatusOK
 		switch p.Status {
@@ -401,14 +489,53 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		if !slices.Contains(b.caps, "screen") {
 			return nil, errors.New(`device.look needs "screen" in meta.needs`)
 		}
-		return b.r.opts.Device.ScriptLook(ctx, b.actor, device, raw)
+		return b.device(ctx, func(ctx context.Context) (any, error) { return b.r.opts.Device.ScriptLook(ctx, b.actor, device, raw) })
 	case "device.do":
 		if !slices.Contains(b.caps, "input") {
 			return nil, errors.New(`device.do needs "input" in meta.needs`)
 		}
-		return b.r.opts.Device.ScriptDo(ctx, b.actor, device, raw)
+		return b.device(ctx, func(ctx context.Context) (any, error) { return b.r.opts.Device.ScriptDo(ctx, b.actor, device, raw) })
 	}
 	return nil, fmt.Errorf("unknown call %q", method)
+}
+
+// errPreempted makes step() start over from done(): its message prefix is
+// what the step binding looks for.
+var errPreempted = errors.New("preempted: another executor used the device; the step starts over from done()")
+
+// gate is the call boundary: the run gives the device up when someone with a
+// higher priority waits or the owner paused or took it, and waits for it back.
+func (b *backend) gate(ctx context.Context) error {
+	waited, err := b.lease.Yield(ctx)
+	if err != nil {
+		return err
+	}
+	b.mu.Lock()
+	inStep := b.depth > 0
+	b.mu.Unlock()
+	if waited && inStep {
+		return errPreempted
+	}
+	return nil
+}
+
+func (b *backend) device(ctx context.Context, call func(context.Context) (any, error)) (any, error) {
+	if err := b.gate(ctx); err != nil {
+		return nil, err
+	}
+	v, err := call(lease.With(ctx, b.lease))
+	if err != nil && b.lease.Held() != nil {
+		if gerr := b.gate(ctx); gerr != nil {
+			return nil, gerr
+		}
+		b.mu.Lock()
+		inStep := b.depth > 0
+		b.mu.Unlock()
+		if inStep {
+			return nil, errPreempted
+		}
+	}
+	return v, err
 }
 
 func clip(s string, n int) string {

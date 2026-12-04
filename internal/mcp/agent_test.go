@@ -12,6 +12,7 @@ import (
 
 	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/devices"
+	"github.com/holtdroid/molo/internal/lease"
 )
 
 type scripted struct {
@@ -83,13 +84,16 @@ func TestAgentWake(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f := &scripted{states: tt.states, reason: "out of memory", agent: agent.URL}
-			hub := activity.New(0, nil)
-			if tt.paused {
-				hub.SetControl("d1", activity.Paused, activity.Actor{Kind: activity.ActorOwner})
+			s := New(Options{Devices: f, Activity: activity.New(0, nil), Poll: time.Millisecond})
+			held, err := s.opts.Leases.Acquire(context.Background(), "d1", lease.Request{Kind: lease.KindMCP, ID: "t1", Priority: lease.PriorityMCP})
+			if err != nil {
+				t.Fatal(err)
 			}
-			s := New(Options{Devices: f, Activity: hub, Poll: time.Millisecond})
-			r := &run{s: s, dev: devices.Device{ID: "d1"}}
-			_, err := s.agent(context.Background(), r.dev, time.Now().Add(200*time.Millisecond), r.haltErr)
+			if tt.paused {
+				s.opts.Leases.Pause("d1")
+			}
+			r := &run{s: s, dev: devices.Device{ID: "d1"}, gate: held.Check}
+			_, err = s.agent(context.Background(), r.dev, time.Now().Add(200*time.Millisecond), r.haltErr)
 			if tt.wantErr == "" && err != nil || tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)) {
 				t.Fatalf("err = %v, want %q", err, tt.wantErr)
 			}

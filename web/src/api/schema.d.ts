@@ -264,7 +264,7 @@ export interface paths {
         };
         /**
          * Live MCP activity on a device
-         * @description Kept in memory: recent events are replayed on connect, a restart loses them.
+         * @description Kept in memory: recent events are replayed on connect, a restart loses them. Lease changes arrive as type lease with action acquired, released, expired, queued, left, skipped, preempted, paused, resumed, stopped, takeover or released_by_owner.
          */
         get: operations["deviceActivity"];
         put?: never;
@@ -284,7 +284,7 @@ export interface paths {
         };
         get: operations["getAgentControl"];
         put?: never;
-        /** Pause, resume or stop MCP agents on a device */
+        /** Pause, resume or stop the device's queue of agents and scripts, take the device over or release it */
         post: operations["setAgentControl"];
         delete?: never;
         options?: never;
@@ -834,6 +834,7 @@ export interface components {
              * @example https://example.com/api/schemas/AgentControl.json
              */
             readonly $schema?: string;
+            lease: components["schemas"]["DeviceLease"];
             /** @enum {string} */
             state: "running" | "paused" | "stopped";
         };
@@ -844,8 +845,11 @@ export interface components {
              * @example https://example.com/api/schemas/AgentControlInput.json
              */
             readonly $schema?: string;
-            /** @enum {string} */
-            action: "pause" | "resume" | "stop";
+            /**
+             * @description pause: the queue starts nothing new and the current executor pauses at its next call; resume lifts a pause or a stop; stop ends the current executor and empties the queue; takeover gives the device to the owner with no timer; release hands it back to the queue
+             * @enum {string}
+             */
+            action: "pause" | "resume" | "stop" | "takeover" | "release";
         };
         App: {
             package: string;
@@ -951,6 +955,23 @@ export interface components {
             /** @enum {string} */
             state: "stopped" | "starting" | "running" | "stopping" | "failed";
         };
+        DeviceLease: {
+            /** @description the holder is inside a call or a run; false while an agent's lease lingers between its calls */
+            active: boolean;
+            /** @description the holder is inside an atomic step and is not preempted */
+            atomic?: boolean;
+            /**
+             * Format: date-time
+             * @description when the lease lapses; absent while the owner holds it
+             */
+            expiresAt?: string;
+            holder?: components["schemas"]["Holder"];
+            paused: boolean;
+            queue: components["schemas"]["QueueEntry"][];
+            /** Format: date-time */
+            since?: string;
+            stopped: boolean;
+        };
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
             location?: string;
@@ -1016,7 +1037,7 @@ export interface components {
             task?: string;
             tool?: string;
             /** @enum {string} */
-            type: "call" | "step" | "control" | "power";
+            type: "call" | "step" | "control" | "power" | "lease";
         };
         FinishPasskeyLoginRequest: {
             /**
@@ -1051,6 +1072,17 @@ export interface components {
             env: string;
             id: string;
             phrase: string;
+        };
+        Holder: {
+            /** @description MCP token id, run id, or owner */
+            id: string;
+            /** @enum {string} */
+            kind: "owner" | "mcp" | "run";
+            name: string;
+            /** Format: int64 */
+            priority: number;
+            /** @description MCP token behind the executor */
+            token?: string;
         };
         Info: {
             /** @description what a new device runs when it names no version */
@@ -1180,6 +1212,24 @@ export interface components {
             script?: string;
             /** @description a secret needs at least 4 characters */
             value: string;
+        };
+        QueueEntry: {
+            /** @description MCP token id, run id, or owner */
+            id: string;
+            /** @enum {string} */
+            kind: "owner" | "mcp" | "run";
+            name: string;
+            /** Format: int64 */
+            priority: number;
+            /** Format: date-time */
+            since: string;
+            /** @description MCP token behind the executor */
+            token?: string;
+            /**
+             * Format: date-time
+             * @description when the caller gives up waiting
+             */
+            until?: string;
         };
         ReminderActionInputBody: {
             /**
