@@ -351,8 +351,8 @@ func TestTaskCommands(t *testing.T) {
 		env     []string
 		inStdin bool
 	}{
-		{"claude answer", claudeCLI{}, TaskRequest{Mode: ModeAnswer, Prompt: "p"}, []string{"-p", "--tools", "--strict-mcp-config"}, []string{"--mcp-config", "--bare", "--dangerously-skip-permissions", "--max-budget-usd"}, nil, true},
-		{"claude act", claudeCLI{}, act, []string{"--mcp-config", "mcp__molo__molo_look,mcp__molo__molo_do", "--max-budget-usd"}, []string{"--bare"}, []string{"ANTHROPIC_API_KEY=k"}, true},
+		{"claude answer", claudeCLI{}, TaskRequest{Mode: ModeAnswer, Prompt: "p"}, []string{"-p", "--tools", "--strict-mcp-config"}, []string{"--mcp-config", "--bare", "--dangerously-skip-permissions", "--max-budget-usd"}, []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"}, true},
+		{"claude act", claudeCLI{}, act, []string{"--mcp-config", "mcp__molo__molo_look,mcp__molo__molo_do", "--max-budget-usd"}, []string{"--bare"}, []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "ANTHROPIC_API_KEY=k"}, true},
 		{"codex act", codexCLI{}, act, []string{"read-only", `mcp_servers.molo.url="http://server:8080/mcp"`, `mcp_servers.molo.enabled_tools=["molo_look","molo_do"]`, "-"}, []string{"--dangerously-bypass-approvals-and-sandbox"}, []string{"MOLO_MCP_TOKEN=mcp-secret-9", "CODEX_API_KEY=k"}, true},
 		{"agy act", agyCLI{}, act, []string{"-p", "p", "60s"}, []string{"--dangerously-skip-permissions"}, []string{"GEMINI_API_KEY=k"}, false},
 	}

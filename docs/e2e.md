@@ -80,7 +80,7 @@ APK — `internal/e2e/testdata/moloe2e.apk` (`com.example.moloe2e`, «Molo e2e»
 5. С `MOLO_E2E_DOCKER`: `docker inspect molo-e2e-agent` — read-only rootfs, `CapDrop [ALL]`, `no-new-privileges`, лимит процессов, пользователь `10001:10001`, единственная сеть `molo-e2e-agent`, нет docker.sock; `curl https://example.com` из контейнера напрямую не проходит, через `server:3128` без пароля — 407; `docker stats` печатает память.
 6. `t.Cleanup` выключает агента; контейнера больше нет.
 
-Настоящий бэкенд: `MOLO_E2E_AGENT_BACKEND=claude` после того, как владелец сам установил CLI и вошёл в панели — тест добавляет один вопрос «pong».
+Настоящий бэкенд: `MOLO_E2E_AGENT_BACKEND=claude` после того, как владелец сам установил CLI и вошёл в панели — тест добавляет один вопрос «pong». Прогон 2026-12-04 на Claude Code с подпиской и цифры — [agent-runtime.md](agent-runtime.md) §12.
 
 ## WebView (`testMCPWeb`, часть `TestMCP`, только с `MOLO_E2E_DOCKER`)
 

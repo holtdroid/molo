@@ -53,7 +53,7 @@ func (claudeCLI) taskCmd(req TaskRequest, dir string) (cmdSpec, error) {
 		}
 		args = append(args, "--mcp-config", path, "--allowedTools", allowed)
 	}
-	var env []string
+	env := []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"}
 	if req.APIKey != "" {
 		env = append(env, "ANTHROPIC_API_KEY="+req.APIKey)
 		if req.MaxBudgetUSD > 0 {

@@ -56,7 +56,7 @@ var Egress = map[string]struct{ Hosts, Install []string }{
 	},
 	agentd.BackendAgy: {
 		Hosts:   []string{"googleapis.com", "accounts.google.com", "antigravity.google"},
-		Install: []string{"antigravity.google", "storage.googleapis.com", "dl.google.com"},
+		Install: []string{"antigravity.google", "antigravity-cli-auto-updater-974169037036.us-central1.run.app", "storage.googleapis.com", "dl.google.com"},
 	},
 	agentd.BackendFake: {},
 }
