@@ -273,6 +273,13 @@ func (s *Server) runScript(ctx context.Context, c caller, in StudioInput) (*sdk.
 	if err != nil {
 		return nil, err
 	}
+	if len(c.token.Devices) > 0 {
+		d, err := s.pickFor(ctx, c, in.Device)
+		if err != nil {
+			return nil, err
+		}
+		in.Device = d.ID
+	}
 	r, err := s.opts.Runs.Start(ctx, runs.StartInput{
 		Slug: in.Slug, Rev: in.Rev, Params: params, Device: in.Device, Caps: capStrings(c.token.Capabilities), By: c.name,
 		Token: c.token.ID, Priority: lease.PriorityRun,

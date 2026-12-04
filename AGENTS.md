@@ -39,7 +39,8 @@ internal/reminders/     support-card rules (Decide, shared cases with the web), 
 internal/devices/       devices.Client over the provider's /v1/devices (holtdroid's Device contract; the provider is the source of truth), reconcile of always-on devices, idle sleep, screen off when nobody watches, snapshots with streamed export/import, Await (wake and wait for the agent)
 internal/apps/          apps on a device: list, launch, stop, uninstall over fixed shell commands; uploads and install over the agent's ADB tunnel; launcher icons for widgets, cached in sqlite
 internal/proxy/         /d/{id}/agent/*: holtdroid agentproxy to the device's run agent with the panel's route allowlist
-internal/tokens/        MCP tokens mo_…: hashed secrets with a capability preset (assistant, viewer)
+internal/tokens/        MCP tokens mo_…: hashed secrets with a capability preset (assistant, viewer); OAuth grants with part of a preset, a device list, hourly access and rotating refresh tokens
+internal/oauth/         OAuth 2.1 authorization server for /mcp: protected resource and server metadata, dynamic client registration, code flow with PKCE and resource indicators, refresh, revoke
 internal/mcp/           /mcp: molo_help, molo_look, molo_do, molo_studio (tasks, scripts, vars, schedules, notify, widgets, wallet) over go-sdk (stateless), ui://molo MCP Apps resources, selectors, holtdroid mcpfmt and the Agent client
 internal/codes/         molo_look codes and images: QR and barcodes off a screenshot (gozxing, CPU budget), image nodes of the UI tree
 internal/activity/      per-device activity ring and SSE subscribers, in memory

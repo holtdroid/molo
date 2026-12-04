@@ -7,10 +7,10 @@ Molo exposes your devices to AI agents over the [Model Context Protocol](https:/
 | | |
 |---|---|
 | Endpoint | `https://molo.example.dev/mcp`, Streamable HTTP (stateless, JSON responses) |
-| Sign-in | a static header `Authorization: Bearer mo_…` |
+| Sign-in | a static header `Authorization: Bearer mo_…`, or OAuth for connectors added by URL (claude.ai, Claude Desktop, ChatGPT) |
 | Tools | `molo_help`, `molo_look`, `molo_do`, `molo_studio` (scripts, first part) |
 | Presets | **Assistant** (sees screens and acts) and **Viewer** (sees screens only) |
-| Scope | a token works on every device of the server |
+| Scope | a token works on every device of the server; an OAuth connector can be limited to some devices |
 
 The tools:
 
@@ -25,11 +25,10 @@ A sleeping device wakes up by itself when an agent needs its screen (up to about
 
 These are planned and do **not** work yet. Don't configure clients for them.
 
-- **OAuth sign-in** for clients that can't send a header: claude.ai and Claude Desktop connectors added by URL, ChatGPT connectors. Today these need a bridge (Claude Desktop, see [Connect a client](agent-clients.md#claude-desktop)) or don't work at all (claude.ai, ChatGPT).
 - The rest of **`molo_studio`**: tasks with notes that span several days, variables in scripts, Molo's own schedules, agent notifications in the panel.
 - **Wallet** cards and widgets that agents fill in (loyalty balances, codes).
 - Feeding a code to the device camera, app traffic for agents.
-- More presets (Automation for cloud and cron agents, Developer), token expiry, tokens limited to some devices, owner approvals for risky steps, a stdio bridge `molo mcp`.
+- More presets (Automation for cloud and cron agents, Developer), expiry and device lists for static tokens, owner approvals for risky steps, a stdio bridge `molo mcp`.
 - Installing apps from MCP: today you install builds in the web panel (device page → **Apps**), agents can only launch them.
 
 ## Create a token
@@ -40,6 +39,22 @@ These are planned and do **not** work yet. Don't configure clients for them.
 4. **Client setup** under the token shows ready configs for Claude Desktop, Cursor, VS Code, Claude Code and other clients with a `<your token>` placeholder; [Connect a client](agent-clients.md) explains each.
 
 The token list shows when each token was last used. **Revoke** cuts one off immediately, **Revoke all** cuts all of them.
+
+## Connectors with OAuth
+
+Clients that can't send a header (claude.ai and Claude Desktop connectors added by URL, ChatGPT connectors) connect with OAuth instead of a token you copy. Paste the endpoint URL into the client and it sends you to Molo:
+
+1. Molo opens in your browser. Sign in if you aren't already (passkey or password).
+2. The consent screen names the app, shows where your browser goes back to (`claude.ai`, `chatgpt.com`), and asks what the app may do:
+   - **Access**: Assistant or Viewer, and within it the individual permissions (see screens, tap and type, scripts, Wallet, notifications). Untick what the app doesn't need.
+   - **Devices**: every device, or only the ones you tick. A connector limited to one device can't see or touch the others.
+3. **Allow** sends you back to the app, which is now connected. **Deny** tells the app you declined.
+
+The connector appears in **Settings → MCP access** next to your tokens as *Connector (OAuth)*, with its devices if you limited them. **Revoke** cuts it off at its next call; the app then asks you to connect again. Behind the scenes the app gets an access token that lasts an hour and renews itself; a connector nobody uses for 30 days has to sign in again.
+
+If a warning says the app goes back to *a program on this computer*, the request came from a local client (Claude Code, an IDE). Allow it only if you just added Molo there yourself: any program on your computer could have started it.
+
+OAuth needs the address in the client to match Molo's `publicUrl` exactly (the panel's **Endpoint**), and claude.ai and ChatGPT reach your server from their cloud, so it must be public HTTPS ([Make the server reachable](#make-the-server-reachable)).
 
 If the server runs with `database.type: memory`, tokens are gone after a restart; use `sqlite` (the default of the VPS install) for agents you keep.
 
@@ -76,3 +91,4 @@ curl -s -o /dev/null -w '%{http_code}\n' -X POST https://molo.example.dev/mcp
 - Limits per token: 120 calls and steps a minute, 30 screenshots a minute.
 - Changing your password or using a recovery link does not revoke tokens; the panel asks you to review them.
 - Revoke a token the moment you suspect it leaked: **Settings → MCP access → Revoke**.
+- OAuth connectors can be narrower than tokens: give a chat app Viewer, or only the device it needs. Anyone can register an app under any name, so check the return address on the consent screen, not just the name.

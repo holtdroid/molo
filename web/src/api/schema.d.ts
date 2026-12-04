@@ -804,6 +804,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/oauth/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Check an OAuth authorization request before the owner consents */
+        get: operations["getOAuthRequest"];
+        put?: never;
+        /** Approve or decline an OAuth authorization request; approving needs a recent sign-in */
+        post: operations["decideOAuthRequest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/prompts": {
         parameters: {
             query?: never;
@@ -1398,6 +1416,16 @@ export interface components {
             setupRequired: boolean;
             signedIn: boolean;
         };
+        AuthorizeParams: {
+            client_id: string;
+            code_challenge: string;
+            code_challenge_method: string;
+            redirect_uri: string;
+            resource?: string;
+            response_type: string;
+            scope?: string;
+            state?: string;
+        };
         BeginPasskeyRegisterRequest: {
             /**
              * Format: uri
@@ -1837,6 +1865,52 @@ export interface components {
             readonly $schema?: string;
             /** @description empty: all of them */
             ids?: string[];
+        };
+        OAuthDecision: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/OAuthDecision.json
+             */
+            readonly $schema?: string;
+            approve: boolean;
+            /** @description part of the preset's capabilities */
+            capabilities?: string[];
+            /** @description device ids the connector may use; empty: every device */
+            devices?: string[];
+            /** @enum {string} */
+            preset?: "assistant" | "viewer";
+            request: components["schemas"]["AuthorizeParams"];
+        };
+        OAuthRedirect: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/OAuthRedirect.json
+             */
+            readonly $schema?: string;
+            /** @description send the browser here */
+            redirect: string;
+        };
+        OAuthRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/OAuthRequest.json
+             */
+            readonly $schema?: string;
+            /** @description the name the client registered with; anyone can register any name */
+            client: string;
+            clientId: string;
+            /** @description the redirect goes to this computer: any local program could be the client */
+            loopback: boolean;
+            presets: {
+                [key: string]: string[];
+            };
+            /** @description where the browser goes back to */
+            redirectHost: string;
+            /** @description capabilities the client asked for in scope */
+            requested: string[];
         };
         Observation: {
             /**
@@ -2431,11 +2505,20 @@ export interface components {
         };
         Token: {
             capabilities: string[];
+            /** @description the OAuth client id of a grant */
+            client?: string;
             /** Format: date-time */
             createdAt: string;
-            /** @description the secret's first and last characters */
+            /** @description device ids the token may use; empty: every device */
+            devices?: string[];
+            /** @description the secret's first and last characters; for an OAuth grant, the client */
             hint: string;
             id: string;
+            /**
+             * @description static: a secret mo_… sent as a header; oauth: a grant a connector got through OAuth, with access tokens that expire hourly
+             * @enum {string}
+             */
+            kind: "static" | "oauth";
             /** Format: date-time */
             lastUsedAt?: string;
             name: string;
@@ -4436,6 +4519,77 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Me"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getOAuthRequest: {
+        parameters: {
+            query?: {
+                response_type?: string;
+                client_id?: string;
+                redirect_uri?: string;
+                code_challenge?: string;
+                code_challenge_method?: string;
+                state?: string;
+                scope?: string;
+                resource?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthRequest"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    decideOAuthRequest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OAuthDecision"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OAuthRedirect"];
                 };
             };
             /** @description Error */

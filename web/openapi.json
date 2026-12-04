@@ -517,6 +517,43 @@
         ],
         "type": "object"
       },
+      "AuthorizeParams": {
+        "additionalProperties": false,
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "code_challenge": {
+            "type": "string"
+          },
+          "code_challenge_method": {
+            "type": "string"
+          },
+          "redirect_uri": {
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "response_type": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "response_type",
+          "client_id",
+          "redirect_uri",
+          "code_challenge",
+          "code_challenge_method"
+        ],
+        "type": "object"
+      },
       "BeginPasskeyRegisterRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1620,6 +1657,128 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "OAuthDecision": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/OAuthDecision.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "approve": {
+            "type": "boolean"
+          },
+          "capabilities": {
+            "description": "part of the preset's capabilities",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "devices": {
+            "description": "device ids the connector may use; empty: every device",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "preset": {
+            "enum": [
+              "assistant",
+              "viewer"
+            ],
+            "type": "string"
+          },
+          "request": {
+            "$ref": "#/components/schemas/AuthorizeParams"
+          }
+        },
+        "required": [
+          "request",
+          "approve"
+        ],
+        "type": "object"
+      },
+      "OAuthRedirect": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/OAuthRedirect.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "redirect": {
+            "description": "send the browser here",
+            "type": "string"
+          }
+        },
+        "required": [
+          "redirect"
+        ],
+        "type": "object"
+      },
+      "OAuthRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "$schema": {
+            "description": "A URL to the JSON Schema for this object.",
+            "examples": [
+              "https://example.com/api/schemas/OAuthRequest.json"
+            ],
+            "format": "uri",
+            "readOnly": true,
+            "type": "string"
+          },
+          "client": {
+            "description": "the name the client registered with; anyone can register any name",
+            "type": "string"
+          },
+          "clientId": {
+            "type": "string"
+          },
+          "loopback": {
+            "description": "the redirect goes to this computer: any local program could be the client",
+            "type": "boolean"
+          },
+          "presets": {
+            "additionalProperties": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "object"
+          },
+          "redirectHost": {
+            "description": "where the browser goes back to",
+            "type": "string"
+          },
+          "requested": {
+            "description": "capabilities the client asked for in scope",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "clientId",
+          "client",
+          "redirectHost",
+          "loopback",
+          "requested",
+          "presets"
+        ],
         "type": "object"
       },
       "Observation": {
@@ -3147,15 +3306,34 @@
             },
             "type": "array"
           },
+          "client": {
+            "description": "the OAuth client id of a grant",
+            "type": "string"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
           },
+          "devices": {
+            "description": "device ids the token may use; empty: every device",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "hint": {
-            "description": "the secret's first and last characters",
+            "description": "the secret's first and last characters; for an OAuth grant, the client",
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "static: a secret mo_… sent as a header; oauth: a grant a connector got through OAuth, with access tokens that expire hourly",
+            "enum": [
+              "static",
+              "oauth"
+            ],
             "type": "string"
           },
           "lastUsedAt": {
@@ -3179,7 +3357,8 @@
           "preset",
           "capabilities",
           "hint",
-          "createdAt"
+          "createdAt",
+          "kind"
         ],
         "type": "object"
       },
@@ -6194,6 +6373,147 @@
         ],
         "tags": [
           "auth"
+        ]
+      }
+    },
+    "/api/v1/oauth/authorize": {
+      "get": {
+        "operationId": "getOAuthRequest",
+        "parameters": [
+          {
+            "explode": false,
+            "in": "query",
+            "name": "response_type",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "client_id",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "redirect_uri",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "code_challenge",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "code_challenge_method",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "state",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "scope",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "explode": false,
+            "in": "query",
+            "name": "resource",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthRequest"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "summary": "Check an OAuth authorization request before the owner consents",
+        "tags": [
+          "oauth"
+        ]
+      },
+      "post": {
+        "operationId": "decideOAuthRequest",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OAuthDecision"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthRedirect"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorModel"
+                }
+              }
+            },
+            "description": "Error"
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Approve or decline an OAuth authorization request; approving needs a recent sign-in",
+        "tags": [
+          "oauth"
         ]
       }
     },

@@ -615,7 +615,7 @@ func (s *Server) do(ctx context.Context, c caller, in DoInput) *sdk.CallToolResu
 		s.audit(c, "molo_do", "", "", start, errors.New("rate limited"))
 		return s.rateLimited(wait)
 	}
-	d, err := s.pick(ctx, in.Device)
+	d, err := s.pickFor(ctx, c, in.Device)
 	if err != nil {
 		s.audit(c, "molo_do", "", "", start, err)
 		return errorResult(err.Error())

@@ -69,6 +69,13 @@ func (s *Server) schedule(ctx context.Context, c caller, action string, in Studi
 		if in.Params == nil {
 			params = []byte("{}")
 		}
+		if len(c.token.Devices) > 0 {
+			d, err := s.pickFor(ctx, c, in.Device)
+			if err != nil {
+				return nil, err
+			}
+			in.Device = d.ID
+		}
 		sc, err := s.opts.Scheduler.Create(ctx, scheduler.CreateInput{
 			Slug: in.Slug, Kind: kind, Expr: expr, TZ: in.TZ, Params: params, Device: in.Device, Note: in.Note, By: c.name,
 		})

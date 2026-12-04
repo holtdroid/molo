@@ -11,12 +11,14 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unicode/utf8"
 
 	"github.com/holtdroid/holtdroid/contract"
+	"github.com/modelcontextprotocol/go-sdk/auth"
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"golang.org/x/time/rate"
 
@@ -64,27 +66,30 @@ type Devices interface {
 }
 
 type Options struct {
-	Tokens      *tokens.Store
-	Devices     Devices
-	Activity    *activity.Hub
-	Leases      *lease.Manager
-	Logger      *slog.Logger
-	Now         func() time.Time
-	HTTP        *http.Client
-	WakeTimeout time.Duration
-	Budget      time.Duration
-	Poll        time.Duration
-	CodeBudget  time.Duration
-	OnWake      func(ctx context.Context, before, after devices.Device)
-	Version     string
-	Mask        func(string) string
-	Studio      Studio
-	Runs        Runs
-	Tasks       *tasks.Store
-	Vars        Vars
-	Widgets     *widgets.Store
-	Scheduler   Scheduler
-	Notify      Notifier
+	Tokens *tokens.Store
+	// ResourceMetadataURL goes into the WWW-Authenticate challenge of a 401
+	// so that OAuth clients find the authorization server (RFC 9728).
+	ResourceMetadataURL string
+	Devices             Devices
+	Activity            *activity.Hub
+	Leases              *lease.Manager
+	Logger              *slog.Logger
+	Now                 func() time.Time
+	HTTP                *http.Client
+	WakeTimeout         time.Duration
+	Budget              time.Duration
+	Poll                time.Duration
+	CodeBudget          time.Duration
+	OnWake              func(ctx context.Context, before, after devices.Device)
+	Version             string
+	Mask                func(string) string
+	Studio              Studio
+	Runs                Runs
+	Tasks               *tasks.Store
+	Vars                Vars
+	Widgets             *widgets.Store
+	Scheduler           Scheduler
+	Notify              Notifier
 }
 
 type Server struct {
@@ -120,37 +125,30 @@ func New(opts Options) *Server {
 		c, _ := r.Context().Value(callerKey{}).(caller)
 		return s.server(c)
 	}, &sdk.StreamableHTTPOptions{Stateless: true, JSONResponse: true, Logger: opts.Logger})
-	s.handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok {
-			unauthorized(w)
-			return
-		}
-		tok, err := opts.Tokens.Authenticate(r.Context(), strings.TrimSpace(secret))
+	verify := func(ctx context.Context, secret string, _ *http.Request) (*auth.TokenInfo, error) {
+		tok, err := opts.Tokens.Authenticate(ctx, secret)
 		if errors.Is(err, tokens.ErrUnauthorized) {
-			unauthorized(w)
-			return
+			return nil, auth.ErrInvalidToken
 		}
 		if err != nil {
 			opts.Logger.Error("mcp token", "err", err)
-			http.Error(w, "token lookup failed", http.StatusInternalServerError)
-			return
+			return nil, errors.New("token lookup failed")
 		}
+		return &auth.TokenInfo{Scopes: capStrings(tok.Capabilities), UserID: "owner", Extra: map[string]any{"token": tok}}, nil
+	}
+	bearer := auth.RequireBearerToken(verify, &auth.RequireBearerTokenOptions{ResourceMetadataURL: opts.ResourceMetadataURL, AllowMissingExpiration: true})
+	s.handler = bearer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		tok, _ := auth.TokenInfoFromContext(r.Context()).Extra["token"].(tokens.Token)
 		c := caller{token: tok, name: tok.Name}
 		if client := clip(r.Header.Get("X-Molo-Client"), 40); client != "" {
 			c.name += " · " + client
 		}
 		inner.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), callerKey{}, c)))
-	})
+	}))
 	return s
 }
 
 func (s *Server) Handler() http.Handler { return s.handler }
-
-func unauthorized(w http.ResponseWriter) {
-	w.Header().Set("WWW-Authenticate", `Bearer realm="molo"`)
-	http.Error(w, "an MCP token is required: Authorization: Bearer mo_…", http.StatusUnauthorized)
-}
 
 type callerKey struct{}
 
@@ -320,7 +318,12 @@ var ErrNoDevice = errors.New("no such device")
 
 // pick finds the device by id or name; empty is the only device.
 func (s *Server) pick(ctx context.Context, ref string) (devices.Device, error) {
-	list, err := s.opts.Devices.List(ctx)
+	return s.pickFor(ctx, caller{}, ref)
+}
+
+// pickFor is pick among the devices the caller's token may use.
+func (s *Server) pickFor(ctx context.Context, c caller, ref string) (devices.Device, error) {
+	list, err := s.devicesFor(ctx, c)
 	if err != nil {
 		return devices.Device{}, err
 	}
@@ -342,6 +345,14 @@ func (s *Server) pick(ctx context.Context, ref string) (devices.Device, error) {
 		}
 	}
 	return devices.Device{}, fmt.Errorf("%w %q; %s", ErrNoDevice, ref, names(list))
+}
+
+func (s *Server) devicesFor(ctx context.Context, c caller) ([]devices.Device, error) {
+	list, err := s.opts.Devices.List(ctx)
+	if err != nil || len(c.token.Devices) == 0 {
+		return list, err
+	}
+	return slices.DeleteFunc(list, func(d devices.Device) bool { return !c.token.CanUseDevice(d.ID) }), nil
 }
 
 func names(list []devices.Device) string {

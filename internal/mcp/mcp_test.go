@@ -86,7 +86,8 @@ func newEnv(t *testing.T) *env {
 	e := &env{t: t, tokens: tokens.New(d, nil, nil), hub: activity.New(0, nil), leases: lease.New(lease.Options{DB: d, Poll: 5 * time.Millisecond}), agent: &recorder{}}
 	e.devices = devices.New(contract.NewProviderClient(base, nil), devices.Options{})
 	srv := mcp.New(mcp.Options{
-		Tokens: e.tokens, Devices: e.devices, Activity: e.hub, Leases: e.leases, Poll: 10 * time.Millisecond, CodeBudget: 20 * time.Second, HTTP: &http.Client{Transport: e.agent},
+		ResourceMetadataURL: "https://molo.example.dev/.well-known/oauth-protected-resource",
+		Tokens:              e.tokens, Devices: e.devices, Activity: e.hub, Leases: e.leases, Poll: 10 * time.Millisecond, CodeBudget: 20 * time.Second, HTTP: &http.Client{Transport: e.agent},
 		OnWake: func(context.Context, devices.Device, devices.Device) { e.woken++ },
 	})
 	ts := httptest.NewServer(srv.Handler())
@@ -172,7 +173,7 @@ func TestAuth(t *testing.T) {
 				t.Fatal(err)
 			}
 			_ = res.Body.Close()
-			if res.StatusCode != http.StatusUnauthorized || !strings.Contains(res.Header.Get("WWW-Authenticate"), "Bearer") {
+			if res.StatusCode != http.StatusUnauthorized || !strings.Contains(res.Header.Get("WWW-Authenticate"), `resource_metadata="https://molo.example.dev/.well-known/oauth-protected-resource"`) {
 				t.Fatalf("status %d", res.StatusCode)
 			}
 		})
@@ -501,5 +502,37 @@ func TestLookCodesAndImagesOnFake(t *testing.T) {
 	text, _, _ := call(t, cs, "molo_help", map[string]any{"topic": "codes"})
 	if !strings.Contains(text, "ecLevel") {
 		t.Fatalf("help codes: %s", text)
+	}
+}
+
+func TestDeviceRestrictedGrant(t *testing.T) {
+	e := newEnv(t)
+	allowed, other := e.device(devices.ModeOnDemand), e.device(devices.ModeAlwaysOn)
+	_, pair, err := e.tokens.CreateGrant(context.Background(), tokens.GrantInput{
+		Name: "Claude", Client: "mc_1", Preset: tokens.PresetAssistant, Capabilities: tokens.PresetAssistant.Capabilities(), Devices: []string{allowed.ID},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cs := e.connect(pair.Access)
+	tests := []struct {
+		name   string
+		tool   string
+		args   map[string]any
+		failed bool
+		want   string
+	}{
+		{"devices lists the allowed one", "molo_look", map[string]any{"action": "devices"}, false, allowed.ID},
+		{"the only allowed device by default", "molo_look", map[string]any{"action": "activity"}, false, ""},
+		{"another device by id", "molo_look", map[string]any{"action": "activity", "device": other.ID}, true, "no such device"},
+		{"another device in molo_do", "molo_do", map[string]any{"device": other.ID, "steps": []map[string]any{{"back": true}}}, true, "no such device"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			text, failed, _ := call(t, cs, tt.tool, tt.args)
+			if failed != tt.failed || !strings.Contains(text, tt.want) || strings.Contains(text, other.Name) {
+				t.Fatalf("failed=%v text=%s", failed, text)
+			}
+		})
 	}
 }

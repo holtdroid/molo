@@ -28,6 +28,7 @@ import (
 	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/mcp"
 	"github.com/holtdroid/molo/internal/notify"
+	"github.com/holtdroid/molo/internal/oauth"
 	"github.com/holtdroid/molo/internal/owner"
 	"github.com/holtdroid/molo/internal/reminders"
 	"github.com/holtdroid/molo/internal/runs"
@@ -165,8 +166,9 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	if err := leases.Load(ctx); err != nil {
 		return nil, err
 	}
+	auths := oauth.New(oauth.Options{DB: d, Tokens: toks, Origin: originOf(cfg.PublicURL), MCPPath: mcp.Path, Now: opts.Now, Logger: opts.Logger})
 	agents := mcp.New(mcp.Options{
-		Tokens: toks, Devices: dev, Activity: act, Leases: leases, Logger: opts.Logger, Version: opts.Version, Mask: vs.Mask, Vars: vs,
+		Tokens: toks, ResourceMetadataURL: auths.MetadataURL(), Devices: dev, Activity: act, Leases: leases, Logger: opts.Logger, Version: opts.Version, Mask: vs.Mask, Vars: vs,
 		OnWake: func(ctx context.Context, before, after devices.Device) { srv.countWake(ctx, before, after) },
 	})
 	st, err := studio.Open(cfg.StudioDir(), opts.Now)
@@ -205,7 +207,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
 		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, MaxSnapshotImport: cfg.MaxSnapshotImport(), Tasks: taskStore, Runs: runner, Widgets: board,
-		Scheduler: sched, Notifications: notes,
+		Scheduler: sched, Notifications: notes, OAuth: auths,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {
@@ -245,6 +247,9 @@ func (a *App) Run(ctx context.Context) {
 				a.opts.Logger.Warn("counter online", "err", err)
 			}
 			a.RecordGauges(ctx)
+			if err := a.opts.OAuth.Prune(ctx); err != nil {
+				a.opts.Logger.Warn("oauth prune", "err", err)
+			}
 		}
 	}
 }

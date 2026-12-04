@@ -1,5 +1,6 @@
 // Package tokens keeps the owner's MCP tokens: a secret shown once, stored
-// as SHA-256, with a capability preset.
+// as SHA-256, with a capability preset, and OAuth grants with their
+// short-lived access tokens and rotating refresh tokens.
 package tokens
 
 import (
@@ -47,16 +48,25 @@ var presets = map[Preset][]Capability{
 
 func (p Preset) Capabilities() []Capability { return slices.Clone(presets[p]) }
 
+func (p Preset) Valid() bool { _, ok := presets[p]; return ok }
+
 const (
-	Prefix     = "mo_"
-	MaxNameLen = 64
-	touchEvery = time.Minute
+	Prefix        = "mo_"
+	AccessPrefix  = "moa_"
+	RefreshPrefix = "mor_"
+	MaxNameLen    = 64
+	AccessTTL     = time.Hour
+	RefreshTTL    = 30 * 24 * time.Hour
+	touchEvery    = time.Minute
+	kindAccess    = "access"
+	kindRefresh   = "refresh"
 )
 
 var (
 	ErrInvalid      = errors.New("tokens: invalid token")
 	ErrNotFound     = errors.New("tokens: no such token")
 	ErrUnauthorized = errors.New("tokens: unknown or revoked token")
+	ErrInvalidGrant = errors.New("tokens: unknown, used or expired refresh token")
 )
 
 type Token struct {
@@ -64,12 +74,19 @@ type Token struct {
 	Name         string       `json:"name"`
 	Preset       Preset       `json:"preset" enum:"assistant,viewer"`
 	Capabilities []Capability `json:"capabilities"`
-	Hint         string       `json:"hint" doc:"the secret's first and last characters"`
+	Hint         string       `json:"hint" doc:"the secret's first and last characters; for an OAuth grant, the client"`
 	CreatedAt    time.Time    `json:"createdAt"`
 	LastUsedAt   *time.Time   `json:"lastUsedAt,omitempty"`
+	Kind         string       `json:"kind" enum:"static,oauth" doc:"static: a secret mo_… sent as a header; oauth: a grant a connector got through OAuth, with access tokens that expire hourly"`
+	Client       string       `json:"client,omitempty" doc:"the OAuth client id of a grant"`
+	Devices      []string     `json:"devices,omitempty" doc:"device ids the token may use; empty: every device"`
 }
 
 func (t Token) Can(c Capability) bool { return slices.Contains(t.Capabilities, c) }
+
+func (t Token) CanUseDevice(id string) bool {
+	return len(t.Devices) == 0 || slices.Contains(t.Devices, id)
+}
 
 type Store struct {
 	db       *db.DB
@@ -117,16 +134,12 @@ func (s *Store) Create(ctx context.Context, name string, preset Preset) (Token, 
 	if preset == "" {
 		preset = PresetAssistant
 	}
-	if _, ok := presets[preset]; !ok {
+	if !preset.Valid() {
 		return Token{}, "", fmt.Errorf("%w: preset %q", ErrInvalid, preset)
 	}
-	raw := make([]byte, 32)
-	_, _ = rand.Read(raw)
-	secret := Prefix + base64.RawURLEncoding.EncodeToString(raw)
-	idb := make([]byte, 6)
-	_, _ = rand.Read(idb)
+	secret := newSecret(Prefix)
 	row := db.McpToken{
-		ID: hex.EncodeToString(idb), Name: name, Preset: string(preset), Hash: hash(secret),
+		ID: NewID(), Name: name, Preset: string(preset), Hash: hash(secret),
 		Hint: secret[:len(Prefix)+4] + "…" + secret[len(secret)-4:], CreatedAt: s.now().UTC(),
 	}
 	if err := s.db.CreateMCPToken(ctx, db.CreateMCPTokenParams{
@@ -171,12 +184,19 @@ func (s *Store) RevokeAll(ctx context.Context) (int, error) {
 	return len(ids), nil
 }
 
-// Authenticate resolves the secret of an Authorization: Bearer header.
+// Authenticate resolves the secret of an Authorization: Bearer header: a
+// static token or an OAuth access token.
 func (s *Store) Authenticate(ctx context.Context, secret string) (Token, error) {
-	if !strings.HasPrefix(secret, Prefix) {
+	var row db.McpToken
+	var err error
+	switch {
+	case strings.HasPrefix(secret, Prefix):
+		row, err = s.db.GetMCPTokenByHash(ctx, hash(secret))
+	case strings.HasPrefix(secret, AccessPrefix):
+		row, err = s.accessGrant(ctx, secret)
+	default:
 		return Token{}, ErrUnauthorized
 	}
-	row, err := s.db.GetMCPTokenByHash(ctx, hash(secret))
 	if errors.Is(err, sql.ErrNoRows) {
 		return Token{}, ErrUnauthorized
 	}
@@ -194,6 +214,30 @@ func (s *Store) Authenticate(ctx context.Context, secret string) (Token, error) 
 	return view(row), nil
 }
 
+func (s *Store) accessGrant(ctx context.Context, secret string) (db.McpToken, error) {
+	t, err := s.db.GetOAuthToken(ctx, hash(secret))
+	if err != nil {
+		return db.McpToken{}, err
+	}
+	if t.Kind != kindAccess || !s.now().UTC().Before(t.ExpiresAt) {
+		return db.McpToken{}, sql.ErrNoRows
+	}
+	return s.db.GetMCPToken(ctx, t.GrantID)
+}
+
+// NewID is the id of a new token or grant.
+func NewID() string {
+	b := make([]byte, 6)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func newSecret(prefix string) string {
+	raw := make([]byte, 32)
+	_, _ = rand.Read(raw)
+	return prefix + base64.RawURLEncoding.EncodeToString(raw)
+}
+
 func hash(secret string) []byte {
 	h := sha256.Sum256([]byte(secret))
 	return h[:]
@@ -201,8 +245,23 @@ func hash(secret string) []byte {
 
 func view(r db.McpToken) Token {
 	p := Preset(r.Preset)
-	return Token{
+	t := Token{
 		ID: r.ID, Name: r.Name, Preset: p, Capabilities: p.Capabilities(), Hint: r.Hint,
-		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt,
+		CreatedAt: r.CreatedAt, LastUsedAt: r.LastUsedAt, Kind: "static",
 	}
+	if r.ClientID != nil {
+		t.Kind, t.Client = "oauth", *r.ClientID
+	}
+	if r.Capabilities != nil {
+		t.Capabilities = nil
+		for c := range strings.SplitSeq(*r.Capabilities, " ") {
+			if c != "" && slices.Contains(presets[p], Capability(c)) {
+				t.Capabilities = append(t.Capabilities, Capability(c))
+			}
+		}
+	}
+	if r.Devices != nil && *r.Devices != "" {
+		t.Devices = strings.Split(*r.Devices, " ")
+	}
+	return t
 }

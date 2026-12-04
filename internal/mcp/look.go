@@ -50,7 +50,7 @@ func (s *Server) look(ctx context.Context, c caller, in LookInput) *sdk.CallTool
 			return errorResult(err.Error())
 		}
 	}
-	res, device, err := s.lookAction(ctx, action, in)
+	res, device, err := s.lookAction(ctx, c, action, in)
 	s.audit(c, "molo_look", action, device, start, err)
 	if err != nil {
 		return errorResult(err.Error())
@@ -71,9 +71,9 @@ func (s *Server) look(ctx context.Context, c caller, in LookInput) *sdk.CallTool
 	return res
 }
 
-func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*sdk.CallToolResult, string, error) {
+func (s *Server) lookAction(ctx context.Context, c caller, action string, in LookInput) (*sdk.CallToolResult, string, error) {
 	if action == "devices" {
-		list, err := s.opts.Devices.List(ctx)
+		list, err := s.devicesFor(ctx, c)
 		if err != nil {
 			return nil, "", err
 		}
@@ -92,7 +92,7 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 	if !slices.Contains(lookActions, action) {
 		return nil, "", fmt.Errorf("unknown molo_look action %q; actions: %s (molo_help look)", action, strings.Join(lookActions, ", "))
 	}
-	d, err := s.pick(ctx, in.Device)
+	d, err := s.pickFor(ctx, c, in.Device)
 	if err != nil {
 		return nil, "", err
 	}

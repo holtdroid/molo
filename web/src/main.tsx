@@ -18,6 +18,7 @@ import { IdentityPage } from "@/pages/identity"
 import { InboxPage } from "@/pages/inbox"
 import { SchedulesPage } from "@/pages/schedules"
 import { LoginPage } from "@/pages/login"
+import { OAuthPage } from "@/pages/oauth"
 import { SettingsPage } from "@/pages/settings"
 import { SetupPage } from "@/pages/setup"
 import { SkillsPage } from "@/pages/skills"
@@ -44,6 +45,8 @@ const queryClient: QueryClient = new QueryClient({
 const rootRoute = createRootRoute({ component: Outlet })
 
 const loginRoute = createRoute({ getParentRoute: () => rootRoute, path: "/login", component: LoginPage })
+
+const oauthRoute = createRoute({ getParentRoute: () => rootRoute, path: "/oauth/authorize", component: OAuthPage })
 
 const setupRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -137,6 +140,7 @@ const supportRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
   loginRoute,
+  oauthRoute,
   setupRoute,
   recoverRoute,
   appRoute.addChildren([
