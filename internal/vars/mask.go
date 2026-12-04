@@ -6,7 +6,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"net/url"
-	"slices"
 	"strings"
 )
 
@@ -18,11 +17,12 @@ const Masked = "***"
 
 type Masker struct {
 	patterns []string
+	index    map[string][]string
 }
 
 func NewMasker(values []string) *Masker {
 	seen := map[string]bool{}
-	m := &Masker{}
+	m := &Masker{index: map[string][]string{}}
 	for _, v := range values {
 		if len(v) < MinSecretLen {
 			continue
@@ -44,6 +44,7 @@ func NewMasker(values []string) *Masker {
 			if !seen[form] {
 				seen[form] = true
 				m.patterns = append(m.patterns, form)
+				m.index[form[:MinSecretLen]] = append(m.index[form[:MinSecretLen]], form)
 			}
 		}
 	}
@@ -67,20 +68,16 @@ func (m *Masker) Mask(s string) string {
 		return s
 	}
 	var spans [][2]int
-	for _, p := range m.patterns {
-		for i := 0; i <= len(s)-len(p); {
-			j := strings.Index(s[i:], p)
-			if j < 0 {
-				break
+	for i := 0; i+MinSecretLen <= len(s); i++ {
+		for _, p := range m.index[s[i:i+MinSecretLen]] {
+			if strings.HasPrefix(s[i:], p) {
+				spans = append(spans, [2]int{i, i + len(p)})
 			}
-			spans = append(spans, [2]int{i + j, i + j + len(p)})
-			i += j + 1
 		}
 	}
 	if len(spans) == 0 {
 		return s
 	}
-	slices.SortFunc(spans, func(a, b [2]int) int { return a[0] - b[0] })
 	var out strings.Builder
 	pos := 0
 	for k := 0; k < len(spans); {
