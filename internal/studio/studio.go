@@ -263,8 +263,8 @@ func checkMeta(raw map[string]any, caps []string) (Meta, []Diagnostic) {
 		for _, item := range list {
 			c, _ := item.(string)
 			switch {
-			case c != "screen" && c != "input":
-				bad("meta.needs: unknown capability %v; scripts use screen and input", item)
+			case c != "screen" && c != "input" && c != "traffic":
+				bad("meta.needs: unknown capability %v; scripts use screen, input and traffic", item)
 			case caps != nil && !slices.Contains(caps, c):
 				bad("meta.needs: %s is wider than this token's capabilities", c)
 			default:

@@ -688,6 +688,7 @@ func (s *Server) batch(ctx context.Context, c caller, d devices.Device, in DoInp
 		return finish(activity.StatusFailed, err.Error(), "")
 	}
 	r.a = a
+	s.markTraffic(ctx, c, d.ID)
 	timeout := defaultTimeout
 	if in.TimeoutMS > 0 {
 		timeout = time.Duration(in.TimeoutMS) * time.Millisecond

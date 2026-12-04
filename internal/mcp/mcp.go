@@ -25,6 +25,7 @@ import (
 	"github.com/holtdroid/molo/internal/lease"
 	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/tokens"
+	"github.com/holtdroid/molo/internal/traffic"
 	"github.com/holtdroid/molo/internal/widgets"
 )
 
@@ -39,7 +40,7 @@ const (
 
 const instructions = `Molo MCP drives the owner's Android devices.
 - molo_help: catalog, exact action and step schemas, selector syntax. Call it when unsure.
-- molo_look: read-only: devices, ui (element tree with eN refs), screen (screenshot), codes (QR and barcodes decoded), images, state, apps, activity.
+- molo_look: read-only: devices, ui (element tree with eN refs), screen (screenshot), codes (QR and barcodes decoded), images, state, apps, activity, and with the traffic capability the apps' HTTP(S) flows (traffic, traffic.get; molo_help traffic).
 - molo_do: a batch of steps on one device (tap, type, swipe, keys, launch, wait_for) with observe=diff.
 - molo_studio: persistent tasks for work over days (notes, observations, compare; molo_help tasks), TypeScript scripts the server runs without you, saved as git commits, their schedules, and notify for the owner's inbox (molo_help studio), and widgets and wallet cards whose data scripts fill in (molo_help widgets).
 
@@ -85,12 +86,14 @@ type Options struct {
 	Widgets     *widgets.Store
 	Scheduler   Scheduler
 	Notify      Notifier
+	Traffic     *traffic.Service
 }
 
 type Server struct {
 	opts    Options
 	mu      sync.Mutex
 	limits  map[string]*limits
+	marks   map[string]int64
 	handler http.Handler
 }
 
@@ -112,7 +115,7 @@ func New(opts Options) *Server {
 	if opts.Leases == nil {
 		opts.Leases = lease.New(lease.Options{Now: opts.Now, Logger: opts.Logger})
 	}
-	s := &Server{opts: opts, limits: map[string]*limits{}}
+	s := &Server{opts: opts, limits: map[string]*limits{}, marks: map[string]int64{}}
 	if opts.Tokens != nil {
 		opts.Tokens.OnRevoke(s.forget)
 	}
@@ -179,15 +182,20 @@ type HelpInput struct {
 
 type LookInput struct {
 	Common
-	Action    string `json:"action" jsonschema:"devices | ui | screen | codes | images | state | apps | activity"`
-	Find      string `json:"find,omitempty" jsonschema:"ui: keep nodes whose text, description, id or class contains this; apps: package names containing this"`
-	MaxNodes  int    `json:"maxNodes,omitempty" jsonschema:"ui: node limit, default 150"`
-	MaxSize   int    `json:"maxSize,omitempty" jsonschema:"screen: longest side in pixels, default 1024, at most 1568"`
-	Format    string `json:"format,omitempty" jsonschema:"screen: jpeg (default) or png"`
-	Limit     int    `json:"limit,omitempty" jsonschema:"activity: events, default 30"`
-	Region    string `json:"region,omitempty" jsonschema:"codes: read only here: a selector (e12, id=qr) or x,y,w,h in device pixels"`
-	Keep      string `json:"keep,omitempty" jsonschema:"save this answer as an observation of the task given in task (t_…) under this label, e.g. promo-screen; needs studio.write"`
-	KeepImage bool   `json:"keepImage,omitempty" jsonschema:"screen with keep: also save the screenshot; only the owner sees it later"`
+	Action    string          `json:"action" jsonschema:"devices | ui | screen | codes | images | state | apps | activity | traffic | traffic.get"`
+	Find      string          `json:"find,omitempty" jsonschema:"ui: keep nodes whose text, description, id or class contains this; apps: package names containing this"`
+	MaxNodes  int             `json:"maxNodes,omitempty" jsonschema:"ui: node limit, default 150"`
+	MaxSize   int             `json:"maxSize,omitempty" jsonschema:"screen: longest side in pixels, default 1024, at most 1568"`
+	Format    string          `json:"format,omitempty" jsonschema:"screen: jpeg (default) or png"`
+	Limit     int             `json:"limit,omitempty" jsonschema:"activity: events, default 30; traffic: flows, default 50, at most 200"`
+	Region    string          `json:"region,omitempty" jsonschema:"codes: read only here: a selector (e12, id=qr) or x,y,w,h in device pixels"`
+	Keep      string          `json:"keep,omitempty" jsonschema:"save this answer as an observation of the task given in task (t_…) under this label, e.g. promo-screen; needs studio.write"`
+	KeepImage bool            `json:"keepImage,omitempty" jsonschema:"screen with keep: also save the screenshot; only the owner sees it later"`
+	Since     any             `json:"since,omitempty" jsonschema:"traffic: only flows after this: a seq (pass last from the previous answer), task (since your last molo_do batch on this device), an RFC 3339 time or a duration back such as 5m"`
+	Filter    *traffic.Filter `json:"filter,omitempty" jsonschema:"traffic: host, path (prefix), contains, method, status (200 or 4xx), contentType (e.g. json)"`
+	WaitMS    int             `json:"waitMs,omitempty" jsonschema:"traffic: wait up to this long (at most 30000) for a first matching flow when none has finished yet"`
+	ID        string          `json:"id,omitempty" jsonschema:"traffic.get: the flow id"`
+	Capture   int             `json:"captureMinutes,omitempty" jsonschema:"traffic in on-demand mode: keep HTTPS decrypted this long, 1 to 30 minutes (default 10)"`
 }
 
 type DoInput struct {
@@ -219,7 +227,7 @@ func (s *Server) server(c caller) *sdk.Server {
 		sdk.AddTool(srv, &sdk.Tool{
 			Name:        "molo_look",
 			Title:       "Look at Molo devices",
-			Description: "Read-only: devices, ui tree with eN refs, screen (screenshot), codes (QR codes and barcodes decoded from the screen), images (image nodes), state, installed apps, activity. Call molo_help look for parameters." + untrustedNote,
+			Description: "Read-only: devices, ui tree with eN refs, screen (screenshot), codes (QR codes and barcodes decoded from the screen), images (image nodes), state, installed apps, activity, and the apps' HTTP(S) flows with the traffic capability (traffic, traffic.get). Call molo_help look for parameters." + untrustedNote,
 			Annotations: &sdk.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true, OpenWorldHint: &falseHint},
 		}, func(ctx context.Context, _ *sdk.CallToolRequest, in LookInput) (*sdk.CallToolResult, any, error) {
 			return s.masked(s.look(ctx, c, in)), nil, nil

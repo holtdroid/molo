@@ -31,6 +31,7 @@ const (
 	CapSkillsRun   Capability = "skills.run"
 	CapWallet      Capability = "wallet"
 	CapNotify      Capability = "notify"
+	CapTraffic     Capability = "traffic"
 )
 
 type Preset string
@@ -41,7 +42,7 @@ const (
 )
 
 var presets = map[Preset][]Capability{
-	PresetAssistant: {CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify},
+	PresetAssistant: {CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify, CapTraffic},
 	PresetViewer:    {CapScreen, CapStudioRead},
 }
 

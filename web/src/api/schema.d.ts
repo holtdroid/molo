@@ -547,6 +547,76 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/{id}/traffic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The device's traffic mode, open capture windows and what its agent's proxy says */
+        get: operations["getTraffic"];
+        /** Choose whether the device's app traffic can be read: off, on-demand or always */
+        put: operations["setTrafficMode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/traffic/capture": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Open or extend the owner's capture window: HTTPS is decrypted while it is open in on-demand mode */
+        post: operations["openTrafficCapture"];
+        /** Close every capture window on the device, the agents' and scripts' too */
+        delete: operations["closeTrafficCapture"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/traffic/flows": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Finished flows from the device's proxy, without bodies */
+        get: operations["listTrafficFlows"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{id}/traffic/flows/{flow}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One finished flow with its headers and bodies */
+        get: operations["getTrafficFlow"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/{id}/wake": {
         parameters: {
             query?: never;
@@ -1468,6 +1538,106 @@ export interface components {
             secret: string;
             token: components["schemas"]["Token"];
         };
+        DevToolsRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/DevToolsRequest.json
+             */
+            readonly $schema?: string;
+            body?: string;
+            bodyBase64?: boolean;
+            /**
+             * @description why there is no body: a media or font resource, too big, or the WebView had none
+             * @enum {string}
+             */
+            bodySkipped?: "type" | "size" | "unavailable";
+            bodyTruncated?: boolean;
+            /** @enum {string} */
+            cached?: "memory" | "disk" | "service-worker" | "prefetch";
+            canceled?: boolean;
+            /**
+             * Format: int64
+             * @description recording time it finished or failed; none if it was still loading when the recording ended
+             */
+            end?: number;
+            error?: string;
+            id: string;
+            method: string;
+            mimeType?: string;
+            postData?: string;
+            postDataTruncated?: boolean;
+            protocol?: string;
+            /** @description the URL it was redirected to */
+            redirect?: string;
+            remoteAddress?: string;
+            requestHeaders?: {
+                [key: string]: string;
+            };
+            /** @description Document, XHR, Fetch, Script, Image, … */
+            resourceType?: string;
+            /**
+             * Format: int64
+             * @description recording time its response headers came
+             */
+            response?: number;
+            responseHeaders?: {
+                [key: string]: string;
+            };
+            /** @description names of the traffic rules that changed it (decision #202) */
+            rules?: string[];
+            /**
+             * Format: int64
+             * @description the traffic proxy's sequence number, in the order flows finished (decision #235)
+             */
+            seq?: number;
+            /**
+             * Format: int64
+             * @description bytes on the wire
+             */
+            size?: number;
+            /**
+             * Format: int64
+             * @description recording time it was sent
+             */
+            start: number;
+            /** Format: int64 */
+            status?: number;
+            statusText?: string;
+            timing?: components["schemas"]["DevToolsTiming"];
+            /** @description HTTPS the traffic proxy passed through without decrypting: the host, the address and the times only (decision #199) */
+            tunnel?: boolean;
+            url: string;
+            /**
+             * Format: int64
+             * @description the device clock when it was sent, milliseconds since the epoch
+             */
+            wall?: number;
+            /**
+             * Format: int64
+             * @description the traffic proxy's clock when it finished, milliseconds since the epoch
+             */
+            wallEnd?: number;
+        };
+        DevToolsTiming: {
+            /** Format: double */
+            blocked: number;
+            /**
+             * Format: double
+             * @description includes ssl
+             */
+            connect: number;
+            /** Format: double */
+            dns: number;
+            /** Format: double */
+            receive: number;
+            /** Format: double */
+            send: number;
+            /** Format: double */
+            ssl: number;
+            /** Format: double */
+            wait: number;
+        };
         Device: {
             /**
              * Format: uri
@@ -1857,6 +2027,19 @@ export interface components {
             label: string;
             text?: string;
         };
+        OpenTrafficCaptureRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/OpenTrafficCaptureRequest.json
+             */
+            readonly $schema?: string;
+            /**
+             * Format: int64
+             * @description default 10
+             */
+            minutes?: number;
+        };
         Passkey: {
             /** Format: date-time */
             createdAt: string;
@@ -2186,6 +2369,16 @@ export interface components {
             readonly $schema?: string;
             password: string;
         };
+        SetTrafficModeRequest: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/SetTrafficModeRequest.json
+             */
+            readonly $schema?: string;
+            /** @enum {string} */
+            mode: "off" | "on-demand" | "always";
+        };
         Settings: {
             /**
              * Format: uri
@@ -2442,6 +2635,49 @@ export interface components {
             /** @enum {string} */
             preset: "assistant" | "viewer";
         };
+        TrafficFlows: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TrafficFlows.json
+             */
+            readonly $schema?: string;
+            /** @description oldest first, without bodies */
+            flows: components["schemas"]["DevToolsRequest"][];
+            /**
+             * Format: int64
+             * @description pass as since to get only newer flows
+             */
+            last: number;
+            more?: boolean;
+        };
+        TrafficState: {
+            /**
+             * Format: uri
+             * @description A URL to the JSON Schema for this object.
+             * @example https://example.com/api/schemas/TrafficState.json
+             */
+            readonly $schema?: string;
+            /** @description the device's traffic goes through the agent's proxy; false without the provider's VPN sidecar */
+            available: boolean;
+            caError?: string;
+            caInstalled: boolean;
+            /** @description why the agent could not be asked or set */
+            error?: string;
+            /**
+             * Format: int64
+             * @description finished flows the agent keeps
+             */
+            flows: number;
+            /** @description HTTPS is decrypted now */
+            inspecting: boolean;
+            /** @enum {string} */
+            mode: "off" | "on-demand" | "always";
+            /** @description the device's agent answered; the fields below come from it */
+            running: boolean;
+            /** @description open capture windows; in on-demand mode HTTPS is decrypted while one is open */
+            windows: components["schemas"]["Window"][];
+        };
         UpdateDeviceRequest: {
             /**
              * Format: uri
@@ -2580,6 +2816,15 @@ export interface components {
              */
             updatedAt?: string;
             updatedBy?: string;
+        };
+        Window: {
+            /** @description who opened it: owner, an MCP token's name or a script run */
+            by: string;
+            id: string;
+            /** Format: date-time */
+            opened: string;
+            /** Format: date-time */
+            until: string;
         };
     };
     responses: never;
@@ -3911,6 +4156,212 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Device"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTraffic: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    setTrafficMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetTrafficModeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    openTrafficCapture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OpenTrafficCaptureRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    closeTrafficCapture: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficState"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    listTrafficFlows: {
+        parameters: {
+            query?: {
+                /** @description only flows with a larger seq */
+                since?: number;
+                host?: string;
+                path?: string;
+                contains?: string;
+                method?: string;
+                status?: string;
+                contentType?: string;
+                /** @description default 100 */
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TrafficFlows"];
+                };
+            };
+            /** @description Error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ErrorModel"];
+                };
+            };
+        };
+    };
+    getTrafficFlow: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                flow: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DevToolsRequest"];
                 };
             };
             /** @description Error */

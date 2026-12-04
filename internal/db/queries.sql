@@ -362,3 +362,13 @@ SELECT * FROM agent_notification_mutes ORDER BY sender;
 
 -- name: AgentSenderMuted :one
 SELECT count(*) FROM agent_notification_mutes WHERE sender = ?;
+
+-- name: ListDeviceTraffic :many
+SELECT device_id, mode FROM device_traffic ORDER BY device_id;
+
+-- name: PutDeviceTraffic :exec
+INSERT INTO device_traffic (device_id, mode) VALUES (?, ?)
+ON CONFLICT (device_id) DO UPDATE SET mode = excluded.mode;
+
+-- name: DeleteDeviceTraffic :exec
+DELETE FROM device_traffic WHERE device_id = ?;

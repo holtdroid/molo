@@ -43,6 +43,12 @@ func (s *Server) look(ctx context.Context, c caller, in LookInput) *sdk.CallTool
 			return s.rateLimited(wait)
 		}
 	}
+	if isTrafficLook(action) {
+		if err := s.checkTraffic(c, in); err != nil {
+			s.audit(c, "molo_look", action, "", start, err)
+			return errorResult(err.Error())
+		}
+	}
 	keep := strings.TrimSpace(in.Keep) != ""
 	if keep {
 		if err := s.checkKeep(ctx, c, in, action); err != nil {
@@ -50,7 +56,7 @@ func (s *Server) look(ctx context.Context, c caller, in LookInput) *sdk.CallTool
 			return errorResult(err.Error())
 		}
 	}
-	res, device, err := s.lookAction(ctx, action, in)
+	res, device, err := s.lookAction(ctx, c, action, in)
 	s.audit(c, "molo_look", action, device, start, err)
 	if err != nil {
 		return errorResult(err.Error())
@@ -71,7 +77,7 @@ func (s *Server) look(ctx context.Context, c caller, in LookInput) *sdk.CallTool
 	return res
 }
 
-func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*sdk.CallToolResult, string, error) {
+func (s *Server) lookAction(ctx context.Context, c caller, action string, in LookInput) (*sdk.CallToolResult, string, error) {
 	if action == "devices" {
 		list, err := s.opts.Devices.List(ctx)
 		if err != nil {
@@ -89,8 +95,8 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 		}
 		return s.jsonResult(false, rows), "", nil
 	}
-	if !slices.Contains(lookActions, action) {
-		return nil, "", fmt.Errorf("unknown molo_look action %q; actions: %s (molo_help look)", action, strings.Join(lookActions, ", "))
+	if !slices.Contains(lookActions, action) && !isTrafficLook(action) {
+		return nil, "", fmt.Errorf("unknown molo_look action %q; actions: %s (molo_help look)", action, strings.Join(lookActionsOf(c.token), ", "))
 	}
 	d, err := s.pick(ctx, in.Device)
 	if err != nil {
@@ -122,6 +128,12 @@ func (s *Server) lookAction(ctx context.Context, action string, in LookInput) (*
 		defer release()
 	}
 	switch action {
+	case "traffic":
+		res, err := s.lookTraffic(ctx, c, d.ID, in)
+		return res, d.ID, err
+	case "traffic.get":
+		res, err := s.lookFlow(ctx, d.ID, in)
+		return res, d.ID, err
 	case "ui":
 		h, err := a.UIHierarchy(ctx)
 		if err != nil {

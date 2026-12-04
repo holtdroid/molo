@@ -36,6 +36,7 @@ import (
 	"github.com/holtdroid/molo/internal/studio"
 	"github.com/holtdroid/molo/internal/tasks"
 	"github.com/holtdroid/molo/internal/tokens"
+	"github.com/holtdroid/molo/internal/traffic"
 	"github.com/holtdroid/molo/internal/vars"
 	"github.com/holtdroid/molo/internal/widgets"
 )
@@ -165,8 +166,12 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	if err := leases.Load(ctx); err != nil {
 		return nil, err
 	}
+	appTraffic, err := traffic.New(ctx, traffic.Options{DB: d, Agents: dev, Now: opts.Now, Logger: opts.Logger})
+	if err != nil {
+		return nil, err
+	}
 	agents := mcp.New(mcp.Options{
-		Tokens: toks, Devices: dev, Activity: act, Leases: leases, Logger: opts.Logger, Version: opts.Version, Mask: vs.Mask, Vars: vs,
+		Tokens: toks, Devices: dev, Activity: act, Leases: leases, Logger: opts.Logger, Version: opts.Version, Mask: vs.Mask, Vars: vs, Traffic: appTraffic,
 		OnWake: func(ctx context.Context, before, after devices.Device) { srv.countWake(ctx, before, after) },
 	})
 	st, err := studio.Open(cfg.StudioDir(), opts.Now)
@@ -186,7 +191,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 	board.AppIcons = &apps.Icons{Devices: dev, DB: d, TempDir: cfg.UploadDir(), Now: opts.Now, Logger: opts.Logger}
 	notes := notify.New(notify.Options{DB: d, Now: opts.Now, Mask: vs.Mask})
 	runner, err := runs.New(ctx, runs.Options{
-		DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Widgets: board, Notify: notes, Command: host, Now: opts.Now, Logger: opts.Logger,
+		DB: d, Studio: st, Device: agents, Activity: act, Leases: leases, Vars: vs, Widgets: board, Notify: notes, Traffic: appTraffic, Command: host, Now: opts.Now, Logger: opts.Logger,
 	})
 	if err != nil {
 		return nil, err
@@ -205,7 +210,7 @@ func build(ctx context.Context, cfg config.Config, opts AppOptions, d *db.DB, ke
 		Version: opts.Version, Database: cfg.Database.Type, Owner: own, Identity: ident,
 		Integrations: integ, Devices: dev, Origin: originOf(cfg.PublicURL), Counters: count, Hub: h, Reminders: rem,
 		Tokens: toks, Variables: vs, Activity: act, Leases: leases, MCP: agents.Handler(), Proxies: proxies, Uploads: uploads, MaxSnapshotImport: cfg.MaxSnapshotImport(), Tasks: taskStore, Runs: runner, Widgets: board,
-		Scheduler: sched, Notifications: notes,
+		Scheduler: sched, Notifications: notes, Traffic: appTraffic,
 		UI: opts.UI, Logger: opts.Logger, Now: opts.Now,
 	})
 	if err := count.Online(ctx); err != nil {
@@ -232,6 +237,9 @@ func (a *App) Run(ctx context.Context) {
 	wg.Go(func() { a.opts.Devices.Run(ctx, func(int) { a.RecordGauges(ctx) }) })
 	if a.opts.Scheduler != nil {
 		wg.Go(func() { a.opts.Scheduler.Run(ctx) })
+	}
+	if a.opts.Traffic != nil {
+		wg.Go(func() { a.opts.Traffic.Run(ctx) })
 	}
 	a.RecordGauges(ctx)
 	t := time.NewTicker(time.Hour)

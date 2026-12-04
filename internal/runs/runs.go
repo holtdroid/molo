@@ -85,6 +85,7 @@ type Options struct {
 	Vars     Vars
 	Widgets  Widgets
 	Notify   Notifier
+	Traffic  Traffic
 	Command  func(ctx context.Context) *exec.Cmd
 	Now      func() time.Time
 	Logger   *slog.Logger
@@ -337,10 +338,12 @@ func (r *Runner) execute(l *live, held *lease.Lease, bundle string, params json.
 	name := meta.Name
 	actor := activity.Actor{Kind: activity.ActorScript, Name: run.Slug + " · " + run.StartedBy}
 	r.publish(activity.Event{Device: run.Device, Actor: actor, Type: activity.TypeCall, Tool: "script", Action: run.Slug, Task: name, Status: activity.StatusRunning})
-	b := &backend{r: r, l: l, lease: held, slug: run.Slug, actor: actor, caps: caps, wallet: wallet, meta: meta, whys: map[float64]string{}, masker: vars.NewMasker(nil)}
+	tr, closeTraffic := r.openTraffic(r.root, run.Device, "script · "+run.Slug+" · "+run.ID, caps, timeout)
+	b := &backend{r: r, l: l, lease: held, slug: run.Slug, actor: actor, caps: caps, wallet: wallet, meta: meta, whys: map[float64]string{}, masker: vars.NewMasker(nil), tr: tr}
 	res := scripthost.Run(r.root, scripthost.Options{
 		Command: r.opts.Command, Bundle: bundle, Params: params, Timeout: timeout, MaxCalls: r.opts.MaxCalls, Backend: b,
 	})
+	closeTraffic()
 	finished := r.opts.Now().UTC()
 	l.mu.Lock()
 	l.run.Status, l.run.Reason, l.run.Error, l.run.Result, l.run.FinishedAt = StatusOK, res.Reason, clip(b.mask(res.Error), maxError), b.maskJSON(res.Value), &finished
@@ -488,6 +491,7 @@ type backend struct {
 	whys   map[float64]string
 	values []string
 	masker *vars.Masker
+	tr     *trafficRun
 }
 
 func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) (any, error) {
@@ -563,6 +567,7 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		if err != nil {
 			return nil, err
 		}
+		b.markTraffic(ctx, device)
 		return b.masked(b.device(ctx, func(ctx context.Context) (any, error) { return b.r.opts.Device.ScriptDo(ctx, b.actor, device, raw) }))
 	case "vars.get":
 		return b.varsGet(ctx, raw)
@@ -587,6 +592,8 @@ func (b *backend) Call(ctx context.Context, method string, raw json.RawMessage) 
 		return b.widgetData(ctx, method, raw)
 	case "owner.ask":
 		return b.ask(ctx, raw)
+	case "traffic.mark", "traffic.flows", "traffic.wait", "traffic.get":
+		return b.traffic(ctx, method, raw)
 	}
 	return nil, fmt.Errorf("unknown call %q", method)
 }

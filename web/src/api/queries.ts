@@ -17,6 +17,9 @@ import type {
   TaskFilter,
   TaskNotePatch,
   TaskPatch,
+  TrafficMode,
+  TrafficQuery,
+  TrafficState,
   VariableInput,
   LoginInput,
   PromptAnswer,
@@ -57,6 +60,9 @@ export const keys = {
   taskCompare: (id: string, a: string, b: string) => ["tasks", "compare", id, a, b] as const,
   schedules: ["schedules"] as const,
   agentInbox: ["agent-inbox"] as const,
+  traffic: (id: string) => ["traffic", id] as const,
+  trafficFlows: (id: string, query: TrafficQuery) => ["traffic", id, "flows", query] as const,
+  trafficFlow: (id: string, flow: string) => ["traffic", id, "flow", flow] as const,
 }
 
 export const useAuth = () => useQuery({ queryKey: keys.auth, queryFn: () => api.auth() })
@@ -488,5 +494,42 @@ export function useAgentInboxAction() {
       else await api.clearAgentNotifications(input.ids)
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.agentInbox }),
+  })
+}
+
+export function useTraffic(id: string) {
+  return useQuery({ queryKey: keys.traffic(id), queryFn: () => api.traffic(id), refetchInterval: 5000 })
+}
+
+export function useSetTrafficMode(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (mode: TrafficMode) => api.setTrafficMode(id, mode),
+    onSuccess: (state: TrafficState) => qc.setQueryData(keys.traffic(id), state),
+  })
+}
+
+export function useTrafficCapture(id: string) {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (open: boolean) => (open ? api.openTrafficCapture(id, 10) : api.closeTrafficCapture(id)),
+    onSuccess: (state: TrafficState) => qc.setQueryData(keys.traffic(id), state),
+  })
+}
+
+export function useTrafficFlows(id: string, query: TrafficQuery, enabled: boolean) {
+  return useQuery({
+    queryKey: keys.trafficFlows(id, query),
+    queryFn: () => api.trafficFlows(id, query),
+    enabled,
+    refetchInterval: enabled ? 3000 : false,
+  })
+}
+
+export function useTrafficFlow(id: string, flow: string | undefined) {
+  return useQuery({
+    queryKey: keys.trafficFlow(id, flow ?? ""),
+    queryFn: () => api.trafficFlow(id, flow ?? ""),
+    enabled: flow !== undefined,
   })
 }

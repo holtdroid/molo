@@ -140,6 +140,9 @@ func (s *Server) registerDevices(api huma.API) {
 			s.countOnline(ctx, before)
 			s.opts.Activity.Forget(in.ID)
 			s.opts.Leases.Forget(in.ID)
+			if s.opts.Traffic != nil {
+				s.opts.Traffic.Forget(ctx, in.ID)
+			}
 			s.count(ctx, "devices.deleted", 1)
 			s.RecordGauges(ctx)
 			return nil, nil

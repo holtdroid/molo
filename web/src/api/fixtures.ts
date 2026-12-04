@@ -2,6 +2,7 @@ import type { MoloApi, ReminderInputs } from "./api"
 import { ApiError } from "./api"
 import { createFixtureAgents } from "./fixture-agents"
 import { createFixtureTasks } from "./fixture-tasks"
+import { createFixtureTraffic } from "./fixture-traffic"
 import { createFixtureWidgets } from "./fixture-widgets"
 import type {
   Achievement,
@@ -691,7 +692,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       id: "t1",
       name: "Claude Desktop",
       preset: "assistant",
-      capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify"],
+      capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify", "traffic"],
       hint: "mo_7f3a…c21e",
       createdAt: "2026-11-20T09:00:00Z",
       lastUsedAt: new Date().toISOString(),
@@ -839,6 +840,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     ...createFixtureTasks(),
     ...createFixtureWidgets(),
     ...createFixtureAgents(),
+    ...createFixtureTraffic(),
     async auth() {
       await delay(40)
       return auth
@@ -1073,7 +1075,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
         capabilities:
           preset === "viewer"
             ? ["screen", "studio.read"]
-            : ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify"],
+            : ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify", "traffic"],
         hint: `${secret.slice(0, 7)}…${secret.slice(-4)}`,
         createdAt: new Date().toISOString(),
       }

@@ -67,6 +67,11 @@ type DeviceSleep struct {
 	Since    time.Time
 }
 
+type DeviceTraffic struct {
+	DeviceID string
+	Mode     string
+}
+
 type McpToken struct {
 	ID         string
 	Name       string

@@ -58,6 +58,11 @@ import type {
   PromptAnswer,
   RunCardInput,
   TaskRun,
+  TrafficFlow,
+  TrafficFlows,
+  TrafficMode,
+  TrafficQuery,
+  TrafficState,
   WidgetKind,
   WidgetView,
 } from "./types"
@@ -150,6 +155,12 @@ export interface MoloApi {
   readAgentNotifications(ids?: string[]): Promise<number>
   clearAgentNotifications(ids?: string[]): Promise<number>
   muteAgentSender(sender: string, muted: boolean): Promise<void>
+  traffic(deviceId: string): Promise<TrafficState>
+  setTrafficMode(deviceId: string, mode: TrafficMode): Promise<TrafficState>
+  openTrafficCapture(deviceId: string, minutes?: number): Promise<TrafficState>
+  closeTrafficCapture(deviceId: string): Promise<TrafficState>
+  trafficFlows(deviceId: string, query: TrafficQuery): Promise<TrafficFlows>
+  trafficFlow(deviceId: string, flowId: string): Promise<TrafficFlow>
   watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void, onOpen?: () => void): () => void
 
   integrations(): Promise<Integrations>

@@ -243,6 +243,18 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     dismissVariableRequest: async (requestId) =>
       done(await c.DELETE("/api/v1/variables/requests/{id}", { params: { path: { id: requestId } } })),
     schedules: async () => data(await c.GET("/api/v1/schedules")) ?? [],
+    traffic: async (deviceId) => data(await c.GET("/api/v1/devices/{id}/traffic", id(deviceId))),
+    setTrafficMode: async (deviceId, mode) =>
+      data(await c.PUT("/api/v1/devices/{id}/traffic", { ...id(deviceId), body: { mode } })),
+    openTrafficCapture: async (deviceId, minutes) =>
+      data(await c.POST("/api/v1/devices/{id}/traffic/capture", { ...id(deviceId), body: minutes ? { minutes } : {} })),
+    closeTrafficCapture: async (deviceId) => data(await c.DELETE("/api/v1/devices/{id}/traffic/capture", id(deviceId))),
+    trafficFlows: async (deviceId, query) =>
+      data(await c.GET("/api/v1/devices/{id}/traffic/flows", { params: { path: { id: deviceId }, query } })),
+    trafficFlow: async (deviceId, flowId) =>
+      data(
+        await c.GET("/api/v1/devices/{id}/traffic/flows/{flow}", { params: { path: { id: deviceId, flow: flowId } } }),
+      ),
     approveSchedule: async (scheduleId, rev) =>
       data(await c.POST("/api/v1/schedules/{id}/approve", { ...id(scheduleId), body: { rev } })),
     setScheduleEnabled: async (scheduleId, enabled) =>

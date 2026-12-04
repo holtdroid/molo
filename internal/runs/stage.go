@@ -70,6 +70,7 @@ func (b *backend) stage(ctx context.Context, raw json.RawMessage) (any, error) {
 		r: b.r, l: b.l, lease: b.lease, slug: sc.Slug, level: b.level + 1, chain: chain, prefix: b.prefix + "[" + sc.Slug + "] ",
 		actor: activity.Actor{Kind: activity.ActorScript, Name: sc.Slug + " · stage of " + b.slug, Token: b.actor.Token},
 		caps:  needs(sc.Meta.Needs, b.caps), wallet: b.wallet, meta: sc.Meta, whys: map[float64]string{}, values: values, masker: vars.NewMasker(values),
+		tr: b.tr,
 	}
 	started := b.r.opts.Now().UTC()
 	b.l.mu.Lock()

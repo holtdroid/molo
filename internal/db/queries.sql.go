@@ -516,6 +516,15 @@ func (q *Queries) DeleteDeviceSleep(ctx context.Context, deviceID string) error 
 	return err
 }
 
+const deleteDeviceTraffic = `-- name: DeleteDeviceTraffic :exec
+DELETE FROM device_traffic WHERE device_id = ?
+`
+
+func (q *Queries) DeleteDeviceTraffic(ctx context.Context, deviceID string) error {
+	_, err := q.db.ExecContext(ctx, deleteDeviceTraffic, deviceID)
+	return err
+}
+
 const deleteMCPToken = `-- name: DeleteMCPToken :execrows
 DELETE FROM mcp_tokens WHERE id = ?
 `
@@ -1280,6 +1289,33 @@ func (q *Queries) ListDeviceScreen(ctx context.Context) ([]DeviceScreen, error) 
 	return items, nil
 }
 
+const listDeviceTraffic = `-- name: ListDeviceTraffic :many
+SELECT device_id, mode FROM device_traffic ORDER BY device_id
+`
+
+func (q *Queries) ListDeviceTraffic(ctx context.Context) ([]DeviceTraffic, error) {
+	rows, err := q.db.QueryContext(ctx, listDeviceTraffic)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []DeviceTraffic
+	for rows.Next() {
+		var i DeviceTraffic
+		if err := rows.Scan(&i.DeviceID, &i.Mode); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listMCPTokens = `-- name: ListMCPTokens :many
 SELECT id, name, preset, hash, hint, created_at, last_used_at FROM mcp_tokens ORDER BY created_at, id
 `
@@ -1861,6 +1897,21 @@ type PutDeviceSleepParams struct {
 
 func (q *Queries) PutDeviceSleep(ctx context.Context, arg PutDeviceSleepParams) error {
 	_, err := q.db.ExecContext(ctx, putDeviceSleep, arg.DeviceID, arg.Since)
+	return err
+}
+
+const putDeviceTraffic = `-- name: PutDeviceTraffic :exec
+INSERT INTO device_traffic (device_id, mode) VALUES (?, ?)
+ON CONFLICT (device_id) DO UPDATE SET mode = excluded.mode
+`
+
+type PutDeviceTrafficParams struct {
+	DeviceID string
+	Mode     string
+}
+
+func (q *Queries) PutDeviceTraffic(ctx context.Context, arg PutDeviceTrafficParams) error {
+	_, err := q.db.ExecContext(ctx, putDeviceTraffic, arg.DeviceID, arg.Mode)
 	return err
 }
 

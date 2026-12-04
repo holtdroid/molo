@@ -59,6 +59,12 @@ export type AgentNotification = Schemas["AgentNotification"]
 export type AgentAction = Schemas["AgentAction"]
 export type NotifyLevel = AgentNotification["level"]
 export type ScriptRun = Schemas["Run"]
+export type TrafficState = Schemas["TrafficState"]
+export type TrafficMode = TrafficState["mode"]
+export type TrafficWindow = Schemas["Window"]
+export type TrafficFlows = Schemas["TrafficFlows"]
+export type TrafficFlow = Schemas["DevToolsRequest"]
+export type TrafficQuery = { since?: number; contains?: string; status?: string; limit?: number }
 
 export type SetupInput = { token: string; password: string }
 

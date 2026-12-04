@@ -9,6 +9,7 @@ Molo has no AI agent of its own. You bring yours (Claude, Codex, Cursor, any MCP
 1. [Agents and tokens](agents.md): what works today, the MCP endpoint, tokens and presets, making the server reachable, security.
 2. [Connect a client](agent-clients.md): Claude Code, Claude Desktop, Cursor, VS Code, Codex CLI, any other MCP client.
 3. [Cloud and scheduled agents](cloud-agents.md): Claude Code on the web and routines, Codex cloud, GitHub Actions on a cron.
-4. [Examples](agent-examples.md): prompts for a daily promo check, reading a code, setting up an app, collecting loyalty balances.
+4. [App traffic](traffic.md): letting agents and scripts read the requests apps make, the Off, On demand and Always modes, turning it on in the server.
+5. [Examples](agent-examples.md): prompts for a daily promo check, reading a code, setting up an app, collecting loyalty balances.
 
 Hostnames in these guides are placeholders: replace `molo.example.dev` with your server's address.
