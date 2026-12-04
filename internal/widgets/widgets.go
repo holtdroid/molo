@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -507,17 +508,27 @@ func (d Data) String(v Value) string {
 }
 
 func (d Data) Float(v Value) (float64, bool) {
+	var f float64
 	switch x := d.resolve(v).(type) {
 	case float64:
-		return x, true
+		f = x
 	case json.Number:
-		f, err := x.Float64()
-		return f, err == nil
+		var err error
+		if f, err = x.Float64(); err != nil {
+			return 0, false
+		}
 	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(x), 64)
-		return f, err == nil
+		var err error
+		if f, err = strconv.ParseFloat(strings.TrimSpace(x), 64); err != nil {
+			return 0, false
+		}
+	default:
+		return 0, false
 	}
-	return 0, false
+	if math.IsNaN(f) || math.IsInf(f, 0) {
+		return 0, false
+	}
+	return f, true
 }
 
 func (d Data) Items(it Items, limit int) []ListItem {
@@ -564,7 +575,13 @@ func (d Data) Points(p Points) []float64 {
 	if len(pts) > MaxStoredPoints {
 		pts = pts[len(pts)-MaxStoredPoints:]
 	}
-	return pts
+	out := make([]float64, 0, len(pts))
+	for _, f := range pts {
+		if !math.IsNaN(f) {
+			out = append(out, max(-MaxPointValue, min(MaxPointValue, f)))
+		}
+	}
+	return out
 }
 
 func formatScalar(x any) string {

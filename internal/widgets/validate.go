@@ -27,6 +27,7 @@ const (
 	MaxSeries         = 3
 	MaxPoints         = 60
 	MaxStoredPoints   = 90
+	MaxPointValue     = 1e12
 	MaxCodeText       = 1024
 	MaxLinearCodeText = 80
 	MaxParamsBytes    = 2048
@@ -177,6 +178,9 @@ func parseEvery(s string) (time.Duration, error) {
 		n, err := strconv.Atoi(days)
 		if err != nil {
 			return 0, err
+		}
+		if n < 0 || n > 3650 {
+			return 0, fmt.Errorf("%d days is out of range", n)
 		}
 		return time.Duration(n) * 24 * time.Hour, nil
 	}

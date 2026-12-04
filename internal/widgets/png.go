@@ -173,10 +173,21 @@ func (p *painter) ellipsize(st textStyle, s string, w float64) string {
 		return s
 	}
 	r := []rune(s)
-	for len(r) > 0 && p.width(st, string(r)+"…") > w {
-		r = r[:len(r)-1]
+	return string(r[:p.fit(st, r, w-p.width(st, "…"))]) + "…"
+}
+
+func (p *painter) fit(st textStyle, r []rune, w float64) int {
+	pair := p.faces(st)
+	limit := fixed.Int26_6(math.Floor(w * p.s * 64))
+	var acc fixed.Int26_6
+	for i, c := range r {
+		a, _ := pair[p.fs.script(c)].GlyphAdvance(c)
+		if acc+a > limit {
+			return i
+		}
+		acc += a
 	}
-	return string(r) + "…"
+	return len(r)
 }
 
 func (p *painter) layout(runs []run, w float64) [][]run {
@@ -206,10 +217,7 @@ func (p *painter) layout(runs []run, w float64) [][]run {
 			}
 			for tw > w && tok != "" {
 				r := []rune(tok)
-				n := len(r)
-				for n > 1 && p.width(rn.st, string(r[:n])) > w-x {
-					n--
-				}
+				n := max(1, p.fit(rn.st, r, w-x))
 				push(string(r[:n]), rn.st)
 				newline()
 				tok = string(r[n:])

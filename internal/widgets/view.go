@@ -142,14 +142,27 @@ type walletView struct {
 }
 
 type resolver struct {
-	ctx  context.Context
-	opts Options
+	ctx   context.Context
+	opts  Options
+	icons map[Icon]*iconView
 }
 
 func (r *resolver) icon(ic *Icon) *iconView {
 	if ic == nil || validIcon(*ic) != nil {
 		return nil
 	}
+	if v, ok := r.icons[*ic]; ok {
+		return v
+	}
+	v := r.loadIcon(ic)
+	if r.icons == nil {
+		r.icons = map[Icon]*iconView{}
+	}
+	r.icons[*ic] = v
+	return v
+}
+
+func (r *resolver) loadIcon(ic *Icon) *iconView {
 	if ic.App != "" {
 		if r.opts.AppIcons == nil {
 			return nil

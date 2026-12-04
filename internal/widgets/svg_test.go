@@ -45,6 +45,7 @@ func TestSanitizeSVGRejects(t *testing.T) {
 	deep := strings.Repeat("<g>", 9) + strings.Repeat("</g>", 9)
 	cases := map[string]string{
 		"script":             open + `<script>alert(1)</script></svg>`,
+		"attr out of range":  open + `<circle cx="1" cy="1" r="9999"/></svg>`,
 		"foreignObject":      open + `<foreignObject><div xmlns="http://www.w3.org/1999/xhtml">x</div></foreignObject></svg>`,
 		"xlink href":         `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 24 24"><use xlink:href="#a"/></svg>`,
 		"prefixed attr":      open + `<path xlink:href="javascript:alert(1)" d="M0 0"/></svg>`,

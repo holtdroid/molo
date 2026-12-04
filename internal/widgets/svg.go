@@ -221,6 +221,9 @@ func checkNumber(nonNegative bool) func(string) (string, error) {
 		if nonNegative && strings.HasPrefix(s, "-") {
 			return "", fmt.Errorf("%q must not be negative", s)
 		}
+		if err := checkMagnitudes(s); err != nil {
+			return "", err
+		}
 		return s, nil
 	}
 }

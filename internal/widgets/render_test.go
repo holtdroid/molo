@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 var update = flag.Bool("update", false, "rewrite golden files")
@@ -281,5 +282,73 @@ func TestLimitsRenderConcurrently(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Fatal(err)
 		}
+	}
+}
+
+func TestLongUnbrokenTextRendersQuickly(t *testing.T) {
+	cell := `{"text":{"md":{"$":"data.x"}}}`
+	row := `{"row":{"blocks":[` + cell + `,` + cell + `,` + cell + `,` + cell + `]}}`
+	blocks := make([]string, 6)
+	for i := range blocks {
+		blocks[i] = row
+	}
+	w, err := ParseWidget([]byte(`{"id":"a","title":"t","size":"m","blocks":[` + strings.Join(blocks, ",") + `]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := ParseWallet([]byte(`{"kind":"wallet","program":"p","fields":{"a":{"$":"data.x"},"b":{"$":"data.x"},"c":{"$":"data.x"},"d":{"$":"data.x"},"e":{"$":"data.x"},"f":{"$":"data.x"},"balance":{"$":"data.x"},"tier":{"$":"data.x"}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{Data: Data{"x": strings.Repeat("Ж", MaxResolvedString)}}
+	start := time.Now()
+	if _, err := RenderWidgetPNG(context.Background(), w, opts); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := RenderWalletPNG(context.Background(), c, opts); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 30*time.Second {
+		t.Fatalf("rendering took %s", d)
+	}
+}
+
+func TestExtremeNumbersStayFinite(t *testing.T) {
+	w, err := ParseWidget([]byte(`{"id":"a","title":"t","size":"m","blocks":[{"chart":{"kind":"line","series":[{"points":[1.7e308,-1.7e308,0]}]}},{"chart":{"kind":"bar","series":[{"points":{"$":"data.p"}}]}},{"progress":{"label":"p","value":{"$":"data.nan"},"max":1}},{"tier":{"name":"t","progress":{"$":"data.nan"}}}]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := Options{Data: Data{"p": []any{1.7e308, -1.7e308}, "nan": "NaN"}}
+	html, err := RenderWidgetHTML(context.Background(), w, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(html); strings.Contains(s, "NaN") || strings.Contains(s, "Inf") {
+		t.Fatalf("non-finite number in the output:\n%s", s)
+	}
+	if _, err := RenderWidgetPNG(context.Background(), w, opts); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type countingIcons struct{ calls *int }
+
+func (c countingIcons) AppIcon(ctx context.Context, pkg string) ([]byte, error) {
+	*c.calls++
+	return fakeAssets{}.AppIcon(ctx, pkg)
+}
+
+func TestRepeatedIconsLoadOnce(t *testing.T) {
+	items := make([]ListItem, MaxListItems)
+	for i := range items {
+		items[i] = ListItem{Title: "x", Icon: &Icon{App: "com.example.greenleaf"}}
+	}
+	w := &Widget{ID: "a", Title: "t", Size: SizeM, Icon: &Icon{App: "com.example.greenleaf"}, Blocks: []Block{{List: &List{Items: Items{Lit: items}}}, {List: &List{Items: Items{Lit: items}}}}}
+	calls := 0
+	if _, err := RenderWidgetHTML(context.Background(), w, Options{AppIcons: countingIcons{&calls}}); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 {
+		t.Fatalf("app icon loaded %d times", calls)
 	}
 }

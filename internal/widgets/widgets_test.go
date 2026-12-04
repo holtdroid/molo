@@ -93,6 +93,7 @@ var corpus = []struct {
 	{"divider value", widgetDoc(`{"divider":{"x":1}}`), `unknown field "x"`},
 	{"updated no at", widgetDoc(`{"updated":{}}`), "at: is required"},
 	{"refresh too often", `{"id":"w","title":"T","size":"s","blocks":[{"divider":{}}],"refresh":{"run":"sync","every":"1m"}}`, "must be between"},
+	{"refresh days overflow", `{"id":"w","title":"T","size":"s","blocks":[{"divider":{}}],"refresh":{"run":"sync","every":"213503982336d"}}`, "must be a duration"},
 	{"refresh bad", `{"id":"w","title":"T","size":"s","blocks":[{"divider":{}}],"refresh":{"run":"sync","every":"often"}}`, "must be a duration"},
 	{"control chars", `{"id":"w","title":"a\u0007b","size":"m","blocks":[{"divider":{}}]}`, "control characters"},
 	{"wallet kind", `{"kind":"wallet","program":"","fields":{}}`, "program: is required"},
@@ -137,7 +138,7 @@ var goOnly = map[string]bool{
 	"md link": true, "md image": true, "md html": true, "md url": true,
 	"code checksum": true, "code ec for ean": true, "code version": false,
 	"wallet code": true, "control chars": true, "button params array": false,
-	"too many blocks": false, "refresh too often": true, "refresh bad": false,
+	"too many blocks": false, "refresh too often": true, "refresh days overflow": true, "refresh bad": false,
 	"image bad app": false, "chart string points": false,
 }
 
