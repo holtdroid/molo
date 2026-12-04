@@ -3,6 +3,7 @@ package vars
 import (
 	"encoding/base32"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -278,5 +279,29 @@ func TestRequests(t *testing.T) {
 	}
 	if err := s.Dismiss(ctx, list[0].ID); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("dismiss twice: %v", err)
+	}
+
+	first, err := s.Ask(ctx, RequestInput{Name: "SHOP", Kind: KindLogin, Why: "sign in"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range maxRequests - 1 {
+		if _, err := s.Ask(ctx, RequestInput{Name: fmt.Sprintf("FILL_%d", i), Kind: KindVar, Why: "fill"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.Ask(ctx, RequestInput{Name: "ONE_MORE", Kind: KindVar, Why: "w"}); !errors.Is(err, ErrInvalid) {
+		t.Fatalf("over the limit: %v", err)
+	}
+	again, err := s.Ask(ctx, RequestInput{Name: "SHOP", Kind: KindLogin, Why: "sign in to the shop"})
+	if err != nil || again.ID != first.ID {
+		t.Fatalf("refresh at the limit = %+v %v, want id %s", again, err, first.ID)
+	}
+	if _, err := s.Import(ctx, []byte("name,url,username,password\nShop,,me,shop-pass\n")); err != nil {
+		t.Fatal(err)
+	}
+	list, _ = s.Requests(ctx)
+	if len(list) != maxRequests-1 || slices.ContainsFunc(list, func(r ValueRequest) bool { return r.Name == "SHOP" }) {
+		t.Fatalf("import did not answer the request: %d left", len(list))
 	}
 }

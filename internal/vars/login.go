@@ -317,6 +317,9 @@ func (s *Store) Import(ctx context.Context, data []byte) (ImportResult, error) {
 		}); err != nil {
 			return res, err
 		}
+		if err := s.db.FulfillVariableRequest(ctx, db.FulfillVariableRequestParams{Scope: ScopeServer, Name: name}); err != nil {
+			return res, err
+		}
 		res.Imported = append(res.Imported, name)
 	}
 	slices.SortFunc(res.Skipped, func(a, b SkippedLine) int { return a.Line - b.Line })
@@ -404,17 +407,22 @@ func (s *Store) Ask(ctx context.Context, in RequestInput) (ValueRequest, error) 
 	}
 	s.write.Lock()
 	defer s.write.Unlock()
-	n, err := s.db.CountVariableRequests(ctx)
+	open, err := s.db.ListVariableRequests(ctx)
 	if err != nil {
 		return ValueRequest{}, err
 	}
-	if n >= maxRequests {
-		return ValueRequest{}, fmt.Errorf("%w: %d requests already wait for the owner; let them answer first", ErrInvalid, n)
+	sc := scope(in.Script)
+	id := "vr_" + randomID()
+	at := slices.IndexFunc(open, func(r db.VariableRequest) bool { return r.Scope == sc && r.Name == in.Name })
+	if at >= 0 {
+		id = open[at].ID
+	} else if len(open) >= maxRequests {
+		return ValueRequest{}, fmt.Errorf("%w: %d requests already wait for the owner; let them answer first", ErrInvalid, len(open))
 	}
 	appsJSON, _ := json.Marshal(nonNil(probe.Apps))
 	sitesJSON, _ := json.Marshal(nonNil(probe.Sites))
 	row := db.VariableRequest{
-		ID: "vr_" + randomID(), Scope: scope(in.Script), Name: in.Name, Kind: string(in.Kind), Why: in.Why,
+		ID: id, Scope: sc, Name: in.Name, Kind: string(in.Kind), Why: in.Why,
 		Apps: string(appsJSON), Sites: string(sitesJSON), RequestedBy: clipRunes(in.By, 80), CreatedAt: s.now().UTC(),
 	}
 	if err := s.db.PutVariableRequest(ctx, db.PutVariableRequestParams(row)); err != nil {

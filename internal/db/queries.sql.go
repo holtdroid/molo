@@ -63,17 +63,6 @@ func (q *Queries) BumpOwnerEpoch(ctx context.Context) error {
 	return err
 }
 
-const countVariableRequests = `-- name: CountVariableRequests :one
-SELECT COUNT(*) FROM variable_requests
-`
-
-func (q *Queries) CountVariableRequests(ctx context.Context) (int64, error) {
-	row := q.db.QueryRowContext(ctx, countVariableRequests)
-	var count int64
-	err := row.Scan(&count)
-	return count, err
-}
-
 const createMCPToken = `-- name: CreateMCPToken :exec
 INSERT INTO mcp_tokens (id, name, preset, hash, hint, created_at) VALUES (?, ?, ?, ?, ?, ?)
 `

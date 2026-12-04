@@ -62,7 +62,7 @@
 | `script.log` | `slug, run?` | `studio.read` |
 | `widget.save` / `widget.preview` / `widget.show` | `id, spec` / `id \| spec, format: html\|png, theme?` / `id` | `studio.write` / `studio.read` / `studio.read` |
 | `wallet.save` / `wallet.update` / `wallet.show` | `id, spec` / `id, patch` / `id` | `wallet` |
-| `vars.list` / `vars.request` | – / `name, kind: var\|secret, why, scope` | `studio.read` / `studio.write` |
+| `vars.list` / `vars.request` | – / `name, kind: var\|secret\|login, why, scope?, apps?, sites?` | `studio.read` / `studio.write` |
 | `notify` | раздел 10 | `notify` |
 | `upload.link` | `purpose: code\|image, ttl?` | `studio.write` |
 | `types` | – | `studio.read` |
@@ -284,7 +284,7 @@ run_queue     {id, device, script, params, priority, enqueuedAt, maxWaitUntil, s
 Запрос мейнтейнера 2026-12-04: расширить хранилище секретов до менеджера паролей, встроенного в систему устройства и доступного только в web-панели и через MCP, с привязкой записей к приложениям и сайтам.
 
 - **Запись** — вид секрета `login`: `{title, username, password, totp?, notes?, apps: [package…], sites: [origin…]}`. Шифрование, `rekey` и поведение при `memory` — те же, что у секретов. Пароль и TOTP-сид после записи не отдаются ни в API, ни агенту; `username`, `title`, `apps` и `sites` видны.
-- **Где доступно.** Создание, правка и просмотр пароля (после недавнего входа) — только web-панель. Нативные клиенты записей не показывают. MCP видит метаданные и может попросить запись (`vars.request {kind: login, apps, sites}`), а скрипты используют её через `login.fill(entry, {username: sel, password: sel})`: значения вводятся на устройство, в скрипт не попадают и маскируются везде, как секреты.
+- **Где доступно.** Создание, правка и просмотр пароля (после недавнего входа) — только web-панель. Нативные клиенты записей не показывают. MCP видит метаданные и может попросить запись (`vars.request {kind: login, apps, sites}`), а скрипты используют её через `login.fill(entry, {username: sel, password: sel})`: значения вводятся на устройство, в скрипт не попадают и маскируются везде, как секреты. Маска не мешает скрипту нарочно ввести секрет в видимое поле и подобрать его через `find`/`wait_for`; это закроет проверка привязки при вводе.
 - **Интеграция в систему устройства.** Сервис автозаполнения Android (`AutofillService`) в molo-bridge (P3): когда приложение из `apps` или сайт из `sites` (WebView и Chrome отдают домен через `webDomain`) запрашивает заполнение, bridge спрашивает сервер по каналу агента, и владелец заполняет поле прямо со стрима, без копирования через буфер. Сопоставление строгое: пакет плюс сертификат подписи (запоминается при первой привязке), сайт — по origin. На устройстве ничего не хранится.
 - **Импорт и экспорт** — CSV в форматах Bitwarden, 1Password и Chrome, только в web, после недавнего входа. TOTP показывается в web кодом с таймером, скрипт получает его через `login.totp(entry)` (значение маскируется).
 - **Как реализовано (2026-12-04).** Логин — вид `login` в таблице `variables`, без новой схемы. `login.totp(entry)` возвращает не код, а дескриптор `{$totp}`, как `secret()`: код подставляется только в текст шага `type`, в скрипт не попадает вовсе. Есть и `login.info(entry)` (метаданные). Правка логина в web идёт через показ записи (сначала Show, потом Edit), поэтому форма отправляет все поля. Сделан только импорт: экспорт CSV, проверка привязки к `apps`/`sites` при вводе и `AutofillService` — позже. Имена при импорте — из заголовков записей, в области сервера.

@@ -146,9 +146,6 @@ ON CONFLICT (scope, name) DO UPDATE SET kind = excluded.kind, why = excluded.why
 -- name: ListVariableRequests :many
 SELECT * FROM variable_requests ORDER BY created_at, scope, name;
 
--- name: CountVariableRequests :one
-SELECT COUNT(*) FROM variable_requests;
-
 -- name: DeleteVariableRequest :execrows
 DELETE FROM variable_requests WHERE id = ?;
 
