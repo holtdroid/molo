@@ -831,7 +831,9 @@
                 "skills.run",
                 "wallet",
                 "notify",
-                "traffic"
+                "traffic",
+                "web",
+                "web.eval"
               ],
               "type": "string"
             },
@@ -2315,7 +2317,9 @@
                 "skills.run",
                 "wallet",
                 "notify",
-                "traffic"
+                "traffic",
+                "web",
+                "web.eval"
               ],
               "type": "string"
             },
@@ -3808,7 +3812,9 @@
                 "skills.run",
                 "wallet",
                 "notify",
-                "traffic"
+                "traffic",
+                "web",
+                "web.eval"
               ],
               "type": "string"
             },
@@ -3901,7 +3907,9 @@
                 "skills.run",
                 "wallet",
                 "notify",
-                "traffic"
+                "traffic",
+                "web",
+                "web.eval"
               ],
               "type": "string"
             },
@@ -3945,7 +3953,9 @@
                 "skills.run",
                 "wallet",
                 "notify",
-                "traffic"
+                "traffic",
+                "web",
+                "web.eval"
               ],
               "type": "string"
             },

@@ -3,11 +3,32 @@ import type { McpToken, McpTokenOptions } from "@/api/types"
 import { deviceScope, expiryNote, grantOptions, ordered, presetFor, toggle } from "./tokens"
 
 const options: McpTokenOptions = {
-  capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify", "traffic"],
+  capabilities: [
+    "screen",
+    "input",
+    "studio.read",
+    "studio.write",
+    "skills.run",
+    "wallet",
+    "notify",
+    "traffic",
+    "web",
+    "web.eval",
+  ],
   presets: [
     {
       name: "assistant",
-      capabilities: ["screen", "input", "studio.read", "studio.write", "skills.run", "wallet", "notify", "traffic"],
+      capabilities: [
+        "screen",
+        "input",
+        "studio.read",
+        "studio.write",
+        "skills.run",
+        "wallet",
+        "notify",
+        "traffic",
+        "web",
+      ],
       expiresInDays: 0,
     },
     { name: "automation", capabilities: ["screen", "studio.read", "skills.run", "notify"], expiresInDays: 90 },

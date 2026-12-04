@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -168,7 +169,9 @@ func (s *Server) trafficClosedResult(device string, c *appblock.TrafficClosed) *
 	})
 }
 
+var untrustedTag = regexp.MustCompile(`(?i)<(\s*/?\s*untrusted)`)
+
 func untrustedFrom(source, text string) string {
-	text = strings.ReplaceAll(text, "</untrusted>", "<\\/untrusted>")
+	text = untrustedTag.ReplaceAllString(text, "<\\$1")
 	return "<untrusted source=\"" + source + "\">\n" + text + "\n</untrusted>"
 }

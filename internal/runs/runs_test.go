@@ -46,6 +46,7 @@ type fakeDevice struct {
 	blocked int
 	fails   bool
 	echo    bool
+	webs    []string
 }
 
 func (f *fakeDevice) blockedNow() int {
@@ -74,6 +75,13 @@ func (f *fakeDevice) ScriptLook(_ context.Context, actor activity.Actor, device 
 		return `[e1] TextView "Code SAVE10 Active"`, nil
 	}
 	return `[e1] Button "Promo"`, nil
+}
+
+func (f *fakeDevice) ScriptWeb(_ context.Context, _ activity.Actor, _ string, params json.RawMessage) (any, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.webs = append(f.webs, string(params))
+	return "[w12] button \"Buy\"", nil
 }
 
 func (f *fakeDevice) ScriptDo(ctx context.Context, _ activity.Actor, _ string, params json.RawMessage) (any, error) {

@@ -145,6 +145,8 @@ export async function run(p: Params<typeof meta>) {
 }
 ```
 
+**`web.*` сделано (2026-12-04, `internal/runs/web.go`, `internal/mcp/web.go`).** Чтение: `web.targets()`, `web.dom(opts?)`, `web.text(opts?)`, `web.find(query, opts?)`, `web.console(opts?)`, `web.network(opts?)` — нужны `"screen"` и `"web"` в `meta.needs` (как `device.look` и `molo_look web`); `web.request(id)` (заголовки и тела) — ещё и `"traffic"`. Действия: `web.click`, `web.tap`, `web.fill(sel, value)`, `web.type(text, {sel?, submit?})`, `web.select(sel, {value|label|index|checked})`, `web.scroll(dir, {sel?, amount?})`, `web.key`, `web.navigate(url)` — `"web"` и `"input"`, это шаги `molo_do` через тот же `ScriptDo` (лента, lease, `guard` заблокированного приложения, пауза владельца); `web.wait({sel|text|gone|js?})` и `web.eval(js)` — для `js` ещё `"web.eval"`. `web.fill` и `web.type` принимают `secret()` и `login.totp()`: значение подставляет сервер, как у `screen.type`. Чтение идёт через `ScriptWeb` с тем же фильтром списка запрета, что у `molo_look web`; ответы проходят маску секретов запуска. Студия знает `web` и `web.eval` в `meta.needs` и не пускает их шире capabilities токена. `web.console()` пока возвращает пустой список: агент holtdroid держит строки консоли только во время записи сессии ([mcp.md](mcp.md) раздел 4).
+
 ## 4. Версии через go-git
 
 - Раскладка `studio.git`: `scripts/<slug>/*.ts`, `widgets/<id>.json`, `wallet/<id>.json`, `icons/<name>.svg`, `tasks/<id>/brief.md`. Заметки, наблюдения, данные виджетов и переменные — в sqlite: они растут и чистятся по ретенции.

@@ -180,7 +180,11 @@ func (b *backend) typeSecrets(ctx context.Context, raw json.RawMessage) (json.Ra
 	steps, _ := p["steps"].([]any)
 	for _, s := range steps {
 		step, _ := s.(map[string]any)
-		handle, ok := step["type"].(map[string]any)
+		key := "type"
+		if op, _ := step["web"].(string); op == "fill" || op == "type" {
+			key = "value"
+		}
+		handle, ok := step[key].(map[string]any)
 		if !ok {
 			continue
 		}
@@ -188,14 +192,14 @@ func (b *backend) typeSecrets(ctx context.Context, raw json.RawMessage) (json.Ra
 		if err != nil {
 			return nil, err
 		}
-		step["type"] = value
+		step[key] = value
 	}
 	out, err := json.Marshal(p)
 	if err != nil {
 		return nil, err
 	}
 	if leftover(p) {
-		return nil, errors.New("a secret() or login.totp() handle can only be the text of a type step")
+		return nil, errors.New("a secret() or login.totp() handle can only be the text of a type step or the value of web.fill and web.type")
 	}
 	return out, nil
 }

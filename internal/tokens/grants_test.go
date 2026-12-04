@@ -26,6 +26,8 @@ func TestCheckGrant(t *testing.T) {
 		{"custom is no grant preset", tokens.PresetCustom, []tokens.Capability{tokens.CapScreen}, false},
 		{"assistant traffic", tokens.PresetAssistant, []tokens.Capability{tokens.CapTraffic}, true},
 		{"automation without traffic", tokens.PresetAutomation, []tokens.Capability{tokens.CapTraffic}, false},
+		{"assistant web", tokens.PresetAssistant, []tokens.Capability{tokens.CapWeb}, true},
+		{"assistant without web.eval", tokens.PresetAssistant, []tokens.Capability{tokens.CapWebEval}, false},
 	}
 	for _, tt := range tests {
 		if err := tokens.CheckGrant(tt.preset, tt.caps); (err == nil) != tt.ok {

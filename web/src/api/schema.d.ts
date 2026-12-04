@@ -1688,7 +1688,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description the token's own set instead of the preset's */
-            capabilities?: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic")[];
+            capabilities?: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval")[];
             /** @description ids of the devices the token may use; empty is every device */
             devices?: string[];
             /**
@@ -2290,7 +2290,7 @@ export interface components {
             phrase: string;
         };
         PresetInfo: {
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval")[];
             /**
              * Format: int64
              * @description the default lifetime; 0 never expires
@@ -2871,7 +2871,7 @@ export interface components {
              * @example https://example.com/api/schemas/Token.json
              */
             readonly $schema?: string;
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval")[];
             /** @description the OAuth client id of a grant */
             client?: string;
             /** Format: date-time */
@@ -2907,7 +2907,7 @@ export interface components {
              * @example https://example.com/api/schemas/TokenAccessInput.json
              */
             readonly $schema?: string;
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval")[];
             /** @description ids of the devices the token may use; empty is every device */
             devices: string[];
         };
@@ -2919,7 +2919,7 @@ export interface components {
              */
             readonly $schema?: string;
             /** @description every capability a token can hold */
-            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic")[];
+            capabilities: ("screen" | "input" | "studio.read" | "studio.write" | "skills.run" | "wallet" | "notify" | "traffic" | "web" | "web.eval")[];
             presets: components["schemas"]["PresetInfo"][];
         };
         TrafficFlows: {

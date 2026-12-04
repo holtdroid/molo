@@ -36,9 +36,11 @@ const (
 	CapWallet      Capability = "wallet"
 	CapNotify      Capability = "notify"
 	CapTraffic     Capability = "traffic"
+	CapWeb         Capability = "web"
+	CapWebEval     Capability = "web.eval"
 )
 
-var all = []Capability{CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify, CapTraffic}
+var all = []Capability{CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify, CapTraffic, CapWeb, CapWebEval}
 
 // All lists every capability a token can hold.
 func All() []Capability { return slices.Clone(all) }
@@ -53,7 +55,7 @@ const (
 )
 
 var presets = map[Preset][]Capability{
-	PresetAssistant:  {CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify, CapTraffic},
+	PresetAssistant:  {CapScreen, CapInput, CapStudioRead, CapStudioWrite, CapSkillsRun, CapWallet, CapNotify, CapTraffic, CapWeb},
 	PresetViewer:     {CapScreen, CapStudioRead},
 	PresetAutomation: {CapScreen, CapStudioRead, CapSkillsRun, CapNotify},
 }
@@ -95,7 +97,7 @@ type Token struct {
 	ID           string       `json:"id"`
 	Name         string       `json:"name"`
 	Preset       Preset       `json:"preset" enum:"assistant,viewer,automation,custom" doc:"custom: capabilities the owner picked that match no preset; an OAuth grant keeps the preset it was granted under"`
-	Capabilities []Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic"`
+	Capabilities []Capability `json:"capabilities" enum:"screen,input,studio.read,studio.write,skills.run,wallet,notify,traffic,web,web.eval"`
 	Devices      []string     `json:"devices" doc:"ids of the devices the token may use; empty is every device"`
 	Hint         string       `json:"hint" doc:"the secret's first and last characters; OAuth for a grant"`
 	CreatedAt    time.Time    `json:"createdAt"`

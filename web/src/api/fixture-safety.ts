@@ -15,12 +15,14 @@ export const allCapabilities: McpCapability[] = [
   "wallet",
   "notify",
   "traffic",
+  "web",
+  "web.eval",
 ]
 
 export const tokenOptions: McpTokenOptions = {
   capabilities: allCapabilities,
   presets: [
-    { name: "assistant", capabilities: allCapabilities, expiresInDays: 0 },
+    { name: "assistant", capabilities: allCapabilities.filter((c) => c !== "web.eval"), expiresInDays: 0 },
     { name: "automation", capabilities: ["screen", "studio.read", "skills.run", "notify"], expiresInDays: 90 },
     { name: "viewer", capabilities: ["screen", "studio.read"], expiresInDays: 0 },
   ],

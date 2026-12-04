@@ -12,6 +12,7 @@ import (
 	_ "image/jpeg"
 	"maps"
 	"net/http"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -334,6 +335,12 @@ func TestMCP(t *testing.T) {
 	}
 	t.Logf("activity: %d events", len(events))
 
+	if len(c.docker) > 0 {
+		testMCPWeb(t, c, assistant, viewer, d.ID)
+	} else {
+		t.Log("web skipped: set MOLO_E2E_DOCKER")
+	}
+
 	c.do(ctx, http.MethodPost, "/api/v1/devices/"+d.ID+"/agent-control", map[string]string{"action": "pause"}, nil)
 	r = mustTool(t, assistant, "molo_do", with(map[string]any{"steps": []any{map[string]any{"home": true}}}))
 	if res, _ := r.do(t); !r.isError || res.Status != "paused_by_owner" {
@@ -345,5 +352,74 @@ func TestMCP(t *testing.T) {
 	c.do(ctx, http.MethodPost, "/api/v1/devices/"+d.ID+"/agent-control", map[string]string{"action": "resume"}, nil)
 	if res, _, _ := act(t, assistant, with(map[string]any{"steps": []any{map[string]any{"home": true}}, "observe": "none"})); !res.OK {
 		t.Fatalf("molo_do after resume: %+v", res)
+	}
+}
+
+const webPage = `<title>Molo e2e</title><body onload="setInterval(()=>fetch('http://127.0.0.1:9/molo-e2e-tick').catch(()=>0),500)"><input id=q placeholder=Query>` +
+	`<button id=go onclick="document.getElementById('out').textContent='Hello '+document.getElementById('q').value">Go</button><p id=out></p></body>`
+
+func testMCPWeb(t *testing.T, c *client, assistant, viewer *sdk.ClientSession, device string) {
+	ctx := t.Context()
+	with := func(extra map[string]any) map[string]any {
+		out := map[string]any{"device": device, "note": "molo e2e web"}
+		maps.Copy(out, extra)
+		return out
+	}
+	c.android(ctx, device, "am start -a android.intent.action.VIEW -n org.chromium.webview_shell/.WebViewBrowserActivity -d 'data:text/html,"+url.PathEscape(webPage)+"'")
+
+	var r toolResult
+	for i := 0; ; i++ {
+		r = mustTool(t, assistant, "molo_look", with(map[string]any{"action": "web", "op": "targets"}))
+		if !r.isError && strings.Contains(r.text, "Molo e2e") {
+			break
+		}
+		if i == 20 {
+			t.Fatalf("molo_look web targets: %s", r.text)
+		}
+		time.Sleep(time.Second)
+	}
+	if !strings.Contains(r.text, `<untrusted source="web">`) || !strings.Contains(r.text, "org.chromium.webview_shell") {
+		t.Fatalf("molo_look web targets: %s", r.text)
+	}
+
+	res, observed, took := act(t, assistant, with(map[string]any{
+		"task": "WebView form",
+		"steps": []any{
+			map[string]any{"web": "fill", "sel": "css=#q", "value": "Molo"},
+			map[string]any{"web": "click", "sel": "Go"},
+			map[string]any{"web": "wait", "text": "Hello Molo"},
+		},
+	}))
+	if !res.OK || res.Completed != 3 || !strings.Contains(observed, `<untrusted source="web">`) || !strings.Contains(observed, "Hello Molo") {
+		t.Fatalf("molo_do web steps: %+v\n%.2000s", res, observed)
+	}
+
+	r = mustTool(t, assistant, "molo_look", with(map[string]any{"action": "web", "op": "dom"}))
+	if r.isError || !strings.Contains(r.text, "[w") || !strings.Contains(r.text, "Hello Molo") {
+		t.Fatalf("molo_look web dom: %.2000s", r.text)
+	}
+	for i := 0; ; i++ {
+		r = mustTool(t, assistant, "molo_look", with(map[string]any{"action": "web", "op": "network", "find": "molo-e2e", "limit": 3.0}))
+		if !r.isError && strings.Contains(r.text, "molo-e2e-tick") {
+			break
+		}
+		if i == 20 {
+			t.Fatalf("molo_look web network: %.2000s", r.text)
+		}
+		time.Sleep(time.Second)
+	}
+	network := r.text
+
+	r = mustTool(t, assistant, "molo_do", with(map[string]any{"steps": []any{map[string]any{"web": "eval", "js": "document.title"}}, "observe": "none"}))
+	if !r.isError || !strings.Contains(r.text, "web.eval") {
+		t.Fatalf("eval without web.eval: %s", r.text)
+	}
+	if r, err := tool(ctx, viewer, "molo_look", with(map[string]any{"action": "web", "op": "targets"})); err == nil && !r.isError {
+		t.Fatalf("viewer read web targets: %s", r.text)
+	}
+	t.Logf("web: fill, click and wait in %s; network: %.400s", took, network)
+
+	if res, _, _ := act(t, assistant, with(map[string]any{"steps": []any{map[string]any{"back": true}, map[string]any{"home": true}}, "observe": "none"})); !res.OK {
+		t.Fatalf("leave the WebView shell: %+v", res)
 	}
 }
