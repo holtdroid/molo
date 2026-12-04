@@ -31,7 +31,7 @@ export function tickDirection(from: string | number, to: string | number): -1 | 
   return b > a ? 1 : -1
 }
 
-const masterDetail = new Set(["skills", "tasks"])
+const masterDetail = new Set(["skills", "tasks", "agent"])
 
 export function routeKey(pathname: string): string {
   const parts = pathname.split("/").filter(Boolean)

@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import { ApiError } from "./api"
-import { exportUrl, importUrl, reachableFetch, reminderInputs, watchEvents, webAuthnOptions } from "./http"
+import {
+  agentStreamUrl,
+  exportUrl,
+  importUrl,
+  reachableFetch,
+  reminderInputs,
+  watchAgentStream,
+  watchEvents,
+  webAuthnOptions,
+} from "./http"
 
 describe("webAuthnOptions", () => {
   test.each([
@@ -94,6 +103,67 @@ describe("watchEvents", () => {
     sources[1]?.emit("error")
     await tick()
     expect(sources).toHaveLength(2)
+  })
+})
+
+describe("watchAgentStream", () => {
+  type Listener = (e: MessageEvent<string>) => void
+  class FakeSource {
+    readyState = 0
+    closed = false
+    listeners: Record<string, Listener[]> = {}
+    constructor(readonly url: string) {}
+    addEventListener(type: string, fn: Listener) {
+      ;(this.listeners[type] ??= []).push(fn)
+    }
+    close() {
+      this.closed = true
+      this.readyState = 2
+    }
+    emit(type: string, data = "") {
+      for (const fn of this.listeners[type] ?? []) fn(new MessageEvent(type, { data }))
+    }
+  }
+  const tick = () => new Promise((r) => setTimeout(r, 5))
+  const update = (task: string, seq: number) =>
+    JSON.stringify({ event: { task, seq, at: "2026-12-04T10:00:00Z", type: "text", text: "hi" } })
+
+  test.each([
+    [{}, "/api/v1/agent/stream"],
+    [{ task: "at_1" }, "/api/v1/agent/stream?task=at_1"],
+    [{ task: "at_1", after: 7 }, "/api/v1/agent/stream?task=at_1&after=7"],
+    [{ after: 7 }, "/api/v1/agent/stream"],
+  ])("url %o", (options, want) => {
+    expect(agentStreamUrl("", options)).toBe(want)
+  })
+
+  test("resumes a task after its last event when the stream drops", async () => {
+    const sources: FakeSource[] = []
+    const got: number[] = []
+    const stop = watchAgentStream(
+      "",
+      { task: "at_1", after: 2 },
+      (u) => got.push(u.event?.seq ?? 0),
+      undefined,
+      (url) => {
+        const s = new FakeSource(url)
+        sources.push(s)
+        return s
+      },
+      1,
+    )
+    sources[0]?.emit("update", update("at_1", 3))
+    sources[0]?.emit("update", update("at_2", 9))
+    sources[0]!.readyState = 2
+    sources[0]?.emit("error")
+    await tick()
+    expect(sources.map((s) => s.url)).toEqual([
+      "/api/v1/agent/stream?task=at_1&after=2",
+      "/api/v1/agent/stream?task=at_1&after=3",
+    ])
+    expect(got).toEqual([3, 9])
+    stop()
+    expect(sources[1]?.closed).toBe(true)
   })
 })
 

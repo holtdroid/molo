@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test"
 import type { McpToken, McpTokenOptions } from "@/api/types"
-import { deviceScope, expiryNote, grantOptions, ordered, presetFor, toggle } from "./tokens"
+import {
+  builtinToken,
+  capabilityInfo,
+  deviceScope,
+  expiryNote,
+  grantOptions,
+  ordered,
+  presetFor,
+  toggle,
+} from "./tokens"
 
 const options: McpTokenOptions = {
   capabilities: [
@@ -81,5 +90,11 @@ describe("tokens", () => {
     expect(expiryNote(token({ expiresAt: "2026-12-04T12:00:00Z" }), now)).toBe("Expires in 1 day")
     expect(expiryNote(token({ expiresAt: "2027-03-04T00:00:00Z" }), now)).toBe("Expires in 90 days")
     expect(expiryNote(token({ expiresAt: "2026-12-03T00:00:00Z" }), now)).toBe("Expired")
+  })
+
+  test("built-in agent tokens are read-only and agent has a label", () => {
+    expect(builtinToken(token({ kind: "builtin", task: "at_1" }))).toBe(true)
+    expect(builtinToken(token({ kind: "oauth" }))).toBe(false)
+    expect(capabilityInfo.agent.label).toBe("Built-in agent")
   })
 })

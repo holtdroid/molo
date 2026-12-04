@@ -37,6 +37,7 @@ describe("routeKey", () => {
     ["/skills", "skills"],
     ["/skills/s1", "skills"],
     ["/tasks/t1/", "tasks"],
+    ["/agent/tasks/at_1", "agent"],
     ["/settings/identity", "settings/identity"],
     ["/", ""],
   ])("%s", (path, want) => {

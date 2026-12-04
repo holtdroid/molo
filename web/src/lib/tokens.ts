@@ -15,6 +15,7 @@ export const capabilityInfo: Record<McpCapability, { label: string; hint: string
   web: { label: "Web pages", hint: "read and act in debuggable WebViews and Chrome: DOM, console, requests" },
   "web.eval": { label: "Run page JavaScript", hint: "run any JavaScript inside those pages" },
   ai: { label: "AI in scripts", hint: "scripts it saves may call ai.* on your providers, within your budgets" },
+  agent: { label: "Built-in agent", hint: "scripts it saves may give tasks to the built-in agent, within its budgets" },
 }
 
 export const presetInfo: Record<McpPreset, { label: string; hint: string }> = {
@@ -67,3 +68,5 @@ export function grantOptions(token: McpToken, options: McpTokenOptions): McpToke
   const allowed = preset[0]?.capabilities ?? []
   return { capabilities: options.capabilities.filter((c) => allowed.includes(c)), presets: preset }
 }
+
+export const builtinToken = (token: McpToken) => token.kind === "builtin"

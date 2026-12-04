@@ -12,6 +12,7 @@ import { MotionProvider } from "@/components/motion"
 import { Toaster } from "@/components/ui/sonner"
 import { TooltipProvider } from "@/components/ui/tooltip"
 import { AchievementsPage } from "@/pages/achievements"
+import { AgentPage, AgentTaskPage, validateAgentSearch } from "@/pages/agent"
 import { ActivityPage } from "@/pages/activity"
 import { DevicePage } from "@/pages/device"
 import { DevicesPage } from "@/pages/devices"
@@ -113,6 +114,23 @@ const taskRoute = createRoute({
   },
 })
 
+const agentRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/agent",
+  validateSearch: validateAgentSearch,
+  component: function Agent() {
+    return <AgentPage tab={agentRoute.useSearch().tab} />
+  },
+})
+
+const agentTaskRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: "/agent/tasks/$taskId",
+  component: function AgentTask() {
+    return <AgentTaskPage taskId={agentTaskRoute.useParams().taskId} />
+  },
+})
+
 const schedulesRoute = createRoute({ getParentRoute: () => appRoute, path: "/schedules", component: SchedulesPage })
 const activityRoute = createRoute({ getParentRoute: () => appRoute, path: "/activity", component: ActivityPage })
 const walletRoute = createRoute({ getParentRoute: () => appRoute, path: "/wallet", component: WalletPage })
@@ -154,6 +172,8 @@ const routeTree = rootRoute.addChildren([
     skillRoute,
     walletRoute,
     activityRoute,
+    agentRoute,
+    agentTaskRoute,
     inboxRoute,
     schedulesRoute,
     storageRoute,

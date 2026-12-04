@@ -1,5 +1,16 @@
 import type {
   AchievementsView,
+  AgentAsk,
+  AgentBackend,
+  AgentBackendName,
+  AgentSettings,
+  AgentStatus,
+  AgentStreamOptions,
+  AgentTask,
+  AgentTaskDetail,
+  AgentTaskList,
+  AgentTaskQuery,
+  AgentUpdate,
   AIConfig,
   AIKeyInput,
   AIResult,
@@ -200,6 +211,19 @@ export interface MoloApi {
   testAIProvider(name: string): Promise<AIResult>
   aiUsage(month?: string): Promise<AIUsage>
   watchActivity(deviceId: string, onEvent: (event: ActivityEvent) => void, onOpen?: () => void): () => void
+  builtinAgent(): Promise<AgentStatus>
+  putBuiltinAgent(settings: AgentSettings): Promise<AgentStatus>
+  stopBuiltinAgent(): Promise<number>
+  agentBackend(name: AgentBackendName): Promise<AgentBackend>
+  installAgentBackend(name: AgentBackendName): Promise<AgentBackend>
+  loginAgentBackend(name: AgentBackendName): Promise<AgentBackend>
+  agentBackendCode(name: AgentBackendName, code: string): Promise<AgentBackend>
+  logoutAgentBackend(name: AgentBackendName): Promise<AgentBackend>
+  agentTasks(query: AgentTaskQuery): Promise<AgentTaskList>
+  agentTask(id: string): Promise<AgentTaskDetail>
+  askAgent(input: AgentAsk): Promise<AgentTask>
+  cancelAgentTask(id: string): Promise<void>
+  watchAgent(options: AgentStreamOptions, onUpdate: (update: AgentUpdate) => void, onOpen?: () => void): () => void
 
   integrations(): Promise<Integrations>
   updateIntegrations(patch: IntegrationsPatch): Promise<Integrations>

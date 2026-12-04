@@ -38,6 +38,7 @@ import {
   useVariables,
 } from "@/api/queries"
 import { AIPanels } from "@/components/ai-settings"
+import { BuiltinAgentPanel } from "@/components/builtin-agent-panel"
 import { ConfirmItsYou, needsRecentSignIn } from "@/components/confirm-its-you"
 import {
   ImportLogins,
@@ -63,14 +64,15 @@ import { formatDate } from "@/lib/format"
 import { mcpClientConfigs, tokenPlaceholder } from "@/lib/mcp"
 import { defaultPasskeyName } from "@/lib/passkey-name"
 import { passwordProblem } from "@/lib/password"
-import { deviceScope, expiryChoices, expiryNote, presetFor, presetInfo } from "@/lib/tokens"
+import { builtinToken, deviceScope, expiryChoices, expiryNote, presetFor, presetInfo } from "@/lib/tokens"
 import { sortVariables, variableKey, variableProblem } from "@/lib/variables"
 
 const sections = [
   { id: "server", label: "Server" },
-  { id: "mcp", label: "MCP access" },
+  { id: "mcp", label: "Your agents (MCP)" },
+  { id: "agent", label: "Built-in agent" },
+  { id: "ai", label: "AI providers" },
   { id: "variables", label: "Variables" },
-  { id: "ai", label: "AI" },
   { id: "notifications", label: "Notifications" },
   { id: "signin", label: "Sign-in" },
   { id: "appearance", label: "Appearance" },
@@ -162,6 +164,11 @@ function ClientSetup({ url }: { url: string }) {
       </TabsList>
       {configs.map((c) => (
         <TabsContent key={c.id} value={c.id} className="flex flex-col gap-2">
+          {c.file && (
+            <Muted>
+              In <span className="font-mono [overflow-wrap:anywhere]">{c.file}</span>
+            </Muted>
+          )}
           <pre className="m-0 overflow-x-auto rounded-xl bg-stage p-4 font-mono text-[13px] text-stage-foreground">
             {c.text}
           </pre>
@@ -171,6 +178,7 @@ function ClientSetup({ url }: { url: string }) {
               Replace <span className="font-mono">{tokenPlaceholder}</span> with your token.
             </Muted>
           </div>
+          {c.note && <Muted className="[overflow-wrap:anywhere]">{c.note}</Muted>}
         </TabsContent>
       ))}
     </Tabs>
@@ -191,7 +199,13 @@ function NewToken({ url, options, onDone }: { url: string; options: McpTokenOpti
     }
   }
   const submit = () =>
-    create.mutate({ name, preset: presetFor(caps, options), capabilities: caps, devices, expiresInDays: expires })
+    create.mutate({
+      name,
+      preset: presetFor(caps, options),
+      capabilities: caps,
+      devices,
+      expiresInDays: expires,
+    })
   const secret = create.data?.secret
   if (secret) {
     return (
@@ -337,11 +351,35 @@ function TokensPanel({ url }: { url: string }) {
               {list.map((t) => (
                 <div key={t.id} className="flex flex-col gap-2 border-b border-border py-3 last:border-0">
                   <Row
-                    title={t.name}
+                    title={
+                      builtinToken(t) ? (
+                        <span className="flex min-w-0 flex-wrap items-center gap-2">
+                          <span className="min-w-0 truncate" title={t.name}>
+                            {t.name}
+                          </span>
+                          <Pill tone="agent">read-only</Pill>
+                        </span>
+                      ) : (
+                        t.name
+                      )
+                    }
                     meta={
                       <>
-                        {t.kind === "oauth" ? "Connector (OAuth)" : <span className="font-mono">{t.hint}</span>} ·{" "}
-                        {presetInfo[t.preset].label} · Last used {t.lastUsedAt ? formatDate(t.lastUsedAt) : "never"}
+                        {t.kind === "oauth" ? (
+                          "Connector (OAuth)"
+                        ) : builtinToken(t) ? (
+                          <>
+                            Built-in agent task{" "}
+                            {t.task && (
+                              <Link to="/agent/tasks/$taskId" params={{ taskId: t.task }} className="font-mono">
+                                {t.task}
+                              </Link>
+                            )}
+                          </>
+                        ) : (
+                          <span className="font-mono">{t.hint}</span>
+                        )}{" "}
+                        · {presetInfo[t.preset].label} · Last used {t.lastUsedAt ? formatDate(t.lastUsedAt) : "never"}
                         {expiryNote(t) ? ` · ${expiryNote(t)}` : ""}
                         <br />
                         {deviceScope(t, names)}
@@ -349,7 +387,7 @@ function TokensPanel({ url }: { url: string }) {
                     }
                     actions={
                       <div className="flex gap-2">
-                        {options && editing !== t.id && (
+                        {options && editing !== t.id && !builtinToken(t) && (
                           <Button variant="outline" className="h-11 rounded-xl" onClick={() => setEditing(t.id)}>
                             Edit access
                           </Button>
@@ -394,7 +432,7 @@ function McpSection({ s }: { s: Settings }) {
   return (
     <Section
       id="mcp"
-      title="MCP access"
+      title="Your agents (MCP)"
       intro="Let AI agents see the screen of a device and tap, type and open apps on it. Every action an agent takes shows up live on the device's Agent tab."
     >
       <div className="flex flex-col gap-1.5">
@@ -756,14 +794,25 @@ export function SettingsPage() {
                 <>
                   <ServerSection s={s} />
                   <McpSection s={s} />
-                  <VariablesSection s={s} />
+                  <Section
+                    id="agent"
+                    title="Built-in agent"
+                    intro="An agent that lives on this server for your questions, scripts and schedules. It runs Claude Code, Codex CLI or the Antigravity CLI in a container of its own and reaches devices through MCP like any other agent."
+                  >
+                    <BuiltinAgentPanel />
+                    <Muted>
+                      Watch what it does, ask it something or stop it on the <Link to="/agent">Built-in agent</Link>{" "}
+                      page.
+                    </Muted>
+                  </Section>
                   <Section
                     id="ai"
-                    title="AI"
-                    intro="Providers your scripts call through ai.summarize, ai.translate, ai.classify and ai.extract, with monthly budgets. Agents never get a key and never call a model through Molo themselves."
+                    title="AI providers"
+                    intro="API providers your scripts call through ai.summarize, ai.translate, ai.classify and ai.extract, with monthly budgets, unless the built-in agent takes those calls. Agents never get a key and never call a model through Molo themselves."
                   >
                     <AIPanels database={s.database} />
                   </Section>
+                  <VariablesSection s={s} />
                 </>
               )}
             </QueryView>

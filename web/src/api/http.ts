@@ -7,6 +7,8 @@ import { upload } from "./upload"
 import type { paths } from "./schema"
 import type {
   ActivityEvent,
+  AgentStreamOptions,
+  AgentUpdate,
   DeviceCamera,
   DeviceSnapshot,
   ErrorModel,
@@ -118,6 +120,53 @@ export function watchEvents(
       const e = JSON.parse(m.data) as ActivityEvent
       last = Math.max(last, e.id)
       onEvent(e)
+    })
+    s.addEventListener("error", () => {
+      if (stopped || s.readyState !== 2) return
+      timer = setTimeout(connect, delay)
+      delay = Math.min(delay * 2, 30_000)
+    })
+  }
+  connect()
+  return () => {
+    stopped = true
+    clearTimeout(timer)
+    source.close()
+  }
+}
+
+export function agentStreamUrl(baseUrl: string, options: AgentStreamOptions): string {
+  const url = `${baseUrl}/api/v1/agent/stream`
+  if (!options.task) return url
+  const q = new URLSearchParams({ task: options.task })
+  if (options.after) q.set("after", String(options.after))
+  return `${url}?${q}`
+}
+
+export function watchAgentStream(
+  baseUrl: string,
+  options: AgentStreamOptions,
+  onUpdate: (u: AgentUpdate) => void,
+  onOpen?: () => void,
+  open: (url: string) => EventSourceLike = (u) => new EventSource(u),
+  retryMs = 1000,
+): () => void {
+  let after = options.after ?? 0
+  let delay = retryMs
+  let stopped = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let source: EventSourceLike
+  const connect = () => {
+    const s = open(agentStreamUrl(baseUrl, { task: options.task, after }))
+    source = s
+    s.addEventListener("open", () => {
+      delay = retryMs
+      onOpen?.()
+    })
+    s.addEventListener("update", (m) => {
+      const u = JSON.parse(m.data) as AgentUpdate
+      if (options.task && u.event?.task === options.task) after = Math.max(after, u.event.seq)
+      onUpdate(u)
     })
     s.addEventListener("error", () => {
       if (stopped || s.readyState !== 2) return
@@ -332,6 +381,32 @@ export function createHttpApi(baseUrl = ""): MoloApi {
     appIconUrl: (pkg) => `${baseUrl}/api/v1/icons/app/${encodeURIComponent(pkg)}`,
     watchActivity: (deviceId, onEvent, onOpen) =>
       watchEvents(`${baseUrl}/api/v1/devices/${encodeURIComponent(deviceId)}/activity`, onEvent, onOpen),
+    builtinAgent: async () => data(await c.GET("/api/v1/agent")),
+    putBuiltinAgent: async (settings) => data(await c.PUT("/api/v1/agent", { body: { settings } })),
+    stopBuiltinAgent: async () => data(await c.POST("/api/v1/agent/stop")).canceled,
+    agentBackend: async (backend) =>
+      data(await c.GET("/api/v1/agent/backends/{backend}", { params: { path: { backend } } })),
+    installAgentBackend: async (backend) =>
+      data(await c.POST("/api/v1/agent/backends/{backend}/install", { params: { path: { backend } } })),
+    loginAgentBackend: async (backend) =>
+      data(await c.POST("/api/v1/agent/backends/{backend}/login", { params: { path: { backend } } })),
+    agentBackendCode: async (backend, code) =>
+      data(
+        await c.POST("/api/v1/agent/backends/{backend}/login/code", { params: { path: { backend } }, body: { code } }),
+      ),
+    logoutAgentBackend: async (backend) =>
+      data(await c.DELETE("/api/v1/agent/backends/{backend}/login", { params: { path: { backend } } })),
+    agentTasks: async (query) => {
+      const list = data(await c.GET("/api/v1/agent/tasks", { params: { query } }))
+      return { ...list, tasks: list.tasks ?? [] }
+    },
+    agentTask: async (taskId) => {
+      const d = data(await c.GET("/api/v1/agent/tasks/{id}", id(taskId)))
+      return { ...d, events: d.events ?? [] }
+    },
+    askAgent: async (input) => data(await c.POST("/api/v1/agent/tasks", { body: input })),
+    cancelAgentTask: async (taskId) => done(await c.DELETE("/api/v1/agent/tasks/{id}", id(taskId))),
+    watchAgent: (options, onUpdate, onOpen) => watchAgentStream(baseUrl, options, onUpdate, onOpen),
 
     integrations: async () => data(await c.GET("/api/v1/integrations")),
     updateIntegrations: async (patch) => data(await c.PUT("/api/v1/integrations", { body: patch })),

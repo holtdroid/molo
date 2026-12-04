@@ -1,6 +1,7 @@
 import { Link, useMatchRoute, useRouterState } from "@tanstack/react-router"
 import {
   ActivityIcon,
+  BotIcon,
   CalendarClockIcon,
   CodeXmlIcon,
   DatabaseIcon,
@@ -27,6 +28,7 @@ import { usePushSync } from "@/components/push-settings"
 import {
   useAchievements,
   useAgentInbox,
+  useAgentStatus,
   useDevices,
   useInbox,
   useIntegrations,
@@ -45,6 +47,7 @@ type NavTo =
   | "/wallet"
   | "/schedules"
   | "/activity"
+  | "/agent"
   | "/inbox"
   | "/storage"
   | "/settings"
@@ -136,6 +139,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const devices = useDevices().data ?? []
   const inbox = useInbox().data ?? []
   const agentUnread = useAgentInbox().data?.unread ?? 0
+  const builtin = useAgentStatus().data
   const approvals = waitingForApproval(useSchedules().data ?? []).length
   const integrations = useIntegrations().data
   const achievements = useAchievements().data
@@ -143,7 +147,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useThemeChoice()
   usePushSync()
 
-  const agentWorking = devices.some(agentRunning)
+  const builtinWorking = Boolean(builtin?.running)
+  const agentWorking = devices.some(agentRunning) || builtinWorking
   const unread = inbox.filter((n) => n.unread).length + agentUnread
   const achievementsOff = integrations !== undefined && !integrations.enabled
   const onDevice = Boolean(matchRoute({ to: "/devices/$deviceId" }))
@@ -207,6 +212,21 @@ export function AppShell({ children }: { children: ReactNode }) {
                   trailing={
                     agentWorking ? (
                       <span role="img" aria-label="Agent is working" className="size-2 rounded-full bg-agent" />
+                    ) : undefined
+                  }
+                />
+                <NavItem
+                  to="/agent"
+                  label="Built-in agent"
+                  Icon={BotIcon}
+                  dim={builtin !== undefined && !builtin.settings.enabled}
+                  trailing={
+                    builtinWorking ? (
+                      <span
+                        role="img"
+                        aria-label="Built-in agent is working"
+                        className="size-2 rounded-full bg-agent"
+                      />
                     ) : undefined
                   }
                 />

@@ -1,6 +1,7 @@
 import type { MoloApi, ReminderInputs } from "./api"
 import { ApiError } from "./api"
 import { createFixtureAgents } from "./fixture-agents"
+import { createFixtureBuiltinAgent } from "./fixture-builtin-agent"
 import { createFixturePush } from "./fixture-push"
 import { createFixtureSafety, tokenOptions } from "./fixture-safety"
 import { createFixtureTasks } from "./fixture-tasks"
@@ -756,6 +757,18 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
       expiresAt: "2027-03-01T09:00:00Z",
       kind: "static",
     },
+    {
+      id: "t5",
+      name: "Built-in agent · Check Greenleaf offers",
+      preset: "custom",
+      capabilities: ["screen", "input", "studio.read", "notify"],
+      devices: ["pixel-ish"],
+      hint: "builtin",
+      createdAt: new Date().toISOString(),
+      lastUsedAt: new Date().toISOString(),
+      kind: "builtin",
+      task: "at_7d1c2e90a4b3",
+    },
   ]
   let variables: Variable[] = [
     { name: "CITY", kind: "var", value: "Riga", updatedAt: "2026-11-30T09:00:00Z" },
@@ -893,6 +906,7 @@ export function createFixtureApi(scenario: FixtureScenario = "default"): MoloApi
     ...createFixtureAgents(),
     ...createFixtureTraffic(),
     ...createFixtureAI(),
+    ...createFixtureBuiltinAgent(),
     ...createFixtureSafety(),
     ...createFixturePush(scenario !== "memory"),
     async auth() {

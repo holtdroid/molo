@@ -18,6 +18,7 @@ export const allCapabilities: McpCapability[] = [
   "web",
   "web.eval",
   "ai",
+  "agent",
 ]
 
 export const tokenOptions: McpTokenOptions = {

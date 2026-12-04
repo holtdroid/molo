@@ -1,9 +1,17 @@
-import { useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { useEffect, useState } from "react"
+import { useInfiniteQuery, useIsMutating, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
+import { useEffect, useRef, useState } from "react"
 import { appendEvent, leaseChanged } from "@/lib/activity"
+import { statusPoll, withBackend, type BackendAction } from "@/lib/agent"
 import { leasePoll } from "@/lib/lease"
 import { api } from "./index"
 import type {
+  AgentAsk,
+  AgentBackendName,
+  AgentSettings,
+  AgentStatus,
+  AgentStreamOptions,
+  AgentTaskQuery,
+  AgentUpdate,
   AIConfig,
   AIKeyInput,
   CameraSource,
@@ -76,6 +84,11 @@ export const keys = {
   trafficFlow: (id: string, flow: string) => ["traffic", id, "flow", flow] as const,
   ai: ["ai"] as const,
   aiUsage: (month?: string) => ["ai", "usage", month ?? "current"] as const,
+  agent: ["agent"] as const,
+  agentStatus: ["agent", "status"] as const,
+  agentTasks: ["agent", "tasks"] as const,
+  agentTaskList: (query: AgentTaskQuery) => ["agent", "tasks", query] as const,
+  agentTask: (id: string) => ["agent", "task", id] as const,
 }
 
 export const useAuth = () => useQuery({ queryKey: keys.auth, queryFn: () => api.auth() })
@@ -612,4 +625,108 @@ export function useSetCamera(id: string) {
       "file" in input ? api.uploadCamera(id, input.file) : api.setCamera(id, input.source),
     onSuccess: (camera) => qc.setQueryData(keys.camera(id), camera),
   })
+}
+
+export const useAgentStatus = () =>
+  useQuery({
+    queryKey: keys.agentStatus,
+    queryFn: () => api.builtinAgent(),
+    refetchInterval: (q) => statusPoll(q.state.data),
+  })
+
+export function usePutAgent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (settings: AgentSettings) => api.putBuiltinAgent(settings),
+    onSuccess: (status) => qc.setQueryData(keys.agentStatus, status),
+  })
+}
+
+export function useStopAgent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: () => api.stopBuiltinAgent(),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.agent }),
+  })
+}
+
+export function useAgentBackendAction() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: ({ backend, action, code }: { backend: AgentBackendName; action: BackendAction; code?: string }) => {
+      if (action === "install") return api.installAgentBackend(backend)
+      if (action === "login") return api.loginAgentBackend(backend)
+      if (action === "code") return api.agentBackendCode(backend, code ?? "")
+      return api.logoutAgentBackend(backend)
+    },
+    onSuccess: (backend) => {
+      qc.setQueryData<AgentStatus>(keys.agentStatus, (s) => (s ? withBackend(s, backend) : s))
+      void qc.invalidateQueries({ queryKey: keys.agentStatus })
+    },
+  })
+}
+
+export const agentPageSize = 20
+
+export function useAgentTasks(query: Omit<AgentTaskQuery, "before" | "limit">) {
+  return useInfiniteQuery({
+    queryKey: keys.agentTaskList(query),
+    queryFn: ({ pageParam }) => api.agentTasks({ ...query, before: pageParam, limit: agentPageSize }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (last) => last.next,
+  })
+}
+
+export const useAgentTask = (id: string | undefined) =>
+  useQuery({ queryKey: keys.agentTask(id ?? ""), queryFn: () => api.agentTask(id ?? ""), enabled: Boolean(id) })
+
+export function useAskAgent() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (input: AgentAsk) => api.askAgent(input),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.agentStatus }),
+  })
+}
+
+export function useCancelAgentTask() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.cancelAgentTask(id),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.agent }),
+  })
+}
+
+export function useAgentStream(onUpdate: (u: AgentUpdate) => void, options: AgentStreamOptions = {}) {
+  const qc = useQueryClient()
+  const { task, after } = options
+  const handler = useRef(onUpdate)
+  const start = useRef(after)
+  useEffect(() => {
+    handler.current = onUpdate
+    start.current = after
+  })
+  const ready = task === undefined || after !== undefined
+  useEffect(() => {
+    if (!ready) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const refresh = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        void qc.invalidateQueries({ queryKey: keys.agentStatus })
+        void qc.invalidateQueries({ queryKey: keys.agentTasks })
+      }, 300)
+    }
+    const stop = api.watchAgent(
+      { task, after: start.current },
+      (u) => {
+        handler.current(u)
+        if (u.task) refresh()
+      },
+      refresh,
+    )
+    return () => {
+      clearTimeout(timer)
+      stop()
+    }
+  }, [qc, task, ready])
 }
