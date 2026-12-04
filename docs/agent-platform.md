@@ -267,7 +267,7 @@ observation  {id, task, label, at, device, action, text (ответ molo_look), 
 
 Хранилище (`widgets.Store`: `widgets/`, `wallet/`, `icons/` в `studio.git`, данные в `widget_data`, миграция `00012`), привязки `widget.set`, `wallet.update`, `owner.choose|confirm|input`, `molo_studio widget.*`, `wallet.*`, `icon.save`, ресурсы MCP Apps `ui://molo/{widget|wallet}/<id>`, UI API `/api/v1/widgets`, `/api/v1/prompts`, `/api/v1/icons/app/{package}`, иконки приложений с кэшем `app_icons`, секция Widgets и страница Wallet в панели. Описание — [server.md](server.md) «Виджеты и Wallet», [mcp.md](mcp.md) «Что уже сделано». Отличия от плана:
 
-- `refresh.every` сохраняется, но сам не запускается: планировщика ещё нет. Владелец обновляет вручную («Refresh now» в карте, кнопка в шапке виджета).
+- `refresh.every` сам ничего не запускает: по таймеру карту обновляет обычное расписание скрипта `refresh.run`, которое агент добавляет через `molo_studio schedule.add {slug, every}` (интервал принимает и `1d`), а владелец одобряет (§3.5, [server.md](server.md) «Расписания, этапы и уведомления агентов»); ответ `widget.save`/`wallet.save` с `refresh` подсказывает это. Вручную — «Refresh now» в карте и кнопка в шапке виджета.
 - `input.kind: "photo"` проходит валидацию, но запуск отвечает 422: принимать и хранить фото пока негде. `owner.input` принимает `code`, `text` и `number`; вебкамеры в панели нет, только картинка или текст.
 - Вопросы владельцу живут в памяти процесса, push'а нет (P4): рестарт сервера обрывает запуск вместе с вопросом.
 - Экран «на кассе» — крупная карта с кодом на белом фоне на странице Wallet; яркость браузер менять не умеет.

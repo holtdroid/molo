@@ -34,6 +34,7 @@ describe("schedules", () => {
     ["30m", "every 30 min"],
     ["48h0m0s", "every 2 d"],
     ["1h30m0s", "every 90 min"],
+    ["2d", "every 2 d"],
     ["soon", "every soon"],
   ])("describeEvery(%s)", (expr, want) => {
     expect(describeEvery(expr)).toBe(want)

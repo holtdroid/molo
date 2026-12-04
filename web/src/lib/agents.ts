@@ -22,11 +22,11 @@ const units: [number, string][] = [
 ]
 
 function goDuration(expr: string): number | null {
-  const re = /(\d+(?:\.\d+)?)(h|m|s)/g
+  const re = /(\d+(?:\.\d+)?)(d|h|m|s)/g
   let total = 0
   let used = 0
   for (const m of expr.matchAll(re)) {
-    total += Number(m[1]) * (m[2] === "h" ? 3600 : m[2] === "m" ? 60 : 1)
+    total += Number(m[1]) * (m[2] === "d" ? 86400 : m[2] === "h" ? 3600 : m[2] === "m" ? 60 : 1)
     used += m[0].length
   }
   return used === expr.length && used > 0 ? total : null

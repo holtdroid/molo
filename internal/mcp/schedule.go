@@ -32,7 +32,7 @@ func (s *Server) AttachScheduler(sc Scheduler, n Notifier) {
 
 type ScheduleInput struct {
 	Cron     string               `json:"cron,omitempty" jsonschema:"schedule.add: 5 fields, minute hour day-of-month month day-of-week, e.g. 0 9 * * 1-5; at most every 15 minutes"`
-	Every    string               `json:"every,omitempty" jsonschema:"schedule.add: an interval instead of cron: 30m, 6h, 24h (15m to 744h)"`
+	Every    string               `json:"every,omitempty" jsonschema:"schedule.add: an interval instead of cron: 30m, 6h, 24h, 1d (15m to 744h)"`
 	TZ       string               `json:"tz,omitempty" jsonschema:"schedule.add: IANA time zone of cron, e.g. Europe/Berlin; default UTC"`
 	Schedule string               `json:"schedule,omitempty" jsonschema:"schedule.remove: the schedule id s_…"`
 	Task     string               `json:"task,omitempty" jsonschema:"notify: the task t_… it is about"`

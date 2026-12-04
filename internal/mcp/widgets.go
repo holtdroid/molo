@@ -83,6 +83,9 @@ func (s *Server) widgetAction(ctx context.Context, c caller, action string, in S
 		if kind == widgets.DocWallet {
 			hint = "preview it with widget.preview {id, kind: wallet}; a script fills its data with wallet.update(id, patch)"
 		}
+		if r, ok := in.Spec["refresh"].(map[string]any); ok && s.opts.Scheduler != nil {
+			hint += fmt.Sprintf("; refresh.every runs nothing by itself: schedule.add {slug: %q, every: %q} runs it once the owner approves", fmt.Sprint(r["run"]), fmt.Sprint(r["every"]))
+		}
 		return s.jsonResult(false, map[string]any{"saved": true, "kind": res.Kind, "id": res.ID, "rev": res.Rev, "changed": res.Changed, "hint": hint}), nil
 	case "wallet.update":
 		patch, err := json.Marshal(in.Patch)

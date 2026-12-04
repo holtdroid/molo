@@ -14,6 +14,8 @@ import (
 	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/db"
 	"github.com/holtdroid/molo/internal/mcp"
+	"github.com/holtdroid/molo/internal/notify"
+	"github.com/holtdroid/molo/internal/scheduler"
 	"github.com/holtdroid/molo/internal/studio"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/vars"
@@ -40,6 +42,7 @@ func newWidgetEnv(t *testing.T) (*env, *widgets.Store) {
 	board := widgets.NewStore(st, d, nil)
 	srv := mcp.New(mcp.Options{Tokens: e.tokens, Activity: e.hub, Mask: e.vars.Mask, Vars: e.vars})
 	srv.AttachWidgets(board)
+	srv.AttachScheduler(scheduler.New(scheduler.Options{DB: d, Studio: st, Logger: slog.New(slog.DiscardHandler)}), notify.New(notify.Options{DB: d, Mask: e.vars.Mask}))
 	ts := httptest.NewServer(srv.Handler())
 	t.Cleanup(ts.Close)
 	e.url = ts.URL
@@ -75,6 +78,11 @@ func TestWidgets(t *testing.T) {
 	if text, isErr, _ := call(t, cs, "molo_studio", map[string]any{"action": "widget.save", "id": "points", "spec": spec, "note": "points widget"}); isErr || !strings.Contains(text, `"saved":true`) {
 		t.Fatalf("save: %s", text)
 	}
+	spec["refresh"] = map[string]any{"run": "points-sync", "every": "1d"}
+	if text, isErr, _ := call(t, cs, "molo_studio", map[string]any{"action": "widget.save", "id": "points", "spec": spec}); isErr || !strings.Contains(text, `schedule.add {slug: \"points-sync\", every: \"1d\"}`) {
+		t.Fatalf("refresh hint: %s", text)
+	}
+	delete(spec, "refresh")
 	if text, isErr, _ := call(t, cs, "molo_studio", map[string]any{"action": "icon.save", "name": "box", "svg": `<svg viewBox="0 0 24 24"><path d="M3 7l9-4" stroke="currentColor"/></svg>`}); isErr || !strings.Contains(text, "svg:box") {
 		t.Fatalf("icon: %s", text)
 	}

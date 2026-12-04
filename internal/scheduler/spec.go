@@ -48,9 +48,9 @@ func Parse(kind, expr, tz string) (Spec, error) {
 	}
 	switch kind {
 	case KindEvery:
-		d, err := time.ParseDuration(s.Expr)
+		d, err := parseEvery(s.Expr)
 		if err != nil {
-			return Spec{}, fmt.Errorf("every %q: a duration such as 30m, 6h or 24h", s.Expr)
+			return Spec{}, fmt.Errorf("every %q: a duration such as 30m, 6h, 24h or 1d", s.Expr)
 		}
 		if d < MinInterval || d > MaxInterval {
 			return Spec{}, fmt.Errorf("every: from %s to %s", MinInterval, "744h")
@@ -82,6 +82,17 @@ func Parse(kind, expr, tz string) (Spec, error) {
 		return s, nil
 	}
 	return Spec{}, fmt.Errorf("kind %q: cron or every", kind)
+}
+
+func parseEvery(expr string) (time.Duration, error) {
+	if days, ok := strings.CutSuffix(expr, "d"); ok {
+		n, err := strconv.Atoi(days)
+		if err != nil {
+			return 0, err
+		}
+		return time.Duration(n) * 24 * time.Hour, nil
+	}
+	return time.ParseDuration(expr)
 }
 
 func parseField(field string, i int) (uint64, error) {
