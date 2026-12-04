@@ -20,6 +20,7 @@ import (
 	"github.com/holtdroid/molo/internal/activity"
 	"github.com/holtdroid/molo/internal/appblock"
 	"github.com/holtdroid/molo/internal/apps"
+	"github.com/holtdroid/molo/internal/devices"
 	"github.com/holtdroid/molo/internal/tokens"
 	"github.com/holtdroid/molo/internal/traffic"
 )
@@ -332,7 +333,11 @@ func (s *Server) webLogs(ctx context.Context, a *contract.AgentClient, allowed [
 		return "", nil, fmt.Errorf("no request %q from a page agents may see", q.Request)
 	}
 	kind := q.Op
-	query := contract.DevToolsSummaryQuery{Kind: kind, Target: target, Limit: limit, OnlyErrors: q.Errors && kind == "console", FailedOnly: q.Errors && kind == "network"}
+	fetch := limit
+	if target == "" {
+		fetch = maxWebLogs
+	}
+	query := contract.DevToolsSummaryQuery{Kind: kind, Target: target, Limit: fetch, OnlyErrors: q.Errors && kind == "console", FailedOnly: q.Errors && kind == "network"}
 	if f := strings.TrimSpace(q.Find); f != "" {
 		if kind == "network" {
 			query.URLPattern = clip(f, 200)
@@ -442,10 +447,18 @@ func (s *Server) ScriptWeb(ctx context.Context, actor activity.Actor, device str
 	if !slices.Contains(webLookOps, in.Op) {
 		return nil, fmt.Errorf("web op is %s, not %q", strings.Join(webLookOps, ", "), in.Op)
 	}
-	d, err := s.pick(ctx, scriptCaller(actor), device)
+	c := scriptCaller(actor)
+	start := s.opts.Now()
+	d, err := s.pick(ctx, c, device)
 	if err != nil {
 		return nil, err
 	}
+	data, err := s.scriptWeb(ctx, d, WebQuery(in))
+	s.audit(c, "molo_look", "web", d.ID, start, err)
+	return data, err
+}
+
+func (s *Server) scriptWeb(ctx context.Context, d devices.Device, q WebQuery) (any, error) {
 	deadline := s.opts.Now().Add(min(s.opts.WakeTimeout, s.opts.Budget))
 	a, err := s.agent(ctx, d, deadline, nil)
 	if err != nil {
@@ -460,7 +473,7 @@ func (s *Server) ScriptWeb(ctx context.Context, actor activity.Actor, device str
 		return nil, err
 	}
 	defer release()
-	_, data, err := s.webRead(ctx, a, blocks, WebQuery(in))
+	_, data, err := s.webRead(ctx, a, blocks, q)
 	if h, ok := errors.AsType[*halt](err); ok {
 		return nil, fmt.Errorf("%s: %v (%s)", h.status, h.extra["app"], h.hint)
 	}
@@ -646,10 +659,10 @@ type webEval struct {
 // webTarget waits for the step's target, or the batch's last one, to be
 // open and allowed.
 func (r *run) webTarget(ctx context.Context, ref string, timeout time.Duration) (webTarget, error) {
-	if ref == "" && r.web != nil {
+	sticky := ref == "" && r.web != nil
+	if sticky {
 		ref = r.web.ID
 	}
-	sticky := ref != "" && r.web != nil && ref == r.web.ID
 	until := earliest(r.s.opts.Now().Add(timeout), r.deadline)
 	for {
 		allowed, hidden, err := r.s.webTargets(ctx, r.a, r.blocks)
