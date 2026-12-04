@@ -241,11 +241,15 @@ func (s *Service) approved(ctx context.Context) ([]string, error) {
 }
 
 // Allowlist is every host the agent may reach now: the backend's, the
-// installer's while installing is true, and the owner's.
-func Allowlist(st AgentSettings, installing []string) []string {
+// installer's for backends in installing, the hosts of backends in
+// signingIn, and the owner's.
+func Allowlist(st AgentSettings, installing, signingIn []string) []string {
 	out := append([]string{}, Egress[st.Backend].Hosts...)
 	for _, b := range installing {
 		out = append(out, Egress[b].Install...)
+		out = append(out, Egress[b].Hosts...)
+	}
+	for _, b := range signingIn {
 		out = append(out, Egress[b].Hosts...)
 	}
 	out = append(out, st.Egress...)

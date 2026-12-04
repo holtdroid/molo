@@ -433,6 +433,28 @@ func (r resolver) LookupNetIP(_ context.Context, _, host string) ([]netip.Addr, 
 	return nil, errors.New("no such host")
 }
 
+func TestSignInOpensBackendHosts(t *testing.T) {
+	h := newHarness(t)
+	h.enable(t, nil)
+	ctx := context.Background()
+	if st, _ := h.s.Status(ctx); slices.Contains(st.Allowlist, "googleapis.com") {
+		t.Fatalf("agy hosts open before sign-in: %v", st.Allowlist)
+	}
+	if _, err := h.s.Login(ctx, agentd.BackendAgy); err != nil {
+		t.Fatal(err)
+	}
+	st, _ := h.s.Status(ctx)
+	if !slices.Equal(st.SigningIn, []string{agentd.BackendAgy}) || !slices.Contains(st.Allowlist, "googleapis.com") {
+		t.Fatalf("during agy sign-in: signingIn %v, allowlist %v", st.SigningIn, st.Allowlist)
+	}
+	if _, err := h.s.Logout(ctx, agentd.BackendAgy); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := h.s.Status(ctx); slices.Contains(st.Allowlist, "googleapis.com") {
+		t.Fatalf("agy hosts still open after sign-out: %v", st.Allowlist)
+	}
+}
+
 func TestEgress(t *testing.T) {
 	h := newHarness(t)
 	h.enable(t, func(s *agent.AgentSettings) { s.Egress = []string{"example.dev"} })

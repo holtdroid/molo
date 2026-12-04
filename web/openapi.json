@@ -767,6 +767,13 @@
           "settings": {
             "$ref": "#/components/schemas/AgentSettings"
           },
+          "signingIn": {
+            "description": "backends whose sign-in runs; their hosts are open meanwhile",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "usage": {
             "$ref": "#/components/schemas/AgentUsage"
           }
@@ -779,6 +786,7 @@
           "allowlist",
           "hosts",
           "installing",
+          "signingIn",
           "queue",
           "usage"
         ],

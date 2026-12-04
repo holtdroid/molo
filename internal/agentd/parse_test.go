@@ -2,6 +2,7 @@ package agentd
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -354,7 +355,7 @@ func TestTaskCommands(t *testing.T) {
 		{"claude answer", claudeCLI{}, TaskRequest{Mode: ModeAnswer, Prompt: "p"}, []string{"-p", "--tools", "--strict-mcp-config"}, []string{"--mcp-config", "--bare", "--dangerously-skip-permissions", "--max-budget-usd"}, []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"}, true},
 		{"claude act", claudeCLI{}, act, []string{"--mcp-config", "mcp__molo__molo_look,mcp__molo__molo_do", "--max-budget-usd"}, []string{"--bare"}, []string{"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "ANTHROPIC_API_KEY=k"}, true},
 		{"codex act", codexCLI{}, act, []string{"read-only", `mcp_servers.molo.url="http://server:8080/mcp"`, `mcp_servers.molo.enabled_tools=["molo_look","molo_do"]`, "-"}, []string{"--dangerously-bypass-approvals-and-sandbox"}, []string{"MOLO_MCP_TOKEN=mcp-secret-9", "CODEX_API_KEY=k"}, true},
-		{"agy act", agyCLI{}, act, []string{"-p", "p", "60s"}, []string{"--dangerously-skip-permissions"}, []string{"GEMINI_API_KEY=k"}, false},
+		{"agy act", agyCLI{}, act, []string{"-p", "p", "60s", "--settings"}, []string{"--dangerously-skip-permissions"}, []string{"GEMINI_API_KEY=k"}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -391,5 +392,28 @@ func TestAgyLoginCmd(t *testing.T) {
 	want := []string{"script", "-qfec", `'/home/o'\''k/agy' -p 'Reply with OK' --output-format json`, "/dev/null"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("loginCmd = %q", got)
+	}
+}
+
+func TestAgySettings(t *testing.T) {
+	var got struct {
+		Permissions struct{ Allow, Deny []string } `json:"permissions"`
+	}
+	if err := json.Unmarshal([]byte(agySettings(TaskRequest{Mode: ModeAct, Tools: []string{"molo_look", "molo_do"}})), &got); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Permissions.Allow, []string{"mcp(molo/molo_look)", "mcp(molo/molo_do)"}) {
+		t.Errorf("allow = %v", got.Permissions.Allow)
+	}
+	for _, want := range []string{"command(*)", "write_file(*)", "read_url(*)", "execute_url(*)"} {
+		if !slices.Contains(got.Permissions.Deny, want) {
+			t.Errorf("deny %v lacks %s", got.Permissions.Deny, want)
+		}
+	}
+	if !slices.ContainsFunc(got.Permissions.Deny, func(d string) bool { return strings.HasSuffix(d, "antigravity-oauth-token)") }) {
+		t.Errorf("deny %v lacks the sign-in file", got.Permissions.Deny)
+	}
+	if err := json.Unmarshal([]byte(agySettings(TaskRequest{Mode: ModeAnswer, Tools: []string{"molo_look"}})), &got); err != nil || len(got.Permissions.Allow) != 0 {
+		t.Errorf("answer mode allows %v", got.Permissions.Allow)
 	}
 }

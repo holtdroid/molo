@@ -131,9 +131,9 @@ func (p *EgressProxy) check(ctx context.Context, host string) (netip.Addr, strin
 		return netip.Addr{}, "settings unavailable"
 	}
 	p.S.mu.Lock()
-	installing := p.S.installingNow()
+	installing, signingIn := p.S.installingNow(), p.S.signingInNow()
 	p.S.mu.Unlock()
-	if !Matches(Allowlist(st, installing), host) {
+	if !Matches(Allowlist(st, installing, signingIn), host) {
 		return netip.Addr{}, host + " is not on the agent's egress allowlist"
 	}
 	res := p.Resolver

@@ -296,6 +296,7 @@ export function fixtureAgentStatus(now = Date.now()): AgentStatus {
     allowlist: [...backendHosts.claude!, "api.greenleaf.example.dev"],
     hosts: tasks[0]!.hosts,
     installing: [],
+    signingIn: [],
     queue: 2,
     running: tasks[0],
     usage: { month: "2026-12", tasks: 42, minutes: 96.5, turns: 311, costUsd: 3.84 },
@@ -357,6 +358,7 @@ export function createFixtureBuiltinAgent(): BuiltinAgentApi {
       allowlist: [...(backendHosts[settings.backend] ?? []), ...settings.egress],
       hosts,
       installing,
+      signingIn: [],
       queue: queued().length,
       running,
     }

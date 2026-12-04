@@ -31,6 +31,7 @@ func (agyCLI) taskCmd(req TaskRequest, dir string) (cmdSpec, error) {
 	if req.Model != "" {
 		args = append(args, "--model", req.Model)
 	}
+	args = append(args, "--settings", agySettings(req))
 	if req.Mode == ModeAct {
 		if err := os.MkdirAll(filepath.Join(dir, ".agents"), 0o700); err != nil {
 			return cmdSpec{}, err
@@ -219,4 +220,22 @@ func (agyCLI) logoutArgs() []string { return nil }
 
 func (agyCLI) installScript() string {
 	return "set -euo pipefail\ncurl -fsSL https://antigravity.google/cli/install.sh | bash\n"
+}
+
+// agySettings lets a task call the granted molo tools without a prompt,
+// which print mode would deny, and denies agy's own commands, writes, web
+// access and its sign-in file.
+func agySettings(req TaskRequest) string {
+	allow := []string{}
+	if req.Mode == ModeAct {
+		for _, t := range req.Tools {
+			allow = append(allow, "mcp(molo/"+t+")")
+		}
+	}
+	deny := []string{"command(*)", "unsandboxed(*)", "write_file(*)", "read_url(*)", "execute_url(*)"}
+	if home, err := os.UserHomeDir(); err == nil {
+		deny = append(deny, "read_file("+filepath.Join(home, ".gemini", "antigravity-cli", "antigravity-oauth-token")+")")
+	}
+	raw, _ := json.Marshal(map[string]any{"permissions": map[string]any{"allow": allow, "deny": deny}})
+	return string(raw)
 }

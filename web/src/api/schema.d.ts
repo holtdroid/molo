@@ -2087,6 +2087,8 @@ export interface components {
             queue: number;
             running?: components["schemas"]["AgentTask"];
             settings: components["schemas"]["AgentSettings"];
+            /** @description backends whose sign-in runs; their hosts are open meanwhile */
+            signingIn: string[];
             usage: components["schemas"]["AgentUsage"];
         };
         AgentStopped: {

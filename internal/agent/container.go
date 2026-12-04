@@ -31,6 +31,7 @@ type AgentStatus struct {
 	Allowlist   []string               `json:"allowlist" doc:"hosts the agent may reach now"`
 	Hosts       []AgentHost            `json:"hosts" doc:"the latest hosts the agent asked for, allowed or not"`
 	Installing  []string               `json:"installing"`
+	SigningIn   []string               `json:"signingIn" doc:"backends whose sign-in runs; their hosts are open meanwhile"`
 	Queue       int                    `json:"queue"`
 	Running     *AgentTask             `json:"running,omitempty"`
 	Usage       AgentUsage             `json:"usage"`
@@ -81,6 +82,7 @@ func (s *Service) Status(ctx context.Context) (AgentStatus, error) {
 	s.mu.Lock()
 	out.Hosts = append([]AgentHost{}, s.hosts...)
 	out.Installing = s.installingNow()
+	out.SigningIn = s.signingInNow()
 	out.Queue = len(s.queue)
 	if s.running != nil {
 		t := s.running.task
@@ -88,21 +90,28 @@ func (s *Service) Status(ctx context.Context) (AgentStatus, error) {
 		out.Running = &t
 	}
 	s.mu.Unlock()
-	out.Allowlist = Allowlist(st, out.Installing)
+	out.Allowlist = Allowlist(st, out.Installing, out.SigningIn)
 	if out.Usage, err = s.Usage(ctx); err != nil {
 		return AgentStatus{}, err
 	}
 	return out, nil
 }
 
+func (s *Service) signingInNow() []string {
+	return openNow(s.signingIn, s.opts.Now())
+}
+
 func (s *Service) installingNow() []string {
-	now := s.opts.Now()
+	return openNow(s.installing, s.opts.Now())
+}
+
+func openNow(m map[string]time.Time, now time.Time) []string {
 	out := []string{}
-	for b, until := range s.installing {
+	for b, until := range m {
 		if now.Before(until) {
 			out = append(out, b)
 		} else {
-			delete(s.installing, b)
+			delete(m, b)
 		}
 	}
 	slices.Sort(out)
@@ -115,6 +124,9 @@ func (s *Service) settleInstalls(h agentd.Health) {
 	for _, b := range h.Backends {
 		if _, ok := s.installing[b.Name]; ok && !b.Installing && b.Installed {
 			delete(s.installing, b.Name)
+		}
+		if _, ok := s.signingIn[b.Name]; ok && b.Login != nil && b.Login.Done {
+			delete(s.signingIn, b.Name)
 		}
 	}
 }
@@ -243,8 +255,17 @@ func (s *Service) Login(ctx context.Context, backend string) (agentd.Backend, er
 	if err != nil {
 		return agentd.Backend{}, err
 	}
+	s.mu.Lock()
+	s.signingIn[backend] = s.opts.Now().Add(installWindow)
+	s.mu.Unlock()
 	s.opts.Logger.Info("agent backend sign-in started", "backend", backend)
-	return d.Login(ctx, backend)
+	b, err := d.Login(ctx, backend)
+	if err != nil {
+		b.Name = backend
+		b.Login = &agentd.SignIn{Done: true}
+	}
+	s.settleSignIn(b)
+	return b, err
 }
 
 // LoginCode passes the code the vendor's page showed to the CLI; it is
@@ -259,6 +280,7 @@ func (s *Service) LoginCode(ctx context.Context, backend, code string) (agentd.B
 		return agentd.Backend{}, fmt.Errorf("%w: the code is one line up to 2 KB", ErrInvalid)
 	}
 	b, err := d.LoginCode(ctx, backend, code)
+	s.settleSignIn(b)
 	s.opts.Logger.Info("agent backend sign-in code sent", "backend", backend, "ok", err == nil)
 	return b, err
 }
@@ -268,8 +290,20 @@ func (s *Service) Logout(ctx context.Context, backend string) (agentd.Backend, e
 	if err != nil {
 		return agentd.Backend{}, err
 	}
+	s.mu.Lock()
+	delete(s.signingIn, backend)
+	s.mu.Unlock()
 	s.opts.Logger.Info("agent backend sign-out", "backend", backend)
 	return d.Logout(ctx, backend)
+}
+
+func (s *Service) settleSignIn(b agentd.Backend) {
+	if b.Login == nil || !b.Login.Done {
+		return
+	}
+	s.mu.Lock()
+	delete(s.signingIn, b.Name)
+	s.mu.Unlock()
 }
 
 // ProviderContainer is the Container of molo provider's agent route.

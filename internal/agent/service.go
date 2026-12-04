@@ -228,6 +228,7 @@ type Service struct {
 	nextSub    int
 	hosts      []AgentHost
 	installing map[string]time.Time
+	signingIn  map[string]time.Time
 	root       context.Context
 	stop       context.CancelFunc
 	wg         sync.WaitGroup
@@ -246,7 +247,7 @@ func New(opts Options) *Service {
 	root, stop := context.WithCancel(context.Background())
 	s := &Service{
 		opts: opts, jobs: map[string]*job{}, wake: make(chan struct{}, 1), subs: map[int]chan AgentUpdate{},
-		installing: map[string]time.Time{}, root: root, stop: stop,
+		installing: map[string]time.Time{}, signingIn: map[string]time.Time{}, root: root, stop: stop,
 	}
 	if opts.Secret != "" {
 		s.secret = opts.Secret
