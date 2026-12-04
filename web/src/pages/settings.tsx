@@ -54,6 +54,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { ThemeSwitch, useThemeChoice } from "@/components/theme-switch"
 import { slotsLine } from "@/lib/device"
 import { errorMessage } from "@/lib/errors"
 import { formatDate } from "@/lib/format"
@@ -68,6 +69,7 @@ const sections = [
   { id: "mcp", label: "MCP access" },
   { id: "variables", label: "Variables" },
   { id: "signin", label: "Sign-in" },
+  { id: "appearance", label: "Appearance" },
 ]
 
 function Section({ id, title, intro, children }: { id: string; title: string; intro: string; children: ReactNode }) {
@@ -755,6 +757,7 @@ export function SettingsPage() {
               )}
             </QueryView>
             <SignInSection />
+            <AppearanceSection />
           </div>
         </div>
       </div>
@@ -821,6 +824,19 @@ function PasswordForm({ onDone }: { onDone: () => void }) {
         </Button>
       </div>
     </form>
+  )
+}
+
+function AppearanceSection() {
+  const [theme, setTheme] = useThemeChoice()
+  return (
+    <Section
+      id="appearance"
+      title="Appearance"
+      intro="Follows this device's setting unless you pick one. Saved in this browser."
+    >
+      <ThemeSwitch value={theme} onChange={setTheme} className="w-full max-w-[420px]" />
+    </Section>
   )
 }
 

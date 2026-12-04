@@ -16,7 +16,7 @@ export function AgentFeed({ notes, current }: { notes: AgentNote[]; current?: nu
               <span
                 className={cn(
                   "flex size-6 flex-none items-center justify-center rounded-full text-[12px] font-semibold",
-                  now ? "bg-agent text-white" : "bg-agent-soft text-agent",
+                  now ? "bg-agent text-agent-foreground" : "bg-agent-soft text-agent",
                 )}
               >
                 {step}

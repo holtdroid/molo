@@ -1,3 +1,5 @@
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme inline {
   --font-sans: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
   --font-heading: var(--font-sans);
@@ -27,6 +29,7 @@
   --color-track: var(--track);
   --color-agent: var(--agent);
   --color-agent-soft: var(--agent-soft);
+  --color-agent-foreground: var(--agent-foreground);
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
@@ -35,6 +38,9 @@
   --color-danger-soft: var(--danger-soft);
   --color-stage: var(--stage);
   --color-stage-foreground: var(--stage-foreground);
+  --color-stage-screen: var(--stage-screen);
+  --color-paper: var(--paper);
+  --color-paper-foreground: var(--paper-foreground);
   --color-blush: var(--blush);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
@@ -55,6 +61,7 @@
 }
 
 :root {
+  color-scheme: light;
   --radius: 12px;
   --background: #f6f4ef;
   --foreground: #1a1a1f;
@@ -79,8 +86,9 @@
   --border: #e3dfd6;
   --input: #e3dfd6;
   --ring: #3b4fd8;
-  --agent: #b4500c;
+  --agent: #ae4c0a;
   --agent-soft: #fceadb;
+  --agent-foreground: #ffffff;
   --ok: #0e7a45;
   --ok-soft: #e4f5ec;
   --warn: #8f5c00;
@@ -89,6 +97,9 @@
   --danger-soft: #fceaea;
   --stage: #141418;
   --stage-foreground: #ededef;
+  --stage-screen: #1d1d22;
+  --paper: #ffffff;
+  --paper-foreground: #1a1a1f;
   --blush: #f6c9c3;
   --float-shadow: 0 12px 40px rgb(26 26 31 / 0.14);
   --sidebar: #f6f4ef;
@@ -99,4 +110,55 @@
   --sidebar-accent-foreground: #3b4fd8;
   --sidebar-border: #e3dfd6;
   --sidebar-ring: #3b4fd8;
+}
+
+.dark {
+  color-scheme: dark;
+  --background: #151517;
+  --foreground: #edebe6;
+  --surface: #1e1e22;
+  --surface-2: #28282d;
+  --track: #45454c;
+  --card: #1e1e22;
+  --card-foreground: #edebe6;
+  --popover: #232328;
+  --popover-foreground: #edebe6;
+  --primary: #8c9aff;
+  --primary-foreground: #10143a;
+  --primary-hover: #a9b4ff;
+  --primary-soft: #252b4f;
+  --secondary: #28282d;
+  --secondary-foreground: #edebe6;
+  --muted: #28282d;
+  --muted-foreground: #a8a59e;
+  --accent: #28282d;
+  --accent-foreground: #edebe6;
+  --destructive: #f47b76;
+  --border: #2e2e34;
+  --input: #3a3a41;
+  --ring: #8c9aff;
+  --agent: #f29a5c;
+  --agent-soft: #3a2618;
+  --agent-foreground: #1f1006;
+  --ok: #5cc98f;
+  --ok-soft: #15301f;
+  --warn: #e3b450;
+  --warn-soft: #332810;
+  --danger: #f47b76;
+  --danger-soft: #3b1b1b;
+  --stage: #0c0c0f;
+  --stage-foreground: #ededef;
+  --stage-screen: #18181c;
+  --paper: #ffffff;
+  --paper-foreground: #1a1a1f;
+  --blush: #7a4440;
+  --float-shadow: 0 12px 40px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.06);
+  --sidebar: #151517;
+  --sidebar-foreground: #edebe6;
+  --sidebar-primary: #8c9aff;
+  --sidebar-primary-foreground: #10143a;
+  --sidebar-accent: #252b4f;
+  --sidebar-accent-foreground: #8c9aff;
+  --sidebar-border: #2e2e34;
+  --sidebar-ring: #8c9aff;
 }

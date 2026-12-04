@@ -52,8 +52,16 @@ const toneClass: Record<Exclude<Tone, "">, string> = {
 
 const tone = (t: Tone | undefined) => (t ? toneClass[t] : undefined)
 
-const palette = { "--accent": "#3B4FD8", "--ink": "#1A1A1F", "--muted": "#5F5D57" } as CSSProperties
-const onAccent = { "--accent": "#E8EBFC", "--ink": "#FFFFFF", "--muted": "#E8EBFC" } as CSSProperties
+const palette = {
+  "--accent": "var(--primary)",
+  "--ink": "var(--foreground)",
+  "--muted": "var(--muted-foreground)",
+} as CSSProperties
+const onAccent = {
+  "--accent": "var(--primary-foreground)",
+  "--ink": "var(--primary-foreground)",
+  "--muted": "color-mix(in oklab, var(--primary-foreground) 80%, var(--primary))",
+} as CSSProperties
 
 export function IconView({ icon, assets, large }: { icon?: Icon; assets: Assets; large?: boolean }) {
   if (!icon || !validIcon(icon)) return null
@@ -124,7 +132,7 @@ export function CodeView({
       {asset?.svg ? (
         <div
           className={cn(
-            "bg-white [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-full",
+            "bg-paper [&_svg]:block [&_svg]:h-auto [&_svg]:max-w-full",
             large && "w-full [&_svg]:w-full [&_svg[preserveAspectRatio=none]]:h-40",
           )}
           role="img"
@@ -163,7 +171,7 @@ function ChartBlock({ data, chart }: { data: Data; chart: Extract<Block, { chart
             y1={(h - 0.5).toFixed(2)}
             x2={CHART_W.toFixed(2)}
             y2={(h - 0.5).toFixed(2)}
-            stroke="#E3DFD6"
+            stroke="var(--border)"
             strokeWidth="1"
             vectorEffect="non-scaling-stroke"
           />
@@ -336,7 +344,7 @@ function BlockView({
           type="button"
           disabled={!actions.onButton || actions.busy}
           onClick={() => index >= 0 && actions.onButton?.(index)}
-          className="flex min-h-11 w-full items-center justify-center rounded-xl bg-primary px-4 text-[15px] font-semibold text-white enabled:hover:bg-primary-hover disabled:opacity-100"
+          className="flex min-h-11 w-full items-center justify-center rounded-xl bg-primary px-4 text-[15px] font-semibold text-primary-foreground enabled:hover:bg-primary-hover disabled:opacity-100"
         >
           {b.label}
         </button>
@@ -444,11 +452,11 @@ export function WalletFace({
   return (
     <section
       style={onAccent}
-      className="flex flex-col gap-3 rounded-2xl bg-primary p-4 text-white [overflow-wrap:anywhere]"
+      className="flex flex-col gap-3 rounded-2xl bg-primary p-4 text-primary-foreground [overflow-wrap:anywhere]"
     >
       <header className="flex items-center gap-3">
         <IconView icon={spec.icon} assets={assets} />
-        <h3 className="m-0 text-[17px] leading-[22px] font-semibold text-white">{v.program}</h3>
+        <h3 className="m-0 text-[17px] leading-[22px] font-semibold text-primary-foreground">{v.program}</h3>
       </header>
       {v.balance ? (
         <div>
@@ -459,7 +467,9 @@ export function WalletFace({
       {v.tier || v.fields.length > 0 ? (
         <div className="flex flex-wrap gap-x-6 gap-y-3 text-[15px]">
           {v.tier ? (
-            <span className="self-start rounded-full bg-white px-3 py-[3px] font-semibold text-primary">{v.tier}</span>
+            <span className="self-start rounded-full bg-primary-foreground px-3 py-[3px] font-semibold text-primary">
+              {v.tier}
+            </span>
           ) : null}
           {v.fields.map((f) => (
             <div key={f.label}>
@@ -470,7 +480,7 @@ export function WalletFace({
         </div>
       ) : null}
       {spec.code ? (
-        <div className="rounded-xl bg-white p-3 text-foreground">
+        <div className="rounded-xl bg-paper p-3 text-paper-foreground">
           <CodeView asset={assets.codes.code} text={str(data, spec.code.text)} large={large} />
         </div>
       ) : null}

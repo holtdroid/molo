@@ -44,11 +44,37 @@ A soft, milky, calm look: warm off-white ground, deep ink text, one blueberry ac
 | ink | `#1A1A1F` |
 | muted text | `#5F5D57` (never lighter) |
 | accent (blueberry) | `#3B4FD8`, soft `#E8EBFC`, white text on accent |
-| agent (apricot) | `#B4500C` for text, icons and borders; soft `#FCEADB` |
+| agent (apricot) | `#AE4C0A` for text, icons and borders; soft `#FCEADB`; white text on agent |
 | ok | `#0E7A45` on `#E4F5EC` |
 | warn | `#8F5C00` on `#FCF1DA` |
 | danger | `#BF2D2A` on `#FCEAEA` |
-| device stage (around streamed screens) | `#141418`, text `#EDEDEF` |
+| device stage (around streamed screens) | `#141418`, text `#EDEDEF`; screen well `#1D1D22` |
+| paper (behind QR and barcodes, both themes) | `#FFFFFF`, text `#1A1A1F` |
+
+- Dark theme ("Ink & Milk"): the same roles, warm graphite instead of milk. The accent and agent colours get lighter
+  so they read on dark, and text on a filled accent or agent background turns dark. Every text pair is at least
+  4.5:1; `web/src/lib/theme.test.ts` checks both themes against `web/src/theme.css`.
+
+| Role | Dark value |
+|---|---|
+| ground | `#151517` |
+| surface (cards) | `#1E1E22`; popovers `#232328` |
+| surface-2 | `#28282D` |
+| border | `#2E2E34`; inputs `#3A3A41` |
+| ink | `#EDEBE6` |
+| muted text | `#A8A59E` (never darker) |
+| accent (blueberry) | `#8C9AFF`, hover `#A9B4FF`, soft `#252B4F`, text on accent `#10143A` |
+| agent (apricot) | `#F29A5C`, soft `#3A2618`, text on agent `#1F1006` |
+| ok | `#5CC98F` on `#15301F` |
+| warn | `#E3B450` on `#332810` |
+| danger | `#F47B76` on `#3B1B1B` |
+| device stage | `#0C0C0F`, text `#EDEDEF`; screen well `#18181C` |
+| floating shadow | `0 12px 40px rgb(0 0 0 / .5)` plus a 1px `rgb(255 255 255 / .06)` ring |
+
+- Theme choice: System (default), Light or Dark, from the button next to *Sign out* in the side nav or
+  *Settings → Appearance*. It is stored in the browser (`localStorage.theme`, next-themes); an inline script in
+  `web/index.html` applies it before the first paint and sets `color-scheme`. Components never use raw colours:
+  every colour is a token from `web/src/theme.css` (`bg-stage-foreground/12` on the stage, not `bg-white/12`).
 
 - Radii: cards 16px, sheets 24px, buttons 12px, pills 999px. Shadow for floating things: `0 12px 40px rgba(26,26,31,0.14)`.
 - Type sizes: mobile titles 28px/700; section labels 13px/600 uppercase with `letter-spacing: .06em`, muted; body 16px; meta 13px. Web titles 24px.

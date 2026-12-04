@@ -177,7 +177,7 @@ if (!root) throw new Error("#root is missing")
 
 createRoot(root).render(
   <StrictMode>
-    <ThemeProvider attribute="class" forcedTheme="light" enableSystem={false}>
+    <ThemeProvider attribute="class" defaultTheme="system" enableSystem disableTransitionOnChange>
       <MotionProvider>
         <QueryClientProvider client={queryClient}>
           <TooltipProvider>

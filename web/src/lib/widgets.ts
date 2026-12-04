@@ -268,7 +268,7 @@ export function updatedText(data: Data, u: { at: Value; by?: Value }): string {
   return text
 }
 
-export const chartColors = ["#3B4FD8", "#B4500C", "#0E7A45"]
+export const chartColors = ["var(--primary)", "var(--agent)", "var(--ok)"]
 export const CHART_W = 320
 export const CHART_H = 96
 export const CHART_SPARK = 32
@@ -296,7 +296,7 @@ export function chartView(data: Data, c: Extract<Block, { chart: unknown }>["cha
       v.max = Math.max(v.max, p)
     }
     v.count = Math.max(v.count, pts.length)
-    v.series.push({ name: s.name, points: pts, color: chartColors[i] ?? "#3B4FD8" })
+    v.series.push({ name: s.name, points: pts, color: chartColors[i] ?? "var(--primary)" })
   })
   if (v.kind === "bar" && v.min > 0) v.min = 0
   if (v.max === v.min) v.max = v.min + 1

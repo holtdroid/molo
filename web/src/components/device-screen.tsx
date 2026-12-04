@@ -100,7 +100,7 @@ function StageOverlay({ view, onWake }: { view: PhaseView; onWake: () => void })
         <button
           type="button"
           onClick={onWake}
-          className="mt-1 flex h-11 items-center gap-2 rounded-xl bg-white/12 px-[18px] text-[15px] font-semibold hover:bg-white/20"
+          className="mt-1 flex h-11 items-center gap-2 rounded-xl bg-stage-foreground/12 px-[18px] text-[15px] font-semibold hover:bg-stage-foreground/20"
         >
           {overlay.action === "wake" ? (
             <SunIcon className="size-5" {...icon} />
@@ -193,7 +193,7 @@ function ToolbarButton({ tool, onClick }: { tool: Tool; onClick: () => void }) {
       disabled={tool.disabled}
       onClick={onClick}
       className={cn(
-        "size-11 flex-none items-center justify-center rounded-xl bg-white/8 text-stage-foreground hover:bg-white/15 disabled:opacity-40 aria-pressed:bg-white/25",
+        "size-11 flex-none items-center justify-center rounded-xl bg-stage-foreground/8 text-stage-foreground hover:bg-stage-foreground/15 disabled:opacity-40 aria-pressed:bg-stage-foreground/25",
         tool.more ? "hidden sm:flex" : "flex",
       )}
     >
@@ -420,7 +420,7 @@ export function DeviceStage({ device, control, stream, wakePending, wakeError, o
     >
       <div className="flex flex-wrap items-center justify-between gap-2 text-[13px]">
         {agent ? (
-          <span className="flex items-center gap-2 rounded-full bg-agent px-3 py-1 font-semibold text-white">
+          <span className="flex items-center gap-2 rounded-full bg-agent px-3 py-1 font-semibold text-agent-foreground">
             Agent · {agent.agent} is tapping
           </span>
         ) : (
@@ -438,7 +438,7 @@ export function DeviceStage({ device, control, stream, wakePending, wakeError, o
       </div>
       <div
         className={cn(
-          "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[20px] bg-[#1d1d22]",
+          "relative flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-[20px] bg-stage-screen",
           agent && live && "outline-2 outline-offset-4 outline-agent",
         )}
       >
@@ -471,7 +471,7 @@ export function DeviceStage({ device, control, stream, wakePending, wakeError, o
             <button
               type="button"
               aria-label="More controls"
-              className="flex size-11 flex-none items-center justify-center rounded-xl bg-white/8 text-stage-foreground hover:bg-white/15 sm:hidden"
+              className="flex size-11 flex-none items-center justify-center rounded-xl bg-stage-foreground/8 text-stage-foreground hover:bg-stage-foreground/15 sm:hidden"
             >
               <EllipsisIcon className="size-5" {...icon} />
             </button>

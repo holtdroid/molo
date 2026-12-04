@@ -20,6 +20,7 @@ import type { ReactNode } from "react"
 import { icon } from "@/components/kit"
 import { Indicator, IndicatorGroup, Pop, RouteTransition, Tick, routeKey } from "@/components/motion"
 import { Wordmark } from "@/components/molo"
+import { ThemeCycleButton, useThemeChoice } from "@/components/theme-switch"
 import {
   useAchievements,
   useAgentInbox,
@@ -136,6 +137,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const integrations = useIntegrations().data
   const achievements = useAchievements().data
   const signOut = useSignOut()
+  const [theme, setTheme] = useThemeChoice()
 
   const agentWorking = devices.some(agentRunning)
   const unread = inbox.filter((n) => n.unread).length + agentUnread
@@ -204,6 +206,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               <span className="truncate font-mono text-[13px] font-medium">{server?.name ?? "…"}</span>
               <span className="text-[13px] text-muted-foreground">Owner</span>
             </div>
+            <ThemeCycleButton value={theme} onChange={setTheme} />
             <button
               type="button"
               aria-label="Sign out"

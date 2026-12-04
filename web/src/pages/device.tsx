@@ -61,7 +61,7 @@ function ControlToggle({ value, onChange }: { value: ControlMode; onChange: (v: 
         type="button"
         aria-pressed={value === "agent"}
         onClick={() => onChange("agent")}
-        className={cn(base, value === "agent" ? "bg-agent text-white" : "text-muted-foreground")}
+        className={cn(base, value === "agent" ? "bg-agent text-agent-foreground" : "text-muted-foreground")}
       >
         Agent
       </button>
