@@ -97,7 +97,7 @@ Pairing мобильного клиента расширяется: в QR, кр�
 | Фаза | Состав | ew | Когда |
 |---|---|---|---|
 | **M0. Спайк** | `molo-link` + Go `RoundTripper`; main управляет `provider/fake` на sub через loopback relay; замеры: размер бинаря, задержка и битрейт scrcpy напрямую и через relay, пробой за CGNAT и LTE | 1 | после P1 |
-| **M1. Прямой режим** | `molo node`, enrollment (HMAC), roster, `ctl`, удалённый провайдер в реестре, allowlist агентов, страница Nodes, свой relay main за `/relay`, интерфейс `link` и тест интеропа с go-iroh (§11), e2e main + sub на fake-провайдере, документация | 4.5–5.5 | после P1 |
+| **M1. Прямой режим** | `molo node`, enrollment (HMAC), roster, `ctl`, удалённый провайдер в реестре, allowlist агентов, страница Nodes, свой relay main за `/relay`, интерфейс `link` и тест интеропа с go-iroh (§11), ALPN `molo/…` → `popcan/…` (§12), e2e main + sub на fake-провайдере, документация | 4.5–5.5 | после P1 |
 | **M2. Hosted relay** | `molo-link-relay` (деплой, квоты, метрики, abuse, privacy policy), relay-план с failover, связь с `MOLO_INTEGRATIONS` | 2–2.5 | вместе с P4 (рядом с molo-relay) |
 | **M3. Мобильные** | `molo-link-ffi` (uniffi), KMP-ядро: Android, затем iOS; pairing с `main-id`; фон iOS через push-wake molo-relay | 4–5 | внутри P5/P6 |
 | **M4. Stream grants** | прямой поток к sub, предпочтение LAN | 1–1.5 | после M1 |
@@ -155,4 +155,11 @@ Web-версии mesh почти не касается: браузер ходи�
 Когда переходить (все условия): go-iroh проходит интероп пробоя NAT (в матрице есть строка hole punching), покрывает версию iroh, на которой мы стоим (сейчас 1.6, relay v3), выходит v1 или у проекта больше одного активного мейнтейнера, и наш тест интеропа зелёный. До этого — sidecar.
 
 Мобильные не меняются: `molo-link-ffi` на Rust совместим по проводу с узлами на Go. Отчёт ресерча 2026-12-05 (сравнение iroh, Tailscale DERP, WebRTC, libp2p, своего Go-relay и WireGuard-оверлеев) — в заметках сессий мейнтейнера, не в репозитории.
+
+## 12. Переименование в Popcan
+
+Продукт называется Popcan; в коде mesh ещё старое имя. План мейнтейнера от 2026-12-05:
+
+- **В M1, до первых узлов в поле:** ALPN `molo/enroll/1`, `molo/ctl/1`, `molo/http/1` → `popcan/enroll/1`, `popcan/ctl/1`, `popcan/http/1`, префикс-проверка в sidecar — `popcan/`; префикс join-строки `molo-join:` → `popcan-join:`. Это протокол на проводе: после релиза смена потребует переходного периода с обоими именами, до релиза — бесплатна.
+- **Вместе с переездом репозитория в `popcan-app`:** `molo-link`, `molo-link-ffi`, `molo-link-relay` → `popcan-link`, `popcan-link-ffi`, `popcan-link-relay`; `molo node`/`molo provider` и переменные `MOLO_*` — вместе с остальным CLI и конфигом.
 
