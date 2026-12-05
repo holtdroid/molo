@@ -7,7 +7,7 @@
 | # | Вопрос | Решение |
 |---|---|---|
 | a | Транспорт | **iroh 1.x** (Rust, MIT OR Apache-2.0): QUIC + TLS 1.3 на raw public keys, hole punching, relay при неудаче. Адрес узла — его Ed25519-ключ |
-| b | Как в Go | Sidecar **`molo-link`** (Rust) в образе molo, общение по unix-сокету; cgo нет, сборка molo остаётся pure-Go. Мобильные — свой узкий uniffi-крейт `molo-link-ffi` из того же кода |
+| b | Как в Go | Sidecar **`molo-link`** (Rust) в образе molo, общение по unix-сокету; cgo нет, сборка molo остаётся pure-Go. Мобильные — свой узкий uniffi-крейт `molo-link-ffi` из того же кода. Позже — переход Go-стороны на чистый Go (`go-iroh`) без смены протокола, см. §11 |
 | c | Роли | Один образ, три роли: **main** (`molo server`, как сейчас), **sub** (`molo node` + `molo provider`, без БД и панели), **client** (нативные приложения) |
 | d | Контракты holtdroid | Не меняются: `contract.NewProviderClient`/`NewAgentClient` принимают `*http.Client`, у `agentproxy.Proxy` есть `Transport` [V]. Достаточно `http.RoundTripper`, который открывает поток через link |
 | e | Режимы подключения | **(a) через наш сервис** — hosted relay мейнтейнера, только при `MOLO_INTEGRATIONS` on; **(b) прямой** — открытый порт плюс адрес и join-строка, без третьих сторон; если UDP закрыт — relay, встроенный в main за `/relay` на :443 |
@@ -25,6 +25,8 @@
 | **iroh (sidecar + uniffi)** | **берём** | Лучший NAT traversal из рассмотренных, свой `iroh-relay` (тот же код, что у n0), нет control plane, Swift/Kotlin через uniffi; 1.0 вышел 2026-06-15 с обещанием стабильности протокола; мейнтейнер уже знает его по rowboat. Цена — второй тулчейн (Rust) и ≈ 10–15 МБ бинаря [U] |
 | tailscale `tsnet` + headscale/DERP | против | Нужен control plane, достижимый по HTTPS — режим «main за NAT через наш сервис» ломается; multi-tenant headscale у мейнтейнера видит топологию всех; L3 там, где нужны L7-потоки; мобильным — gomobile и netstack (против решения 5 плана) |
 | go-libp2p | против | Пробой заметно хуже [U], Swift нет, поддержка ослабла |
+| свой Go-relay (WebSocket + Noise IK, без пробоя) | против | Самый лёгкий (+0.1–0.3 МБ, два мелких модуля), но весь трафик идёт через relay. Мейнтейнеру нужен пробой NAT (решение 2026-12-05). Ресерч 2026-12-05 сравнил шесть семейств |
+| `tmc/go-iroh` (чистый Go) | позже | Clean-room порт iroh, MIT, v0.5.1 от 2026-11-26, один автор. Интероп с Rust iroh 1.2–1.5 проверен по рукопожатию (включая PQ), relay, QAD и discovery; пробоя NAT и 1.6 в матрице нет. Цель миграции, §11 |
 | quic-go + свой hole punching | против | +6–8 ew своего traversal и relay; NAT-расширение QUIC пока draft |
 | wireguard-go + своя координация | против | L3 и всё своё |
 
@@ -95,12 +97,12 @@ Pairing мобильного клиента расширяется: в QR, кр�
 | Фаза | Состав | ew | Когда |
 |---|---|---|---|
 | **M0. Спайк** | `molo-link` + Go `RoundTripper`; main управляет `provider/fake` на sub через loopback relay; замеры: размер бинаря, задержка и битрейт scrcpy напрямую и через relay, пробой за CGNAT и LTE | 1 | после P1 |
-| **M1. Прямой режим** | `molo node`, enrollment (HMAC), roster, `ctl`, удалённый провайдер в реестре, allowlist агентов, страница Nodes, свой relay main за `/relay`, e2e main + sub на fake-провайдере, документация | 4–5 | после P1 |
+| **M1. Прямой режим** | `molo node`, enrollment (HMAC), roster, `ctl`, удалённый провайдер в реестре, allowlist агентов, страница Nodes, свой relay main за `/relay`, интерфейс `link` и тест интеропа с go-iroh (§11), e2e main + sub на fake-провайдере, документация | 4.5–5.5 | после P1 |
 | **M2. Hosted relay** | `molo-link-relay` (деплой, квоты, метрики, abuse, privacy policy), relay-план с failover, связь с `MOLO_INTEGRATIONS` | 2–2.5 | вместе с P4 (рядом с molo-relay) |
 | **M3. Мобильные** | `molo-link-ffi` (uniffi), KMP-ядро: Android, затем iOS; pairing с `main-id`; фон iOS через push-wake molo-relay | 4–5 | внутри P5/P6 |
 | **M4. Stream grants** | прямой поток к sub, предпочтение LAN | 1–1.5 | после M1 |
 | Ревью безопасности, PAKE для коротких кодов | | 1–1.5 | до релиза M2 |
-| **Итого** | серверное ядро M0–M2 ≈ 7–8.5; всё вместе | **14–17** | |
+| **Итого** | серверное ядро M0–M2 ≈ 7.5–9; всё вместе | **14.5–17.5** | |
 
 Web-версии mesh почти не касается: браузер ходит на main по HTTPS, как сейчас. Первая польза — несколько хостов с устройствами в одной панели (M1), вторая — нативные приложения без статического адреса (M3).
 
@@ -136,3 +138,21 @@ Web-версии mesh почти не касается: браузер ходи�
 Не сделано из M0 и перенесено: управление через loopback relay (relay-сервера в дереве пока нет; `--relay` есть, но не проверен), замеры задержки и битрейта scrcpy напрямую и через relay, пробой за CGNAT и LTE. `molo` sidecar пока не запускает: бинарь лежит в образе, но в compose его нет — это M1 вместе с `molo node`.
 
 Источники: в репозитории rowboat — `baton/docs/TRANSPORTS.md`, `baton/crates/link-iroh/docs/README.md`, `baton/crates/identity/docs/README.md`, `baton/crates/ticket/docs/README.md`, `LICENSE.md`; holtdroid `agentproxy/agentproxy.go`, `contract/provider.go`, `contract/agent.go`. Внешние: [iroh-ffi](https://github.com/n0-computer/iroh-ffi), [iroh: языки](https://docs.iroh.computer/languages), [FFI updates (2025)](https://iroh.computer/blog/ffi-updates), [draft n0 QUIC NAT traversal](https://datatracker.ietf.org/doc/html/draft-bruynooghe-n0-quic-nat-traversal-00), [draft-seemann-quic-nat-traversal](https://datatracker.ietf.org/doc/draft-seemann-quic-nat-traversal/), [headscale](https://pkg.go.dev/github.com/juanfont/headscale@v0.29.0), [derper](https://pkg.go.dev/tailscale.com/cmd/derper).
+
+## 11. Путь к чистому Go
+
+Решение мейнтейнера 2026-12-05: остаёмся на iroh ради пробоя NAT, но держим задел на переход на Go. Цель — заменить sidecar на iroh-эндпоинт внутри процесса molo, когда появится зрелая реализация на Go; кандидат — [`tmc/go-iroh`](https://github.com/tmc/go-iroh) (MIT, форк quic-go и crypto/tls внутри, встраиваемый `relayserver`). Протокол на проводе не меняется: узлы на Rust (мобильные, hosted relay) и на Go живут в одной сети.
+
+Правила, которые держат переход дешёвым:
+
+- **Граница — Go-API `internal/link`, а не сокет.** Код molo зависит от узкого интерфейса (`Dial`, `Listen`, `Trust`, `Status`, `Transport`), возвращающего `net.Conn` и `net.Listener`; путь unix-сокета и формат строк `DIAL`/`LISTEN` — деталь реализации sidecar. Интерфейс вводится в M1 вместе с первыми вызывающими (сейчас `Listen` принимает путь сокета — это уходит внутрь). Вторая реализация — in-process на go-iroh.
+- **Только то, что есть в протоколе iroh.** ALPN-потоки QUIC, relay, QAD, адресные подсказки, Ed25519-ключ узла. Не берём iroh-blobs, gossip, n0 discovery и другие крейты поверх эндпоинта; свои механизмы (roster, enrollment, гранты) живут в наших ALPN и переносятся без изменений.
+- **Ключ и формат идентичности общие.** Ed25519, hex в файле 0600 — читается обеими реализациями.
+- **PQ-группа `X25519MLKEM768` в режиме `Required`** — go-iroh её поддерживает (есть в матрице интеропа), так что смешанная сеть не откатывается к классике.
+- **Тест интеропа.** Отдельная задача CI (рядом с `link`): узел на go-iroh против настоящего `molo-link` — рукопожатие, `DIAL`/`LISTEN` через `molo/http/1`, relay в обе стороны. Падение не блокирует `make check`, но показывает, где go-iroh отстаёт.
+- **Первый кандидат на Go — relay main за `/relay`.** Пробой самому relay не нужен, а интероп relay у go-iroh уже проверен; если тест интеропа зелёный на нашей версии iroh, relay main можно держать в процессе molo уже в M1 и не проксировать на sidecar. Hosted relay (M2) остаётся `iroh-relay` на Rust.
+
+Когда переходить (все условия): go-iroh проходит интероп пробоя NAT (в матрице есть строка hole punching), покрывает версию iroh, на которой мы стоим (сейчас 1.6, relay v3), выходит v1 или у проекта больше одного активного мейнтейнера, и наш тест интеропа зелёный. До этого — sidecar.
+
+Мобильные не меняются: `molo-link-ffi` на Rust совместим по проводу с узлами на Go. Отчёт ресерча 2026-12-05 (сравнение iroh, Tailscale DERP, WebRTC, libp2p, своего Go-relay и WireGuard-оверлеев) — в заметках сессий мейнтейнера, не в репозитории.
+
